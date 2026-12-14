@@ -32,8 +32,11 @@
 
 #include "core/input/input_event.h"
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: input system layers hosted on the Input singleton
+#include "core/input/kesh_action_list.h"
 #include "core/input/kesh_action_registry.h"
 #include "core/input/kesh_device_registry.h"
+#include "core/input/kesh_input_bindings.h"
+#include "core/variant/dictionary.h" // binding configs cross the script slice as Dictionaries
 // @KESH_CHANGE - END
 #include "core/object/object.h"
 #include "core/os/keyboard.h"
@@ -251,6 +254,7 @@ private:
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: device and action registry storage plus the main-thread lifecycle slot for the thread-safe funnel
 	KeshDeviceRegistry device_registry;
 	KeshActionRegistry action_registry;
+	KeshInputBindings input_bindings;
 	void _kesh_on_joy_connection_changed(int p_idx, bool p_connected);
 // @KESH_CHANGE - END
 
@@ -422,6 +426,20 @@ public:
 
 	Ref<KeshInputAction> get_action_instance(const StringName &p_name) const;
 	TypedArray<StringName> get_registered_action_names() const;
+// @KESH_CHANGE - END
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: config layer hosted here (host accessor, script-visible slice)
+	KeshInputBindings &get_input_bindings();
+
+	Ref<KeshActionList> get_action_list(const StringName &p_name) const;
+	TypedArray<KeshActionList> get_registered_action_lists() const;
+	bool register_action_list(const Ref<KeshActionList> &p_list);
+	TypedArray<Dictionary> get_action_bindings(const Ref<KeshActionList> &p_list, const StringName &p_action, int p_player_index) const;
+	bool is_action_binding_available(const Ref<KeshActionList> &p_list, const StringName &p_action, const Dictionary &p_config) const;
+	void add_action_binding(const Ref<KeshActionList> &p_list, const StringName &p_action, const Dictionary &p_config);
+	void remove_action_binding(const Ref<KeshActionList> &p_list, const StringName &p_action, const Dictionary &p_config);
+	void restore_action_binding_defaults(const Ref<KeshActionList> &p_list, const StringName &p_action, int p_player_index);
+	void restore_action_list_defaults(const Ref<KeshActionList> &p_list);
 // @KESH_CHANGE - END
 
 	Vector3 get_gravity() const;

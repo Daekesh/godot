@@ -4402,7 +4402,7 @@ int Main::start() {
 	}
 #endif
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: action registry boot population, fatal on conflicting assets
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: input config boot population (action registry, action lists, InputBindings), fatal on conflicts and unreadable config
 	{
 		KeshActionRegistry &action_registry = Input::get_singleton()->get_action_registry();
 		action_registry.load_builtin();
@@ -4414,6 +4414,18 @@ int Main::start() {
 				OS::get_singleton()->alert(action_scan_error);
 			}
 			ERR_FAIL_V_MSG(EXIT_FAILURE, vformat("Action registration failed, the project will not run: %s", action_scan_error));
+		}
+
+		// The config layer loads after the action scan: its drift and uniqueness
+		// checks need every action and every scanned action list to exist first.
+		KeshInputBindings &input_bindings = Input::get_singleton()->get_input_bindings();
+		input_bindings.load_builtin();
+		String bindings_error;
+		if (!input_bindings.load(GLOBAL_GET("kesh_input/action_scan_dirs"), bindings_error)) {
+			if (DisplayServer::get_singleton()->get_name() != "headless") {
+				OS::get_singleton()->alert(bindings_error);
+			}
+			ERR_FAIL_V_MSG(EXIT_FAILURE, vformat("Input bindings failed to load, the project will not run: %s", bindings_error));
 		}
 	}
 // @KESH_CHANGE - END

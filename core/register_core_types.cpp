@@ -45,6 +45,7 @@
 #include "core/input/input.h"
 #include "core/input/input_map.h"
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: class registration for the input system layers
+#include "core/input/kesh_action_list.h"
 #include "core/input/kesh_device_instance.h"
 #include "core/input/kesh_input_action.h"
 // @KESH_CHANGE - END
@@ -217,6 +218,7 @@ void register_core_types() {
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: class registration for the input system layers
 	GDREGISTER_VIRTUAL_CLASS(KeshDeviceInstance); // hidden from editor creation tooling; raw script instances stay inert
 	GDREGISTER_CLASS(KeshInputAction);
+	GDREGISTER_CLASS(KeshActionList); // asset authors like any other; its config lives engine-side in InputBindings
 	GDREGISTER_VIRTUAL_CLASS(KeshUser); // hidden from editor creation tooling; only Engine-listed users are consulted
 // @KESH_CHANGE - END
 

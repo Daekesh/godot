@@ -20,6 +20,14 @@ struct KeshInputSource
 	int64_t code = 0;
 };
 
+// Physical identity is two integers: bit-identical means the same input.
+static _FORCE_INLINE_ bool operator==(const KeshInputSource &p_a, const KeshInputSource &p_b) {
+	return p_a.type == p_b.type && p_a.code == p_b.code;
+}
+static _FORCE_INLINE_ bool operator!=(const KeshInputSource &p_a, const KeshInputSource &p_b) {
+	return !(p_a == p_b);
+}
+
 // (Input Source + exact modifier set): the unit of binding identity.
 // Canonical form - modifiers sorted by (type, code), duplicates
 // collapsed - is KeshBindingConfig::compute_chord()'s job; the eq/hash below
@@ -30,6 +38,22 @@ struct KeshInputChord
 	KeshInputSource source;
 	Vector<KeshInputSource> required_modifiers;
 };
+
+// Canonical chords meet canonically; see the note above.
+static _FORCE_INLINE_ bool operator==(const KeshInputChord &p_a, const KeshInputChord &p_b) {
+	if (!(p_a.source == p_b.source) || p_a.required_modifiers.size() != p_b.required_modifiers.size()) {
+		return false;
+	}
+	for (int i = 0; i < p_a.required_modifiers.size(); i++) {
+		if (p_a.required_modifiers[i] != p_b.required_modifiers[i]) {
+			return false;
+		}
+	}
+	return true;
+}
+static _FORCE_INLINE_ bool operator!=(const KeshInputChord &p_a, const KeshInputChord &p_b) {
+	return !(p_a == p_b);
+}
 
 // Participation gate + response shape. Closed set: growth is new FIELDS,
 // never methods.
@@ -99,6 +123,31 @@ public:
 	void set_required_modifiers(const Vector<KeshInputSource> &p_modifiers) { required_modifiers = p_modifiers; }
 	void set_player_index(int p_index) { player_index = p_index; }
 	void set_settings(const KeshBindingSettings &p_settings) { settings = p_settings; }
+
+	// Stored-value identity: every field compared exactly, because rows are
+	// immutable once stored and change only by replacement - no computed
+	// floats meet here, only a value meeting the copy that was stored.
+	bool operator==(const KeshBindingConfig &p_other) const {
+		if (!(source == p_other.source) || player_index != p_other.player_index ||
+				required_modifiers.size() != p_other.required_modifiers.size() ||
+				axis.get_input_count() != p_other.axis.get_input_count()) {
+			return false;
+		}
+		for (int i = 0; i < required_modifiers.size(); i++) {
+			if (required_modifiers[i] != p_other.required_modifiers[i]) {
+				return false;
+			}
+		}
+		for (int i = 0; i < axis.get_input_count(); i++) {
+			const KeshAxisInput &a = axis.get_input(i);
+			const KeshAxisInput &b = p_other.axis.get_input(i);
+			if (!(a.input == b.input) || a.vector != b.vector) {
+				return false;
+			}
+		}
+		return settings.deadzone == p_other.settings.deadzone && settings.sensitivity == p_other.settings.sensitivity;
+	}
+	bool operator!=(const KeshBindingConfig &p_other) const { return !(*this == p_other); }
 
 	// The canonical InputChord of this config (see KeshInputChord above).
 	KeshInputChord compute_chord() const

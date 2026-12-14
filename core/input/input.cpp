@@ -262,6 +262,17 @@ void Input::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_action_instance", "action_name"), &Input::get_action_instance);
 	ClassDB::bind_method(D_METHOD("get_registered_action_names"), &Input::get_registered_action_names);
 // @KESH_CHANGE - END
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: config layer script-visible surface
+	ClassDB::bind_method(D_METHOD("get_action_list", "list_name"), &Input::get_action_list);
+	ClassDB::bind_method(D_METHOD("get_registered_action_lists"), &Input::get_registered_action_lists);
+	ClassDB::bind_method(D_METHOD("register_action_list", "list"), &Input::register_action_list);
+	ClassDB::bind_method(D_METHOD("get_action_bindings", "list", "action", "player_index"), &Input::get_action_bindings);
+	ClassDB::bind_method(D_METHOD("is_action_binding_available", "list", "action", "config"), &Input::is_action_binding_available);
+	ClassDB::bind_method(D_METHOD("add_action_binding", "list", "action", "config"), &Input::add_action_binding);
+	ClassDB::bind_method(D_METHOD("remove_action_binding", "list", "action", "config"), &Input::remove_action_binding);
+	ClassDB::bind_method(D_METHOD("restore_action_binding_defaults", "list", "action", "player_index"), &Input::restore_action_binding_defaults);
+	ClassDB::bind_method(D_METHOD("restore_action_list_defaults", "list"), &Input::restore_action_list_defaults);
+// @KESH_CHANGE - END
 }
 
 #ifdef TOOLS_ENABLED
@@ -847,6 +858,66 @@ TypedArray<StringName> Input::get_registered_action_names() const {
 		result.push_back(name);
 	}
 	return result;
+}
+// @KESH_CHANGE - END
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: config layer hosting and script slice
+KeshInputBindings &Input::get_input_bindings() {
+	return input_bindings;
+}
+
+Ref<KeshActionList> Input::get_action_list(const StringName &p_name) const {
+	return input_bindings.find_list_by_name(p_name);
+}
+
+TypedArray<KeshActionList> Input::get_registered_action_lists() const {
+	TypedArray<KeshActionList> result;
+	for (const Ref<KeshActionList> &list : input_bindings.get_registered_lists()) {
+		result.push_back(list);
+	}
+	return result;
+}
+
+bool Input::register_action_list(const Ref<KeshActionList> &p_list) {
+	String error;
+	const bool registered = input_bindings.register_list(p_list, error);
+	ERR_FAIL_COND_V_MSG(!registered, false, error);
+	return true;
+}
+
+TypedArray<Dictionary> Input::get_action_bindings(const Ref<KeshActionList> &p_list, const StringName &p_action, int p_player_index) const {
+	TypedArray<Dictionary> result;
+	for (const KeshBindingConfig &config : input_bindings.get_bindings(p_list, p_action, p_player_index)) {
+		result.push_back(KeshInputBindings::config_to_dict(config));
+	}
+	return result;
+}
+
+bool Input::is_action_binding_available(const Ref<KeshActionList> &p_list, const StringName &p_action, const Dictionary &p_config) const {
+	KeshBindingConfig config;
+	ERR_FAIL_COND_V_MSG(!KeshInputBindings::config_from_dict(p_config, config), false, "Cannot check a malformed binding config.");
+	String error; // the query stays silent: the settings page owns what a rejection means
+	return input_bindings.check_binding_unique(p_list, p_action, config, error);
+}
+
+void Input::add_action_binding(const Ref<KeshActionList> &p_list, const StringName &p_action, const Dictionary &p_config) {
+	KeshBindingConfig config;
+	ERR_FAIL_COND_MSG(!KeshInputBindings::config_from_dict(p_config, config), "Cannot add a malformed binding config.");
+	input_bindings.add_binding(p_list, p_action, config);
+}
+
+void Input::remove_action_binding(const Ref<KeshActionList> &p_list, const StringName &p_action, const Dictionary &p_config) {
+	KeshBindingConfig config;
+	ERR_FAIL_COND_MSG(!KeshInputBindings::config_from_dict(p_config, config), "Cannot remove a malformed binding config.");
+	input_bindings.remove_binding(p_list, p_action, config);
+}
+
+void Input::restore_action_binding_defaults(const Ref<KeshActionList> &p_list, const StringName &p_action, int p_player_index) {
+	input_bindings.restore_binding_defaults(p_list, p_action, p_player_index);
+}
+
+void Input::restore_action_list_defaults(const Ref<KeshActionList> &p_list) {
+	input_bindings.restore_list_defaults(p_list);
 }
 // @KESH_CHANGE - END
 
