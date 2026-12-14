@@ -44,8 +44,9 @@
 #include "core/extension/godot_instance.h"
 #include "core/input/input.h"
 #include "core/input/input_map.h"
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: class registration for the device layer
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: class registration for the input system layers
 #include "core/input/kesh_device_instance.h"
+#include "core/input/kesh_input_action.h"
 // @KESH_CHANGE - END
 #include "core/input/shortcut.h"
 #include "core/io/config_file.h"
@@ -210,8 +211,9 @@ void register_core_types() {
 	GDREGISTER_CLASS(InputEventMagnifyGesture);
 	GDREGISTER_CLASS(InputEventPanGesture);
 	GDREGISTER_CLASS(InputEventMIDI);
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: class registration for the device layer
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: class registration for the input system layers
 	GDREGISTER_CLASS(KeshDeviceInstance);
+	GDREGISTER_CLASS(KeshInputAction);
 // @KESH_CHANGE - END
 
 	// Network

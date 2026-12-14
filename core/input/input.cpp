@@ -258,6 +258,10 @@ void Input::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_keyboard_mouse_instance"), &Input::get_keyboard_mouse_instance);
 	ClassDB::bind_method(D_METHOD("get_connected_device_instances", "device_type"), &Input::get_connected_device_instances);
 // @KESH_CHANGE - END
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: action layer script-visible surface
+	ClassDB::bind_method(D_METHOD("get_action_instance", "action_name"), &Input::get_action_instance);
+	ClassDB::bind_method(D_METHOD("get_registered_action_names"), &Input::get_registered_action_names);
+// @KESH_CHANGE - END
 }
 
 #ifdef TOOLS_ENABLED
@@ -823,6 +827,24 @@ TypedArray<KeshDeviceInstance> Input::get_connected_device_instances(KeshDeviceT
 	TypedArray<KeshDeviceInstance> result;
 	for (const Ref<KeshDeviceInstance> &inst : device_registry.get_connected_devices(p_device_type)) {
 		result.push_back(inst);
+	}
+	return result;
+}
+// @KESH_CHANGE - END
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: action layer hosting and script slice
+KeshActionRegistry &Input::get_action_registry() {
+	return action_registry;
+}
+
+Ref<KeshInputAction> Input::get_action_instance(const StringName &p_name) const {
+	return action_registry.find_action(p_name);
+}
+
+TypedArray<StringName> Input::get_registered_action_names() const {
+	TypedArray<StringName> result;
+	for (const StringName &name : action_registry.get_action_names()) {
+		result.push_back(name);
 	}
 	return result;
 }
@@ -2572,6 +2594,9 @@ Input::Input() {
 	magnetometer_enabled = GLOBAL_DEF_RST_BASIC("input_devices/sensors/enable_magnetometer", false);
 	device_orientation_enabled = GLOBAL_DEF_RST_BASIC("input_devices/sensors/enable_device_orientation", false);
 	ignore_joypad_on_unfocused_application = GLOBAL_DEF_RST_BASIC("input_devices/joypads/ignore_joypad_on_unfocused_application", false);
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: action scan directories default
+	GLOBAL_DEF("kesh_input/action_scan_dirs", PackedStringArray());
+// @KESH_CHANGE - END
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: device lifecycle rides the legacy funnel's deferred emit to reach the main thread
 	connect(SNAME("joy_connection_changed"), callable_mp(this, &Input::_kesh_on_joy_connection_changed), CONNECT_DEFERRED);
 // @KESH_CHANGE - END

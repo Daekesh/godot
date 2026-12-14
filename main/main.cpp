@@ -4402,6 +4402,22 @@ int Main::start() {
 	}
 #endif
 
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: action registry boot population, fatal on conflicting assets
+	{
+		KeshActionRegistry &action_registry = Input::get_singleton()->get_action_registry();
+		action_registry.load_builtin();
+		String action_scan_error;
+		if (!action_registry.scan(GLOBAL_GET("kesh_input/action_scan_dirs"), action_scan_error)) {
+			// The modal alert would block a headless boot forever on a window server that
+			// never answers, so only a GUI boot is alerted; every boot still fails fatally.
+			if (DisplayServer::get_singleton()->get_name() != "headless") {
+				OS::get_singleton()->alert(action_scan_error);
+			}
+			ERR_FAIL_V_MSG(EXIT_FAILURE, vformat("Action registration failed, the project will not run: %s", action_scan_error));
+		}
+	}
+// @KESH_CHANGE - END
+
 	MainLoop *main_loop = nullptr;
 	if (editor) {
 		main_loop = memnew(SceneTree);

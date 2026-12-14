@@ -31,7 +31,8 @@
 #pragma once
 
 #include "core/input/input_event.h"
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: device layer hosted on the Input singleton
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: input system layers hosted on the Input singleton
+#include "core/input/kesh_action_registry.h"
 #include "core/input/kesh_device_registry.h"
 // @KESH_CHANGE - END
 #include "core/object/object.h"
@@ -247,8 +248,9 @@ private:
 	VelocityTrack mouse_velocity_track;
 	HashMap<int, VelocityTrack> touch_velocity_track;
 	HashMap<int, Joypad> joy_names;
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: registry storage plus the main-thread lifecycle slot for the thread-safe funnel
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: device and action registry storage plus the main-thread lifecycle slot for the thread-safe funnel
 	KeshDeviceRegistry device_registry;
+	KeshActionRegistry action_registry;
 	void _kesh_on_joy_connection_changed(int p_idx, bool p_connected);
 // @KESH_CHANGE - END
 
@@ -413,6 +415,13 @@ public:
 	Ref<KeshDeviceInstance> get_device_instance(int p_id) const;
 	Ref<KeshDeviceInstance> get_keyboard_mouse_instance() const;
 	TypedArray<KeshDeviceInstance> get_connected_device_instances(KeshDeviceType p_device_type) const;
+// @KESH_CHANGE - END
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: action layer hosted here (host accessor, script-visible slice)
+	KeshActionRegistry &get_action_registry();
+
+	Ref<KeshInputAction> get_action_instance(const StringName &p_name) const;
+	TypedArray<StringName> get_registered_action_names() const;
 // @KESH_CHANGE - END
 
 	Vector3 get_gravity() const;
