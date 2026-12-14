@@ -2066,8 +2066,8 @@ void Window::_window_input(const Ref<InputEvent> &p_ev) {
 
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: game events carry device-instance ids from arrival onward
 	if (!Engine::get_singleton()->is_editor_hint()) {
-		// Interim game-role gate (plan D1/D2): a game-mode binary hosts game
-		// role in every window; the editor-side role flag lands with S9.
+		// Interim game-role gate: a game-mode binary hosts game role in every
+		// window; the editor-side role flag comes later.
 		Input::get_singleton()->stamp_game_device(p_ev);
 	}
 // @KESH_CHANGE - END

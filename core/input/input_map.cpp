@@ -144,7 +144,7 @@ TypedArray<StringName> InputMap::get_actions() {
 	return ret;
 }
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: InputMap matching honours the composite kb+mouse id (D1)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: InputMap matching honours the composite kb+mouse id
 static bool _kesh_kb_mouse_interchangeable(int p_binding_device, int p_event_device) {
 	// The kb+mouse composite id (48) is ONE device with 16 and 32 for
 	// matching: game events arrive stamped 48 yet must keep matching the

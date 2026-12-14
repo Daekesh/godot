@@ -31,7 +31,7 @@ TEST_CASE("[Kesh][InputValue] every primitive defaults as specified") {
 	CHECK(settings.deadzone == KeshBindingSettings::DEFAULT_DEADZONE);
 	CHECK(settings.sensitivity == static_cast<real_t>(1.0));
 	// Drift canary: the default mirrors the engine's legacy action deadzone by
-	// value; if upstream moves its number the law (not the number) stands, but
+	// value; if upstream moves its number the intent (not the number) stands, but
 	// the mirror becomes a conscious choice again.
 	CHECK(KeshBindingSettings::DEFAULT_DEADZONE == InputMap::DEFAULT_DEADZONE);
 
@@ -48,7 +48,7 @@ TEST_CASE("[Kesh][InputValue] every primitive defaults as specified") {
 	CHECK(binding.config.get_player_index() == 0);
 }
 
-TEST_CASE("[Kesh][InputValue] copies are independent values (stored-by-value law)") {
+TEST_CASE("[Kesh][InputValue] copies are independent values (stored by value)") {
 	KeshInputChord original;
 	original.source = make_source(KeshDeviceType::GAMEPAD, 7);
 	original.required_modifiers.push_back(make_source(KeshDeviceType::KEYBOARD_MOUSE, 1));
@@ -108,7 +108,7 @@ TEST_CASE("[Kesh][InputChord] external eq/hash contract") {
 
 	// Documented behaviour: eq is element-wise, so non-canonical (reordered)
 	// inputs only ever meet NON-equality - canonicalization is compute_chord's
-	// law (tested below), never the comparator's job.
+	// job (tested below), never the comparator's.
 	KeshInputChord reordered;
 	reordered.source = modded_a.source;
 	reordered.required_modifiers.push_back(make_source(KeshDeviceType::TOUCH, 9));
@@ -179,7 +179,7 @@ TEST_CASE("[Kesh][BindingConfig] compute_chord canonicalizes (sorted + deduped)"
 	CHECK(canon.required_modifiers[2].type == KeshDeviceType::JOYSTICK);
 
 	// Same members, different insertion order -> identical canonical chords
-	// (this is the whole binding-identity property R8 will ride on).
+	// (this is the whole binding-identity property resolution will ride on).
 	KeshBindingConfig other;
 	other.set_source(make_source(KeshDeviceType::KEYBOARD_MOUSE, 65));
 	Vector<KeshInputSource> flipped;

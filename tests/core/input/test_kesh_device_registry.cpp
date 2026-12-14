@@ -21,7 +21,7 @@ TEST_CASE("[Kesh][DeviceRegistry] composite kb+mouse entry exists from construct
 	REQUIRE(kb.is_valid());
 	CHECK(kb == registry.find_instance(KeshDeviceRegistry::KB_MOUSE_ID)); // sugar is the same entry
 	CHECK(kb->get_id() == KeshDeviceRegistry::KB_MOUSE_ID);
-	CHECK(KeshDeviceRegistry::KB_MOUSE_ID == InputEvent::DEVICE_ID_KEYBOARD_AND_MOUSE); // D1 pin
+	CHECK(KeshDeviceRegistry::KB_MOUSE_ID == InputEvent::DEVICE_ID_KEYBOARD_AND_MOUSE); // pin: registry constant IS the event constant
 	CHECK(InputEvent::DEVICE_ID_KEYBOARD_AND_MOUSE == 48);
 	CHECK(InputEvent::DEVICE_ID_KEYBOARD + InputEvent::DEVICE_ID_MOUSE == 48);
 	CHECK(kb->get_device_type() == KeshDeviceType::KEYBOARD_MOUSE);
@@ -67,7 +67,7 @@ TEST_CASE("[Kesh][DeviceRegistry] connect, enumerate, disconnect, replug") {
 	CHECK(registry.find_instance(3).is_null()); // the map keeps only live entries
 	CHECK(registry.get_connected_devices(KeshDeviceType::GAMEPAD).is_empty());
 
-	// Replug law (R33): same slot id, NEW instance object.
+	// Replug: same slot id, NEW instance object.
 	Ref<KeshDeviceInstance> replug = connect_pad(registry, 3);
 	REQUIRE(replug.is_valid());
 	CHECK(replug != pad);

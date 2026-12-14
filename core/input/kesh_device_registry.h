@@ -8,12 +8,12 @@
 #include "core/templates/vector.h"
 
 // Live device instances keyed by registry id - the hardware axis of the
-// layered input system (Spec R25). Plain member of the Input singleton;
-// thread law follows its funnel: mutations happen on the main thread only
-// (the joypad funnel reaches this deferred), reads are main-thread game code.
+// layered input system. Plain member of the Input singleton; threading
+// follows its funnel: mutations happen on the main thread only (the joypad
+// funnel reaches this deferred), reads are main-thread game code.
 // The composite kb+mouse entry exists from process start and is NEVER
 // removable; pad slots are stable ids (a replug yields a NEW instance object
-// under the SAME id, Spec R33).
+// under the SAME id).
 class KeshDeviceRegistry
 {
 	static Ref<KeshDeviceInstance> make_instance(int p_id, KeshDeviceType p_type, const String &p_description); // friend-ctor bridge
@@ -22,7 +22,7 @@ class KeshDeviceRegistry
 
 public:
 	static constexpr int INVALID_ID = -1;                            // never a registry id
-	static constexpr int KB_MOUSE_ID = InputEvent::DEVICE_ID_KEYBOARD_AND_MOUSE; // 48 = 16 + 32 (D1: id 0 IS a joypad slot); an ordinary entry
+	static constexpr int KB_MOUSE_ID = InputEvent::DEVICE_ID_KEYBOARD_AND_MOUSE; // 48 = 16 + 32; id 0 IS a joypad slot, never the composite. An ordinary entry
 
 	KeshDeviceRegistry();
 	KeshDeviceRegistry(const KeshDeviceRegistry &) = delete;

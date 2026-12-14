@@ -32,7 +32,7 @@ TEST_CASE("[Kesh][SceneTree][Input] device registry is hosted on the Input singl
 	CHECK(input->get_connected_device_instances(KeshDeviceType::GAMEPAD).is_empty());
 }
 
-TEST_CASE("[Kesh][SceneTree][Input] stamping maps raw arrival ids to instance ids (D1)") {
+TEST_CASE("[Kesh][SceneTree][Input] stamping maps raw arrival ids to instance ids") {
 	Input *input = Input::get_singleton();
 
 	Ref<InputEventKey> key;
@@ -111,7 +111,7 @@ TEST_CASE("[Kesh][SceneTree][Input] joypad funnel drives registry lifecycle with
 	disconnected_args.push_back(Variant(disconnected_arg));
 	SIGNAL_CHECK("device_disconnected", disconnected_args);
 
-	// Replug: same slot id, new object, signal again (R33).
+	// Replug: same slot id, new object, signal again.
 	input->joy_connection_changed(3, true, "Funnel Pad 2", "", Dictionary());
 	flush_lifecycle();
 	Ref<KeshDeviceInstance> replug = input->get_device_instance(3);
@@ -133,7 +133,7 @@ TEST_CASE("[Kesh][SceneTree][Input] joypad funnel drives registry lifecycle with
 	SIGNAL_UNWATCH(input, "device_disconnected");
 }
 
-TEST_CASE("[Kesh][SceneTree][InputMap] composite id matches keyboard and mouse bindings (D1 gate)") {
+TEST_CASE("[Kesh][SceneTree][InputMap] composite id matches keyboard and mouse bindings") {
 	InputMap *map = InputMap::get_singleton();
 	REQUIRE(map != nullptr);
 
@@ -162,7 +162,7 @@ TEST_CASE("[Kesh][SceneTree][InputMap] composite id matches keyboard and mouse b
 	stamped.instantiate();
 	stamped->set_keycode(Key::F24);
 	stamped->set_device(InputEvent::DEVICE_ID_KEYBOARD_AND_MOUSE); // as a game window delivers it
-	CHECK(map->event_is_action(stamped, "kesh_gate_keyboard_binding", false)); // stamped event keeps raw-id bindings (the ui_* survival law)
+	CHECK(map->event_is_action(stamped, "kesh_gate_keyboard_binding", false)); // stamped event keeps raw-id bindings - ui_* must survive stamping
 	CHECK(map->event_is_action(stamped, "kesh_gate_composite_binding", false));
 	CHECK(map->event_is_action(stamped, "kesh_gate_wildcard_binding", false));
 

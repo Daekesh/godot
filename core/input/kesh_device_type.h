@@ -6,7 +6,7 @@
 #include "core/variant/binder_common.h"
 
 // Hardware axis: the physical nature of a device. The identity of a concrete,
-// connectable device is KeshDeviceInstance (plan S2) - this enum never speaks
+// connectable device is KeshDeviceInstance - this enum never speaks
 // about instances, sessions or players.
 enum class KeshDeviceType : uint8_t
 {
@@ -18,4 +18,4 @@ enum class KeshDeviceType : uint8_t
 	REMOTE,
 };
 
-VARIANT_ENUM_CAST(KeshDeviceType); // scripts speak it as ints today; named constants land with the S13 API pass
+VARIANT_ENUM_CAST(KeshDeviceType); // scripts speak it as ints today; named script constants are not bound yet

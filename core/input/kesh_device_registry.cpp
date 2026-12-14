@@ -14,9 +14,8 @@ Ref<KeshDeviceInstance> KeshDeviceRegistry::make_instance(int p_id, KeshDeviceTy
 }
 
 KeshDeviceRegistry::KeshDeviceRegistry() {
-	// The composite is the map's permanent entry from process start
-	// (Spec R25) - ordinary lookup, ordinary enumeration, never special-cased
-	// by consumers.
+	// The composite is the map's permanent entry from process start -
+	// ordinary lookup, ordinary enumeration, never special-cased by consumers.
 	instances.insert(KB_MOUSE_ID, make_instance(KB_MOUSE_ID, KeshDeviceType::KEYBOARD_MOUSE, "Keyboard and Mouse"));
 }
 

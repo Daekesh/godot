@@ -20,7 +20,7 @@ TEST_CASE("[Kesh][DeviceType] enum is a zero-based distinct set") {
 }
 
 TEST_CASE("[Kesh][DeviceType] hashes and compares as a HashMap key with no extra plumbing") {
-	// Enums hash via their underlying type (hashfuncs.h) - the S1 value types
+	// Enums hash via their underlying type (hashfuncs.h) - the value types
 	// rely on this being available for KeshInputSource's type field.
 	HashMap<KeshDeviceType, int> by_type;
 	by_type[KeshDeviceType::GAMEPAD] = 1;

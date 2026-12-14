@@ -10,21 +10,21 @@
 #include "core/templates/vector.h"
 #include "core/typedefs.h"
 
-class KeshInputAction; // the action asset; full type lands in plan S3
+class KeshInputAction; // the action asset; lives outside the value primitives
 
 // The Input Source noun: physical identity only (keycode, axis index, button
-// index). NEVER a DeviceInstance id - sources outlive devices (Spec law).
+// index). NEVER a DeviceInstance id - sources outlive devices.
 struct KeshInputSource
 {
 	KeshDeviceType type = KeshDeviceType::NONE;
 	int64_t code = 0;
 };
 
-// (Input Source + exact modifier set): the unit of binding identity (Spec:
-// InputChord). Canonical form - modifiers sorted by (type, code), duplicates
+// (Input Source + exact modifier set): the unit of binding identity.
+// Canonical form - modifiers sorted by (type, code), duplicates
 // collapsed - is KeshBindingConfig::compute_chord()'s job; the eq/hash below
 // compare what they hold, so non-canonical chords only ever meet non-equality
-// (canonicalization is the producer's law, not the hasher's).
+// (canonicalization is the producer's job, not the hasher's).
 struct KeshInputChord
 {
 	KeshInputSource source;
@@ -32,18 +32,18 @@ struct KeshInputChord
 };
 
 // Participation gate + response shape. Closed set: growth is new FIELDS,
-// never methods (POD law).
+// never methods.
 struct KeshBindingSettings
 {
 	// Copy of the engine's legacy action deadzone default, NOT a reference to
-	// InputMap (the new system never consults it - headers Q5).
+	// InputMap (the new system never consults it).
 	static constexpr real_t DEFAULT_DEADZONE = static_cast<real_t>(0.2);
 
 	real_t deadzone = DEFAULT_DEADZONE; // participation gate only
 	real_t sensitivity = static_cast<real_t>(1.0);
 };
 
-// One logical-axis input with its signed contribution (Spec: Logical Axis).
+// One logical-axis input with its signed contribution.
 struct KeshAxisInput
 {
 	KeshInputSource input;
@@ -145,15 +145,15 @@ private:
 };
 
 // The exposed {Action, config} link - what the Binding Resolution Table hands
-// out; a pass-through pair (POD law).
+// out; a pass-through pair.
 struct KeshBinding
 {
 	Ref<KeshInputAction> action; // asset ref: shared lifetime is real
 	KeshBindingConfig config; // by value
 };
 
-// External equality/hash for the POD pieces (the POD law forbids member
-// functions on the structs; HashMap keys consume these directly).
+// External equality/hash for the POD pieces; the structs stay pure data, so
+// eq/hash live outside them. HashMap keys consume these directly.
 template <>
 struct HashMapHasherDefaultImpl<KeshInputSource> {
 	static _FORCE_INLINE_ uint32_t hash(const KeshInputSource &p_value) {
