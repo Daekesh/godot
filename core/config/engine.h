@@ -30,12 +30,19 @@
 
 #pragma once
 
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Engine - BEGIN: Ref/Vector members for the hosted user list
+#include "core/object/ref_counted.h"
+#include "core/templates/vector.h"
+// @KESH_CHANGE - END
 #include "core/string/string_name.h"
 #include "core/templates/hash_map.h"
 #include "core/templates/list.h"
 
 class Object;
 class Dictionary;
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Engine - BEGIN: person-axis type hosted by the user list below
+class KeshUser;
+// @KESH_CHANGE - END
 
 template <typename T>
 class TypedArray;
@@ -88,6 +95,10 @@ private:
 
 	List<Singleton> singletons;
 	HashMap<StringName, Object *> singleton_ptrs;
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Engine - BEGIN: the person axis lives here so users outlive game swaps and scene trees
+	Vector<Ref<KeshUser>> users;
+// @KESH_CHANGE - END
 
 	bool editor_hint = false;
 	bool project_manager_hint = false;
@@ -166,6 +177,11 @@ public:
 	void remove_singleton(const StringName &p_name);
 	bool is_singleton_user_created(const StringName &p_name) const;
 	bool is_singleton_editor_only(const StringName &p_name) const;
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Engine - BEGIN: creation and enumeration of the process-wide user list
+	Ref<KeshUser> create_user();
+	const Vector<Ref<KeshUser>> &get_users() const;
+// @KESH_CHANGE - END
 
 #ifdef TOOLS_ENABLED
 	_FORCE_INLINE_ void set_editor_hint(bool p_enabled) { editor_hint = p_enabled; }

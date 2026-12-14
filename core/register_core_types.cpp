@@ -96,6 +96,9 @@
 #ifndef DISABLE_DEPRECATED
 #include "core/io/packed_data_container.h"
 #endif
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Engine - BEGIN: person-axis type registration
+#include "core/user/kesh_user.h"
+// @KESH_CHANGE - END
 
 static Ref<ResourceFormatSaverBinary> resource_saver_binary;
 static Ref<ResourceFormatLoaderBinary> resource_loader_binary;
@@ -212,8 +215,9 @@ void register_core_types() {
 	GDREGISTER_CLASS(InputEventPanGesture);
 	GDREGISTER_CLASS(InputEventMIDI);
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: class registration for the input system layers
-	GDREGISTER_CLASS(KeshDeviceInstance);
+	GDREGISTER_VIRTUAL_CLASS(KeshDeviceInstance); // hidden from editor creation tooling; raw script instances stay inert
 	GDREGISTER_CLASS(KeshInputAction);
+	GDREGISTER_VIRTUAL_CLASS(KeshUser); // hidden from editor creation tooling; only Engine-listed users are consulted
 // @KESH_CHANGE - END
 
 	// Network

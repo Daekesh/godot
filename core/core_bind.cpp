@@ -46,6 +46,9 @@
 #include "core/os/os.h"
 #include "core/os/process_id.h"
 #include "core/os/thread_safe.h"
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Engine - BEGIN: person-axis user type wrapped for scripts here
+#include "core/user/kesh_user.h"
+// @KESH_CHANGE - END
 #include "core/variant/typed_array.h"
 
 namespace CoreBind {
@@ -2118,6 +2121,20 @@ bool Engine::is_printing_error_messages() const {
 	return ::Engine::get_singleton()->is_printing_error_messages();
 }
 
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Engine - BEGIN: delegate to the Engine singleton, which owns the user list
+Ref<KeshUser> Engine::create_user() const {
+	return ::Engine::get_singleton()->create_user();
+}
+
+TypedArray<KeshUser> Engine::get_user_instances() const {
+	TypedArray<KeshUser> users;
+	for (const Ref<KeshUser> &user : ::Engine::get_singleton()->get_users()) {
+		users.push_back(user);
+	}
+	return users;
+}
+// @KESH_CHANGE - END
+
 #ifdef TOOLS_ENABLED
 void Engine::get_argument_options(const StringName &p_function, int p_idx, List<String> *r_options) const {
 	const String pf = p_function;
@@ -2168,6 +2185,11 @@ void Engine::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("register_singleton", "name", "instance"), &Engine::register_singleton);
 	ClassDB::bind_method(D_METHOD("unregister_singleton", "name"), &Engine::unregister_singleton);
 	ClassDB::bind_method(D_METHOD("get_singleton_list"), &Engine::get_singleton_list);
+
+	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Engine - BEGIN: script entry into the engine singleton's user list
+	ClassDB::bind_method(D_METHOD("create_user"), &Engine::create_user);
+	ClassDB::bind_method(D_METHOD("get_user_instances"), &Engine::get_user_instances);
+	// @KESH_CHANGE - END
 
 	ClassDB::bind_method(D_METHOD("register_script_language", "language"), &Engine::register_script_language);
 	ClassDB::bind_method(D_METHOD("unregister_script_language", "language"), &Engine::unregister_script_language);

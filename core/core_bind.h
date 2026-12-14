@@ -42,6 +42,9 @@
 #include "core/variant/typed_array.h"
 
 class MainLoop;
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Engine - BEGIN: person-axis type used by the Engine wrapper's user slice
+class KeshUser;
+// @KESH_CHANGE - END
 
 namespace CoreBind {
 
@@ -639,6 +642,11 @@ public:
 
 	void set_print_error_messages(bool p_enabled);
 	bool is_printing_error_messages() const;
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Engine - BEGIN: script slice for the process-wide user list on the Engine singleton
+	Ref<KeshUser> create_user() const;
+	TypedArray<KeshUser> get_user_instances() const;
+// @KESH_CHANGE - END
 
 #ifdef TOOLS_ENABLED
 	virtual void get_argument_options(const StringName &p_function, int p_idx, List<String> *r_options) const override;

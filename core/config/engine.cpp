@@ -36,6 +36,9 @@
 #include "core/donors.gen.h"
 #include "core/license.gen.h"
 #include "core/object/object.h"
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Engine - BEGIN: person-axis user type created here
+#include "core/user/kesh_user.h"
+// @KESH_CHANGE - END
 #include "core/variant/typed_array.h"
 #include "core/version.h"
 #ifdef RD_ENABLED
@@ -376,6 +379,18 @@ bool Engine::is_singleton_editor_only(const StringName &p_name) const {
 
 	return false;
 }
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Engine - BEGIN: creator of listed users; the list is append-only for the process, matching users' process-wide lifetime
+Ref<KeshUser> Engine::create_user() {
+	Ref<KeshUser> user = Ref<KeshUser>(memnew(KeshUser));
+	users.push_back(user);
+	return user;
+}
+
+const Vector<Ref<KeshUser>> &Engine::get_users() const {
+	return users;
+}
+// @KESH_CHANGE - END
 
 void Engine::remove_singleton(const StringName &p_name) {
 	ERR_FAIL_COND(!singleton_ptrs.has(p_name));

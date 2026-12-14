@@ -10,9 +10,11 @@
 class KeshDeviceRegistry;
 
 // One connectable device with identity: the composite kb+mouse entry or a pad
-// slot. The registry is the sole writer and lifecycle owner - scripts may hold
-// these refs across frames but can never forge, mutate or instantiate them
-// (no bound creator).
+// slot. The registry is the sole writer and lifecycle owner. Scripts may hold
+// these refs across frames; a raw script-built instance is inert forever -
+// invalid id, disconnected - so it can never masquerade as a live device.
+// Virtual registration additionally hides the class from editor creation
+// tooling.
 class KeshDeviceInstance : public RefCounted
 {
 	GDCLASS(KeshDeviceInstance, RefCounted)

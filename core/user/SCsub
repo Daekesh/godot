@@ -1,0 +1,8 @@
+#!/usr/bin/env python
+# Copyright Matthew Chapman (Daekesh). All Rights Reserved.
+
+from misc.utility.scons_hints import *
+
+Import("env")
+
+env.add_source_files(env.core_sources, "*.cpp")
