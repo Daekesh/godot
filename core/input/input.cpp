@@ -36,6 +36,9 @@
 #include "core/input/default_controller_mappings.h"
 #include "core/input/input_map.h"
 #include "core/object/class_db.h"
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: callable_mp for the funnel lifecycle link
+#include "core/object/callable_mp.h"
+// @KESH_CHANGE - END
 #include "core/os/os.h"
 
 #ifdef DEV_ENABLED
@@ -248,6 +251,13 @@ void Input::_bind_methods() {
 	BIND_ENUM_CONSTANT(CURSOR_HELP);
 
 	ADD_SIGNAL(MethodInfo("joy_connection_changed", PropertyInfo(Variant::INT, "device"), PropertyInfo(Variant::BOOL, "connected")));
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: device-instance lifecycle signals and script-visible surface
+	ADD_SIGNAL(MethodInfo("device_connected", PropertyInfo(Variant::OBJECT, "device", PROPERTY_HINT_RESOURCE_TYPE, "KeshDeviceInstance")));
+	ADD_SIGNAL(MethodInfo("device_disconnected", PropertyInfo(Variant::OBJECT, "device", PROPERTY_HINT_RESOURCE_TYPE, "KeshDeviceInstance")));
+	ClassDB::bind_method(D_METHOD("get_device_instance", "id"), &Input::get_device_instance);
+	ClassDB::bind_method(D_METHOD("get_keyboard_mouse_instance"), &Input::get_keyboard_mouse_instance);
+	ClassDB::bind_method(D_METHOD("get_connected_device_instances", "device_type"), &Input::get_connected_device_instances);
+// @KESH_CHANGE - END
 }
 
 #ifdef TOOLS_ENABLED
@@ -761,6 +771,62 @@ void Input::joy_connection_changed(int p_idx, bool p_connected, const String &p_
 	// Ensure this signal is emitted on the main thread, as some platforms (e.g. Linux) call this from a different thread.
 	call_deferred("emit_signal", SNAME("joy_connection_changed"), p_idx, p_connected);
 }
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: device layer - hosting accessors, funnel lifecycle slot, arrival stamping
+KeshDeviceRegistry &Input::get_device_registry() {
+	return device_registry;
+}
+
+void Input::_kesh_on_joy_connection_changed(int p_idx, bool p_connected) {
+	// Deferred slot of the thread-safe funnel, so main thread here; the
+	// registry is only ever mutated from this lane.
+	if (p_connected) {
+		String pad_name;
+		const Joypad *joy = joy_names.getptr(p_idx);
+		if (joy != nullptr) {
+			pad_name = joy->name;
+		}
+		Ref<KeshDeviceInstance> inst = device_registry.connect_device(p_idx, KeshDeviceType::GAMEPAD, pad_name);
+		if (inst.is_valid()) {
+			emit_signal(SNAME("device_connected"), inst);
+		}
+	} else {
+		Ref<KeshDeviceInstance> inst = device_registry.disconnect_device(p_idx);
+		if (inst.is_valid()) {
+			emit_signal(SNAME("device_disconnected"), inst);
+		}
+	}
+}
+
+void Input::stamp_game_device(const Ref<InputEvent> &p_event) {
+	if (p_event.is_null()) {
+		return;
+	}
+	const int raw = p_event->get_device();
+	if (raw == InputEvent::DEVICE_ID_KEYBOARD || raw == InputEvent::DEVICE_ID_MOUSE || raw == InputEvent::DEVICE_ID_EMULATION) {
+		// Keyboard/mouse (and mouse-derived emulated touch) arrive as ONE
+		// composite instance id. Pad slots (0-15) already ARE registry ids;
+		// everything else, -2 internal included, passes through untouched.
+		p_event->set_device(InputEvent::DEVICE_ID_KEYBOARD_AND_MOUSE);
+	}
+}
+
+Ref<KeshDeviceInstance> Input::get_device_instance(int p_id) const {
+	return device_registry.find_instance(p_id);
+}
+
+Ref<KeshDeviceInstance> Input::get_keyboard_mouse_instance() const {
+	return device_registry.get_keyboard_mouse();
+}
+
+TypedArray<KeshDeviceInstance> Input::get_connected_device_instances(KeshDeviceType p_device_type) const {
+	TypedArray<KeshDeviceInstance> result;
+	for (const Ref<KeshDeviceInstance> &inst : device_registry.get_connected_devices(p_device_type)) {
+		result.push_back(inst);
+	}
+	return result;
+}
+// @KESH_CHANGE - END
 
 Vector3 Input::get_gravity() const {
 	_THREAD_SAFE_METHOD_
@@ -2506,6 +2572,9 @@ Input::Input() {
 	magnetometer_enabled = GLOBAL_DEF_RST_BASIC("input_devices/sensors/enable_magnetometer", false);
 	device_orientation_enabled = GLOBAL_DEF_RST_BASIC("input_devices/sensors/enable_device_orientation", false);
 	ignore_joypad_on_unfocused_application = GLOBAL_DEF_RST_BASIC("input_devices/joypads/ignore_joypad_on_unfocused_application", false);
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: device lifecycle rides the legacy funnel's deferred emit to reach the main thread
+	connect(SNAME("joy_connection_changed"), callable_mp(this, &Input::_kesh_on_joy_connection_changed), CONNECT_DEFERRED);
+// @KESH_CHANGE - END
 }
 
 Input::~Input() {

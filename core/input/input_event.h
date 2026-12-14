@@ -65,6 +65,9 @@ public:
 	static constexpr int DEVICE_ID_INTERNAL = -2;
 	static constexpr int DEVICE_ID_KEYBOARD = 16; // IDs 0-15 are reserved for joypads.
 	static constexpr int DEVICE_ID_MOUSE = 32; // IDs 17-31 are reserved for multiple keyboard support in the future.
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: keyboard and mouse route as ONE device-instance id
+	static constexpr int DEVICE_ID_KEYBOARD_AND_MOUSE = DEVICE_ID_KEYBOARD + DEVICE_ID_MOUSE; // 48; outside the pad (0-15), future-keyboard (17-31) and mouse (32) reservations by arithmetic
+// @KESH_CHANGE - END
 
 	void set_device(int p_device);
 	int get_device() const;

@@ -3,6 +3,7 @@
 #pragma once
 
 #include "core/typedefs.h"
+#include "core/variant/binder_common.h"
 
 // Hardware axis: the physical nature of a device. The identity of a concrete,
 // connectable device is KeshDeviceInstance (plan S2) - this enum never speaks
@@ -16,3 +17,5 @@ enum class KeshDeviceType : uint8_t
 	TOUCH,
 	REMOTE,
 };
+
+VARIANT_ENUM_CAST(KeshDeviceType); // scripts speak it as ints today; named constants land with the S13 API pass

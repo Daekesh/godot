@@ -31,6 +31,9 @@
 #pragma once
 
 #include "core/input/input_event.h"
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: device layer hosted on the Input singleton
+#include "core/input/kesh_device_registry.h"
+// @KESH_CHANGE - END
 #include "core/object/object.h"
 #include "core/os/keyboard.h"
 #include "core/os/thread_safe.h"
@@ -244,6 +247,10 @@ private:
 	VelocityTrack mouse_velocity_track;
 	HashMap<int, VelocityTrack> touch_velocity_track;
 	HashMap<int, Joypad> joy_names;
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: registry storage plus the main-thread lifecycle slot for the thread-safe funnel
+	KeshDeviceRegistry device_registry;
+	void _kesh_on_joy_connection_changed(int p_idx, bool p_connected);
+// @KESH_CHANGE - END
 
 	HashSet<uint32_t> ignored_device_ids;
 
@@ -397,6 +404,16 @@ public:
 	bool is_joy_vibrating(int p_device);
 	bool has_joy_vibration(int p_device) const;
 	void joy_connection_changed(int p_idx, bool p_connected, const String &p_name, const String &p_guid = "", const Dictionary &p_joypad_info = Dictionary());
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: device-instance layer hosted here (host accessor, stamping helper, script-visible slice)
+	KeshDeviceRegistry &get_device_registry();
+
+	void stamp_game_device(const Ref<InputEvent> &p_event);
+
+	Ref<KeshDeviceInstance> get_device_instance(int p_id) const;
+	Ref<KeshDeviceInstance> get_keyboard_mouse_instance() const;
+	TypedArray<KeshDeviceInstance> get_connected_device_instances(KeshDeviceType p_device_type) const;
+// @KESH_CHANGE - END
 
 	Vector3 get_gravity() const;
 	Vector3 get_accelerometer() const;

@@ -144,13 +144,27 @@ TypedArray<StringName> InputMap::get_actions() {
 	return ret;
 }
 
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: InputMap matching honours the composite kb+mouse id (D1)
+static bool _kesh_kb_mouse_interchangeable(int p_binding_device, int p_event_device) {
+	// The kb+mouse composite id (48) is ONE device with 16 and 32 for
+	// matching: game events arrive stamped 48 yet must keep matching the
+	// keyboard/mouse bindings authored for the raw ids, and vice versa.
+	auto is_kb_mouse = [](int p_device) {
+		return p_device == InputEvent::DEVICE_ID_KEYBOARD || p_device == InputEvent::DEVICE_ID_MOUSE || p_device == InputEvent::DEVICE_ID_KEYBOARD_AND_MOUSE;
+	};
+	return is_kb_mouse(p_binding_device) && is_kb_mouse(p_event_device);
+}
+// @KESH_CHANGE - END
+
 List<Ref<InputEvent>>::Element *InputMap::_find_event(Action &p_action, const Ref<InputEvent> &p_event, bool p_exact_match, bool *r_pressed, float *r_strength, float *r_raw_strength, int *r_event_index) const {
 	ERR_FAIL_COND_V(p_event.is_null(), nullptr);
 
 	int i = 0;
 	for (List<Ref<InputEvent>>::Element *E = p_action.inputs.front(); E; E = E->next()) {
 		int device = E->get()->get_device();
-		if (device == ALL_DEVICES || device == p_event->get_device()) {
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: composite kb+mouse id passes the device gate
+		if (device == ALL_DEVICES || device == p_event->get_device() || _kesh_kb_mouse_interchangeable(device, p_event->get_device())) {
+// @KESH_CHANGE - END
 			if (E->get()->action_match(p_event, p_exact_match, p_action.deadzone, r_pressed, r_strength, r_raw_strength)) {
 				if (r_event_index) {
 					*r_event_index = i;
