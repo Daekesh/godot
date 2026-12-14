@@ -1,0 +1,196 @@
+// Copyright Matthew Chapman (Daekesh). All Rights Reserved.
+
+#pragma once
+
+#include "core/error/error_macros.h"
+#include "core/input/kesh_device_type.h"
+#include "core/math/vector2.h"
+#include "core/object/ref_counted.h"
+#include "core/templates/hashfuncs.h"
+#include "core/templates/vector.h"
+#include "core/typedefs.h"
+
+class KeshInputAction; // the action asset; full type lands in plan S3
+
+// The Input Source noun: physical identity only (keycode, axis index, button
+// index). NEVER a DeviceInstance id - sources outlive devices (Spec law).
+struct KeshInputSource
+{
+	KeshDeviceType type = KeshDeviceType::NONE;
+	int64_t code = 0;
+};
+
+// (Input Source + exact modifier set): the unit of binding identity (Spec:
+// InputChord). Canonical form - modifiers sorted by (type, code), duplicates
+// collapsed - is KeshBindingConfig::compute_chord()'s job; the eq/hash below
+// compare what they hold, so non-canonical chords only ever meet non-equality
+// (canonicalization is the producer's law, not the hasher's).
+struct KeshInputChord
+{
+	KeshInputSource source;
+	Vector<KeshInputSource> required_modifiers;
+};
+
+// Participation gate + response shape. Closed set: growth is new FIELDS,
+// never methods (POD law).
+struct KeshBindingSettings
+{
+	// Copy of the engine's legacy action deadzone default, NOT a reference to
+	// InputMap (the new system never consults it - headers Q5).
+	static constexpr real_t DEFAULT_DEADZONE = static_cast<real_t>(0.2);
+
+	real_t deadzone = DEFAULT_DEADZONE; // participation gate only
+	real_t sensitivity = static_cast<real_t>(1.0);
+};
+
+// One logical-axis input with its signed contribution (Spec: Logical Axis).
+struct KeshAxisInput
+{
+	KeshInputSource input;
+	Vector2 vector;
+};
+
+// A named small group of axis inputs moving one Action together. Value class:
+// an editor-asset-shaped definition, so it carries accessors (POD test fails).
+class KeshLogicalAxis
+{
+public:
+	int get_input_count() const { return inputs.size(); }
+
+	const KeshAxisInput &get_input(int p_index) const
+	{
+		static const KeshAxisInput empty;
+		ERR_FAIL_INDEX_V(p_index, inputs.size(), empty);
+		return inputs[p_index];
+	}
+
+	void add_input(const KeshInputSource &p_input, const Vector2 &p_vector)
+	{
+		KeshAxisInput ai;
+		ai.input = p_input;
+		ai.vector = p_vector;
+		inputs.push_back(ai);
+	}
+
+	void clear() { inputs.clear(); }
+
+private:
+	Vector<KeshAxisInput> inputs;
+};
+
+// One binding as authored/effective: a single Input Source or a Logical Axis
+// (see is_axis()), plus exact modifiers, owner index and settings. VALUE class
+// on purpose: stored by value in asset defaults and InputBindings rows alike,
+// a stored row changes only by REPLACEMENT, so shared-mutable config is
+// impossible by construction.
+class KeshBindingConfig
+{
+public:
+	bool is_axis() const { return axis.get_input_count() > 0; } // axis form iff the Logical Axis carries inputs
+
+	const KeshInputSource &get_source() const { return source; }
+	const KeshLogicalAxis &get_axis() const { return axis; }
+	const Vector<KeshInputSource> &get_required_modifiers() const { return required_modifiers; }
+	int get_player_index() const { return player_index; } // 0 == "player 1"
+	const KeshBindingSettings &get_settings() const { return settings; }
+
+	void set_source(const KeshInputSource &p_source) { source = p_source; }
+	void set_axis(const KeshLogicalAxis &p_axis) { axis = p_axis; }
+	void set_required_modifiers(const Vector<KeshInputSource> &p_modifiers) { required_modifiers = p_modifiers; }
+	void set_player_index(int p_index) { player_index = p_index; }
+	void set_settings(const KeshBindingSettings &p_settings) { settings = p_settings; }
+
+	// The canonical InputChord of this config (see KeshInputChord above).
+	KeshInputChord compute_chord() const
+	{
+		KeshInputChord chord;
+		chord.source = source;
+		chord.required_modifiers = required_modifiers;
+		Vector<KeshInputSource> &mods = chord.required_modifiers;
+
+		// Canonical form: sorted by (type, code) via insertion sort - modifier
+		// lists are a handful long by construction, and the engine's Vector::sort
+		// wants a comparator type, not this lambda. Then collapse duplicates.
+		// Element writes go through Vector's write proxy (operator[] is const).
+		auto less = [](const KeshInputSource &p_a, const KeshInputSource &p_b) {
+			if (p_a.type != p_b.type) {
+				return static_cast<int>(p_a.type) < static_cast<int>(p_b.type);
+			}
+			return p_a.code < p_b.code;
+		};
+		for (int i = 1; i < mods.size(); i++) {
+			const KeshInputSource cur = mods[i];
+			int j = i - 1;
+			while (j >= 0 && less(cur, mods[j])) {
+				chord.required_modifiers.write[j + 1] = mods[j];
+				j--;
+			}
+			chord.required_modifiers.write[j + 1] = cur;
+		}
+		for (int i = 1; i < mods.size(); i++) {
+			if (mods[i].type == mods[i - 1].type && mods[i].code == mods[i - 1].code) {
+				mods.remove_at(i);
+				i--;
+			}
+		}
+		return chord;
+	}
+
+private:
+	KeshInputSource source;
+	KeshLogicalAxis axis;
+	Vector<KeshInputSource> required_modifiers;
+	int player_index = 0;
+	KeshBindingSettings settings;
+};
+
+// The exposed {Action, config} link - what the Binding Resolution Table hands
+// out; a pass-through pair (POD law).
+struct KeshBinding
+{
+	Ref<KeshInputAction> action; // asset ref: shared lifetime is real
+	KeshBindingConfig config; // by value
+};
+
+// External equality/hash for the POD pieces (the POD law forbids member
+// functions on the structs; HashMap keys consume these directly).
+template <>
+struct HashMapHasherDefaultImpl<KeshInputSource> {
+	static _FORCE_INLINE_ uint32_t hash(const KeshInputSource &p_value) {
+		uint32_t hash = hash_murmur3_one_32(static_cast<uint32_t>(p_value.type));
+		hash = hash_murmur3_one_64(static_cast<uint64_t>(p_value.code), hash);
+		return hash_fmix32(hash);
+	}
+};
+
+template <>
+struct HashMapHasherDefaultImpl<KeshInputChord> {
+	static _FORCE_INLINE_ uint32_t hash(const KeshInputChord &p_value) {
+		uint32_t hash = HashMapHasherDefault::hash(p_value.source);
+		for (int i = 0; i < p_value.required_modifiers.size(); i++) {
+			hash = hash_murmur3_one_64(HashMapHasherDefault::hash(p_value.required_modifiers[i]), hash);
+		}
+		hash = hash_murmur3_one_32(static_cast<uint32_t>(p_value.required_modifiers.size()), hash);
+		return hash_fmix32(hash);
+	}
+};
+
+template <>
+struct HashMapComparatorDefault<KeshInputChord> {
+	static _FORCE_INLINE_ bool compare(const KeshInputChord &p_a, const KeshInputChord &p_b) {
+		if (p_a.source.type != p_b.source.type || p_a.source.code != p_b.source.code) {
+			return false;
+		}
+		if (p_a.required_modifiers.size() != p_b.required_modifiers.size()) {
+			return false;
+		}
+		for (int i = 0; i < p_a.required_modifiers.size(); i++) {
+			const KeshInputSource &a = p_a.required_modifiers[i];
+			const KeshInputSource &b = p_b.required_modifiers[i];
+			if (a.type != b.type || a.code != b.code) {
+				return false;
+			}
+		}
+		return true;
+	}
+};
