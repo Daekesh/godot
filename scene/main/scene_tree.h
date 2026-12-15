@@ -45,6 +45,10 @@ class AudioStream;
 class AudioStreamPlayback;
 class AudioStreamPlayer;
 class InputEvent;
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: the hosted Game and the Players whose Viewport link crosses scene-side
+class KeshGame;
+class KeshPlayer;
+// @KESH_CHANGE - END
 class Material;
 class MultiplayerAPI;
 class Node;
@@ -288,6 +292,11 @@ private:
 
 	void _project_settings_changed();
 
+	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: the one Game this tree hosts; swap retires its Players, Users survive process-wide
+	Ref<KeshGame> current_game;
+	void kesh_on_bindings_changed(); // wakes the hosted Game when stored bindings move
+	// @KESH_CHANGE - END
+
 protected:
 	void _notification(int p_notification);
 	static void _bind_methods();
@@ -457,6 +466,15 @@ public:
 	void set_multiplayer(Ref<MultiplayerAPI> p_multiplayer, const NodePath &p_root_path = NodePath());
 	void set_multiplayer_poll_enabled(bool p_enabled);
 	bool is_multiplayer_poll_enabled() const;
+
+	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: game hosting surface: the current Game, its swap, and the Viewport link only scene code may cross
+	Ref<KeshGame> get_current_game() const;
+	void set_current_game(const Ref<KeshGame> &p_game);
+	void ensure_current_game(); // used by Main::start, don't use otherwise
+
+	Viewport *get_player_viewport(const Ref<KeshPlayer> &p_player) const; // the Player's applied seat
+	void set_player_viewport(const Ref<KeshPlayer> &p_player, Viewport *p_viewport); // queued; Index Exclusivity applies at the core link
+	// @KESH_CHANGE - END
 
 	static void add_idle_callback(IdleCallback p_callback);
 

@@ -289,6 +289,9 @@ SConscript("error/SCsub")
 # @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Engine - BEGIN: the person-axis directory chains like the other core subsystems
 SConscript("user/SCsub")
 # @KESH_CHANGE - END
+# @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: the gameplay directory chains like the other core subsystems
+SConscript("gameplay/SCsub")
+# @KESH_CHANGE - END
 
 
 # Build it all as a library

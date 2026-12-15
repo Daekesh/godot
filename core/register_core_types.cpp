@@ -49,6 +49,11 @@
 #include "core/input/kesh_device_instance.h"
 #include "core/input/kesh_input_action.h"
 // @KESH_CHANGE - END
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: gameplay-axis types registered beside the input layers
+#include "core/gameplay/kesh_game.h"
+#include "core/gameplay/kesh_player.h"
+#include "core/input/kesh_input_stack.h"
+// @KESH_CHANGE - END
 #include "core/input/shortcut.h"
 #include "core/io/config_file.h"
 #include "core/io/dir_access.h"
@@ -220,6 +225,9 @@ void register_core_types() {
 	GDREGISTER_CLASS(KeshInputAction);
 	GDREGISTER_CLASS(KeshActionList); // asset authors like any other; its config lives engine-side in InputBindings
 	GDREGISTER_VIRTUAL_CLASS(KeshUser); // hidden from editor creation tooling; only Engine-listed users are consulted
+	GDREGISTER_CLASS(KeshGame);  // script ghosts stay inert: only a hosted Game's Players ever drain
+	GDREGISTER_CLASS(KeshPlayer);
+	GDREGISTER_CLASS(KeshInputStackEntry); // handles come from the stack; a loose one flips nothing but its own fields
 // @KESH_CHANGE - END
 
 	// Network

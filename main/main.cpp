@@ -4569,6 +4569,10 @@ int Main::start() {
 		ResourceSaver::add_custom_savers();
 
 		if (!project_manager && !editor) { // game
+			// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: game mode boots exactly one empty current Game, so Players always have a Game to sit in
+			sml->ensure_current_game();
+			// @KESH_CHANGE - END
+
 			if (!game_path.is_empty() || !script.is_empty()) {
 				//autoload
 				OS::get_singleton()->benchmark_begin_measure("Startup", "Load Autoloads");

@@ -272,6 +272,7 @@ void Input::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("remove_action_binding", "list", "action", "config"), &Input::remove_action_binding);
 	ClassDB::bind_method(D_METHOD("restore_action_binding_defaults", "list", "action", "player_index"), &Input::restore_action_binding_defaults);
 	ClassDB::bind_method(D_METHOD("restore_action_list_defaults", "list"), &Input::restore_action_list_defaults);
+	ADD_SIGNAL(MethodInfo("input_bindings_changed"));
 // @KESH_CHANGE - END
 }
 
@@ -904,20 +905,27 @@ void Input::add_action_binding(const Ref<KeshActionList> &p_list, const StringNa
 	KeshBindingConfig config;
 	ERR_FAIL_COND_MSG(!KeshInputBindings::config_from_dict(p_config, config), "Cannot add a malformed binding config.");
 	input_bindings.add_binding(p_list, p_action, config);
+	// Wake the tower hosts (same wake below for remove and restore): a
+	// refused store rebuilds to the same tables anyway, so the wake is safe
+	// whether or not the mutation landed.
+	emit_signal(SNAME("input_bindings_changed"));
 }
 
 void Input::remove_action_binding(const Ref<KeshActionList> &p_list, const StringName &p_action, const Dictionary &p_config) {
 	KeshBindingConfig config;
 	ERR_FAIL_COND_MSG(!KeshInputBindings::config_from_dict(p_config, config), "Cannot remove a malformed binding config.");
 	input_bindings.remove_binding(p_list, p_action, config);
+	emit_signal(SNAME("input_bindings_changed"));
 }
 
 void Input::restore_action_binding_defaults(const Ref<KeshActionList> &p_list, const StringName &p_action, int p_player_index) {
 	input_bindings.restore_binding_defaults(p_list, p_action, p_player_index);
+	emit_signal(SNAME("input_bindings_changed"));
 }
 
 void Input::restore_action_list_defaults(const Ref<KeshActionList> &p_list) {
 	input_bindings.restore_list_defaults(p_list);
+	emit_signal(SNAME("input_bindings_changed"));
 }
 // @KESH_CHANGE - END
 

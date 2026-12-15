@@ -23,19 +23,7 @@ namespace KeshInputBindingsPrivate {
 // Logical Axis input (each counts with the config's modifiers), all in
 // canonical form. Uniqueness scans these, never the raw fields.
 Vector<KeshInputChord> chords_of(const KeshBindingConfig &p_config) {
-	Vector<KeshInputChord> chords;
-	if (!p_config.is_axis()) {
-		chords.push_back(p_config.compute_chord());
-		return chords;
-	}
-	const KeshLogicalAxis &axis = p_config.get_axis();
-	for (int i = 0; i < axis.get_input_count(); i++) {
-		KeshBindingConfig leg;
-		leg.set_source(axis.get_input(i).input);
-		leg.set_required_modifiers(p_config.get_required_modifiers());
-		chords.push_back(leg.compute_chord());
-	}
-	return chords;
+	return p_config.compute_chords();
 }
 
 String describe_chord(const KeshInputChord &p_chord) {

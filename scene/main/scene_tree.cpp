@@ -34,6 +34,10 @@ STATIC_ASSERT_INCOMPLETE_TYPE(class, RenderingServer);
 
 #include "core/config/engine.h"
 #include "core/config/project_settings.h"
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: the hosted Game and the Player link types this tree works with
+#include "core/gameplay/kesh_game.h"
+#include "core/gameplay/kesh_player.h"
+// @KESH_CHANGE - END
 #include "core/input/input.h"
 #include "core/io/image_loader.h"
 #include "core/io/resource_loader.h"
@@ -687,6 +691,12 @@ void SceneTree::iteration_end() {
 }
 
 bool SceneTree::process(double p_time) {
+	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: the Game's queued input mutations drain at the head of the frame (S7 re-homes this to the consume-pass head)
+	if (current_game.is_valid()) {
+		current_game->drain_pending_mutations();
+	}
+	// @KESH_CHANGE - END
+
 	// First pass of scene tree fixed timestep interpolation.
 	if (get_scene_tree_fti().is_enabled()) {
 		// Special, we need to ensure RenderingServer is up to date
@@ -1914,6 +1924,57 @@ bool SceneTree::is_multiplayer_poll_enabled() const {
 	return multiplayer_poll;
 }
 
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: current-Game hosting: the swap retires Players, binding edits wake the tower, and the Viewport link crosses to core here
+Ref<KeshGame> SceneTree::get_current_game() const {
+	return current_game;
+}
+
+void SceneTree::set_current_game(const Ref<KeshGame> &p_game) {
+	if (current_game == p_game) {
+		return;
+	}
+	if (current_game.is_valid()) {
+		current_game->game_swapped(); // the swap law: the old Game's Players retire, its Users do not
+	}
+	current_game = p_game;
+
+	Input *input = Input::get_singleton();
+	if (input == nullptr) {
+		return; // no config layer yet, so nothing can wake the tower this early
+	}
+	const Callable handler = callable_mp(this, &SceneTree::kesh_on_bindings_changed);
+	if (current_game.is_valid()) {
+		if (!input->is_connected(SNAME("input_bindings_changed"), handler)) {
+			input->connect(SNAME("input_bindings_changed"), handler);
+		}
+	} else if (input->is_connected(SNAME("input_bindings_changed"), handler)) {
+		input->disconnect(SNAME("input_bindings_changed"), handler);
+	}
+}
+
+void SceneTree::ensure_current_game() {
+	if (current_game.is_null()) {
+		set_current_game(Ref<KeshGame>(memnew(KeshGame))); // SceneTree is Game's friend: game mode boots with one empty Game
+	}
+}
+
+void SceneTree::kesh_on_bindings_changed() {
+	if (current_game.is_valid()) {
+		current_game->mark_all_input_dirty();
+	}
+}
+
+Viewport *SceneTree::get_player_viewport(const Ref<KeshPlayer> &p_player) const {
+	ERR_FAIL_NULL_V(p_player, nullptr);
+	return p_player->get_viewport();
+}
+
+void SceneTree::set_player_viewport(const Ref<KeshPlayer> &p_player, Viewport *p_viewport) {
+	ERR_FAIL_NULL(p_player);
+	p_player->set_viewport(p_viewport); // Index Exclusivity is enforced in core; scene code only carries the pointer
+}
+// @KESH_CHANGE - END
+
 void SceneTree::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_root"), &SceneTree::get_root);
 	ClassDB::bind_method(D_METHOD("has_group", "name"), &SceneTree::has_group);
@@ -1990,6 +2051,12 @@ void SceneTree::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_multiplayer", "multiplayer", "root_path"), &SceneTree::set_multiplayer, DEFVAL(NodePath()));
 	ClassDB::bind_method(D_METHOD("get_multiplayer", "for_path"), &SceneTree::get_multiplayer, DEFVAL(NodePath()));
 	ClassDB::bind_method(D_METHOD("set_multiplayer_poll_enabled", "enabled"), &SceneTree::set_multiplayer_poll_enabled);
+	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: script-visible game hosting surface
+	ClassDB::bind_method(D_METHOD("get_current_game"), &SceneTree::get_current_game);
+	ClassDB::bind_method(D_METHOD("set_current_game", "game"), &SceneTree::set_current_game);
+	ClassDB::bind_method(D_METHOD("get_player_viewport", "player"), &SceneTree::get_player_viewport);
+	ClassDB::bind_method(D_METHOD("set_player_viewport", "player", "viewport"), &SceneTree::set_player_viewport);
+	// @KESH_CHANGE - END
 	ClassDB::bind_method(D_METHOD("is_multiplayer_poll_enabled"), &SceneTree::is_multiplayer_poll_enabled);
 
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "auto_accept_quit"), "set_auto_accept_quit", "is_auto_accept_quit");
@@ -2259,6 +2326,13 @@ SceneTree::SceneTree() {
 }
 
 SceneTree::~SceneTree() {
+	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: the Input singleton must not outlive this tree holding a Callable bound to it
+	Input *input = Input::get_singleton();
+	if (input != nullptr && input->is_connected(SNAME("input_bindings_changed"), callable_mp(this, &SceneTree::kesh_on_bindings_changed))) {
+		input->disconnect(SNAME("input_bindings_changed"), callable_mp(this, &SceneTree::kesh_on_bindings_changed));
+	}
+	// @KESH_CHANGE - END
+
 	if (prev_scene_id.is_valid()) {
 		Node *prev_scene = ObjectDB::get_instance<Node>(prev_scene_id);
 		memdelete(prev_scene);

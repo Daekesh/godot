@@ -185,6 +185,25 @@ public:
 		return chord;
 	}
 
+	// The InputChords this config actually presses: one for a source config,
+	// one per Logical Axis input - each leg counts as its own chord, in
+	// Binding Uniqueness and in Resolution alike.
+	Vector<KeshInputChord> compute_chords() const
+	{
+		Vector<KeshInputChord> chords;
+		if (!is_axis()) {
+			chords.push_back(compute_chord());
+			return chords;
+		}
+		for (int i = 0; i < axis.get_input_count(); i++) {
+			KeshBindingConfig leg;
+			leg.source = axis.get_input(i).input;
+			leg.required_modifiers = required_modifiers;
+			chords.push_back(leg.compute_chord());
+		}
+		return chords;
+	}
+
 private:
 	KeshInputSource source;
 	KeshLogicalAxis axis;
