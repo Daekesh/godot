@@ -30,6 +30,9 @@
 
 #include "input_event.h"
 
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the routed Player's Resolution Table answers action queries made inside a consume pass
+#include "core/gameplay/kesh_player.h"
+// @KESH_CHANGE - END
 #include "core/input/input.h"
 #include "core/input/input_map.h"
 #include "core/input/shortcut.h"
@@ -48,21 +51,40 @@ int InputEvent::get_device() const {
 	return device;
 }
 
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: routing context seat and the action queries that consult it - inside a consume pass the routed Player's Resolution Table answers; outside one (editor, legacy windows, pre-routing) the InputMap still does
+void InputEvent::set_routing_player(const KeshPlayer *p_player) {
+	kesh_routing_player = (p_player != nullptr) ? p_player->get_instance_id() : ObjectID();
+}
+
+KeshPlayer *InputEvent::get_routing_player() const {
+	return Object::cast_to<KeshPlayer>(ObjectDB::get_instance(kesh_routing_player));
+}
+
 bool InputEvent::is_action(const StringName &p_action, bool p_exact_match) const {
+	if (KeshPlayer *routed = get_routing_player()) {
+		return routed->resolves_event_to(Ref<InputEvent>(const_cast<InputEvent *>(this)), p_action);
+	}
 	return InputMap::get_singleton()->event_is_action(Ref<InputEvent>(const_cast<InputEvent *>(this)), p_action, p_exact_match);
 }
 
 bool InputEvent::is_action_pressed(const StringName &p_action, bool p_allow_echo, bool p_exact_match) const {
+	if (KeshPlayer *routed = get_routing_player()) {
+		return routed->resolves_event_to(Ref<InputEvent>(const_cast<InputEvent *>(this)), p_action) && is_pressed() && (p_allow_echo || !is_echo());
+	}
 	bool pressed_state;
 	bool valid = InputMap::get_singleton()->event_get_action_status(Ref<InputEvent>(const_cast<InputEvent *>(this)), p_action, p_exact_match, &pressed_state, nullptr, nullptr);
 	return valid && pressed_state && (p_allow_echo || !is_echo());
 }
 
 bool InputEvent::is_action_released(const StringName &p_action, bool p_exact_match) const {
+	if (KeshPlayer *routed = get_routing_player()) {
+		return routed->resolves_event_to(Ref<InputEvent>(const_cast<InputEvent *>(this)), p_action) && is_released();
+	}
 	bool pressed_state;
 	bool valid = InputMap::get_singleton()->event_get_action_status(Ref<InputEvent>(const_cast<InputEvent *>(this)), p_action, p_exact_match, &pressed_state, nullptr, nullptr);
 	return valid && !pressed_state;
 }
+// @KESH_CHANGE - END
 
 bool InputEvent::is_action_just_pressed_or_echo(const StringName &p_action, bool p_exact_match) const {
 	return is_action(p_action, p_exact_match) && (is_echo() || Input::get_singleton()->is_action_just_pressed_by_event(p_action, const_cast<InputEvent *>(this)));

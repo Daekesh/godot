@@ -4569,8 +4569,9 @@ int Main::start() {
 		ResourceSaver::add_custom_savers();
 
 		if (!project_manager && !editor) { // game
-			// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: game mode boots exactly one empty current Game, so Players always have a Game to sit in
+			// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: game mode boots exactly one empty current Game, so Players always have a Game to sit in, and its tree runs game role for the input pipeline
 			sml->ensure_current_game();
+			sml->set_is_game_tree(true); // the new consume path governs this tree's Viewports from the first frame
 			// @KESH_CHANGE - END
 
 			if (!game_path.is_empty() || !script.is_empty()) {

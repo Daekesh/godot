@@ -4,6 +4,7 @@
 
 #include "core/input/kesh_action_state.h"
 #include "core/input/kesh_binding_resolution_table.h"
+#include "core/input/kesh_input_registry.h"
 #include "core/input/kesh_input_stack.h"
 #include "core/object/ref_counted.h"
 #include "core/templates/hash_map.h"
@@ -11,6 +12,7 @@
 #include "core/user/kesh_user.h"
 #include "core/variant/array.h"
 
+class InputEvent;
 class KeshActionRegistry;
 class KeshActionStateTransaction;
 class KeshGame;
@@ -56,10 +58,41 @@ public:
 	void mark_input_dirty();
 	void apply_pending_and_reconcile(); // drain hook, engine-internal
 
+	// Game notification seat (R30): the shotgun broadcast walks these in
+	// Priority order until one Consumer halts the Action Event.
+	Ref<KeshInputRegistration> add_notify_consumer(const Ref<KeshInputConsumer> &p_consumer, int p_priority);
+	bool broadcast_notify(const Ref<KeshActionEvent> &p_action_event); // engine-internal: the routing pass calls this
+	int get_notify_consumer_count() const;                              // live entries, engine-internal
+
+	// Routing (S7c, engine-internal): R4 Resolution against this Player's
+	// table. Activations are provisional in the pass transaction until the
+	// commit; deactivations apply immediately, always.
+	Vector<Ref<KeshActionEvent>> resolve_event(const Ref<InputEvent> &p_event, KeshActionStateTransaction &p_transaction);
+	static bool carries_release(const Ref<InputEvent> &p_event); // the event's own chord reads as a release: the Releases law sweep position
+	bool release_committed(const StringName &p_action, uint64_t p_frame); // the deactivation lane: true only when committed state went pressed-to-released, and that transition is what broadcasts the deactivation - a row that never activated says nothing
+	bool resolves_event_to(const Ref<InputEvent> &p_event, const StringName &p_action) const; // D4-minimal: does this Player's table answer this event with this Action
+
+	// Frame Refresh pump (R19, engine-internal): appends one synthetic tick per
+	// physical pad Axis this Player's winning Bindings cover, still values
+	// stamped repeat. Delivery is scene-side - core/gameplay never includes
+	// scene - and SceneTree's once-per-frame pump pass does exactly that,
+	// pushing each tick through the Player's seat, the normal consume path.
+	void collect_pump_ticks(Vector<Ref<InputEvent>> &r_ticks);
+
 protected:
 	static void _bind_methods();
 
 private:
+	// What a Binding is answering right now (R8): the exact chord that established
+	// it and the row that won. Release is membership-driven - releasing ANY member
+	// of an established chord retires that contribution - so the ledger, not the
+	// release event's own (mutable) chord, decides what deactivates.
+	struct EstablishedContribution
+	{
+		KeshInputChord chord; // the establishing InputChord, canonical form
+		KeshBinding binding;  // the winning row at establishment
+	};
+
 	int player_index = 0;
 	Ref<KeshUser> user;
 	Viewport *viewport = nullptr;
@@ -70,7 +103,11 @@ private:
 	KeshInputStack stack;
 	KeshBindingResolutionTable binding_table;
 	HashMap<StringName, KeshActionState> action_states;
-	HashSet<StringName> fresh_press_actions; // won or lost a chord last rebuild
+	HashSet<StringName> fresh_press_actions;                 // won or lost a chord last rebuild
+	HashMap<KeshInputChord, EstablishedContribution> contributions; // the held-answer ledger (R8)
+	HashMap<KeshInputSource, float> last_pump_values;        // last pumped value per covered Axis: identical = still = repeat (R19)
+	int pump_device_id = -1;                                 // the pad those observations belong to; a swap re-observes every Axis
+	KeshInputBindingHolder notify_consumers; // game broadcast seat; retired Players lose these
 	bool input_dirty = true;                 // fresh players reconcile on the first drain
 	KeshGame *game = nullptr;                // null = detached ghost: inert, never drains
 
@@ -83,6 +120,7 @@ private:
 	void detach_from_game(); // retirement: states and links go, the person (User) does not
 	bool is_ui_list(const Ref<KeshActionList> &p_list) const;
 	void reconcile();
+	bool contributions_hold_action(const StringName &p_action) const; // the last-contribution question: does any live ledger entry still answer this Action?
 	bool index_exclusivity_conflict(Viewport *p_viewport, int p_player_index) const;
 
 	KeshPlayer() = default; // raw script ghosts stay inert: only a Game seats a Player

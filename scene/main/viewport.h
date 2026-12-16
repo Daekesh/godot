@@ -35,6 +35,10 @@
 #include "servers/display/display_server_enums.h"
 #include "servers/rendering/rendering_server_enums.h"
 
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the Viewport owns the Routing Sequence's registration table
+#include "core/input/kesh_input_registry.h"
+// @KESH_CHANGE - END
+
 class AudioListener2D;
 class AudioStream;
 class AudioStreamPlayer;
@@ -42,6 +46,11 @@ class Camera2D;
 class CanvasItem;
 class CanvasLayer;
 class Control;
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the Players linked to this Viewport answer its Device Hearing query
+class KeshPlayer;
+// @KESH_CHANGE - END
+
 class Label;
 class SceneTreeTimer;
 class Viewport;
@@ -223,6 +232,23 @@ public:
 		SDF_SCALE_MAX
 	};
 
+	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the two input-mode gates of the new consume path
+	// GameInputMode gates only the game notification loop; Resolution, Commit
+	// and no-op consumption are unconditional (no PassThrough for game mode).
+	enum GameInputMode {
+		GAME_INPUT_MODE_DISABLED,
+		GAME_INPUT_MODE_ENABLED,
+	};
+
+	// UIInputMode gates this Viewport's hooks, UI notification loops and Input
+	// State Response; Enabled || PassThrough gates descent into child chains.
+	enum UIInputMode {
+		UI_INPUT_MODE_DISABLED,
+		UI_INPUT_MODE_ENABLED,
+		UI_INPUT_MODE_PASSTHROUGH,
+	};
+	// @KESH_CHANGE - END
+
 	enum {
 		SUBWINDOW_CANVAS_LAYER = 1024
 	};
@@ -293,6 +319,12 @@ private:
 	bool local_input_handled = false;
 	bool propagate_shortcuts_to_parent = false;
 	bool shortcut_use_focus_owner = true;
+
+	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: per-Viewport input-mode gates and the Routing Sequence registration table
+	GameInputMode game_input_mode = GAME_INPUT_MODE_ENABLED;
+	UIInputMode ui_input_mode = UI_INPUT_MODE_ENABLED;
+	KeshInputBindingHolder input_registrations; // hooks, Input State Response, and focus chain seats (R15/R30)
+	// @KESH_CHANGE - END
 
 	Ref<World2D> world_2d;
 
@@ -692,6 +724,25 @@ public:
 	void set_handle_input_locally(bool p_enable);
 	bool is_handling_input_locally() const;
 
+	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: game-role routing surface: role, modes, and derived Device Hearing
+	GameInputMode get_game_input_mode() const;
+	void set_game_input_mode(GameInputMode p_game_input_mode);
+	UIInputMode get_ui_input_mode() const;
+	void set_ui_input_mode(UIInputMode p_ui_input_mode);
+
+	bool is_game_viewport() const; // derived from the tree's game-role flag; only these Viewports take the new consume path
+	bool has_device(int p_device_instance) const; // derived hearing: a Player linked here has a User holding this instance
+	Vector<KeshPlayer *> get_linked_players() const; // applied seats on this Viewport, in Game creation order (C++ only)
+
+	Ref<KeshInputRegistration> add_input_pre_hook(const Ref<KeshInputConsumer> &p_consumer, int p_priority);
+	Ref<KeshInputRegistration> add_input_post_hook(const Ref<KeshInputConsumer> &p_consumer, int p_priority);
+	Ref<KeshInputRegistration> add_input_state_responder(const Ref<KeshInputConsumer> &p_consumer, int p_priority);
+	Ref<KeshInputRegistration> add_input_focus_chain_consumer(const Ref<KeshInputConsumer> &p_consumer, int p_priority);
+
+	KeshInputBindingHolder &get_input_registrations(); // engine-internal routing surface: seats, drain, dispatch
+	bool route_game_input(const Ref<InputEvent> &p_event); // engine-internal: this Window's consume path (Routing Sequence) once game-role
+	// @KESH_CHANGE - END
+
 	void set_propagate_shortcuts_to_parent(bool p_enable);
 	bool gui_shortcut_use_focus_owner() const;
 
@@ -978,3 +1029,8 @@ VARIANT_ENUM_CAST(Viewport::RenderInfo);
 VARIANT_ENUM_CAST(Viewport::RenderInfoType);
 VARIANT_ENUM_CAST(Viewport::DefaultCanvasItemTextureFilter);
 VARIANT_ENUM_CAST(Viewport::DefaultCanvasItemTextureRepeat);
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the input-mode enums join the Variant casts
+VARIANT_ENUM_CAST(Viewport::GameInputMode);
+VARIANT_ENUM_CAST(Viewport::UIInputMode);
+// @KESH_CHANGE - END

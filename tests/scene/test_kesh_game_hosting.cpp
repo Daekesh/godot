@@ -8,9 +8,12 @@ TEST_FORCE_LINK(test_kesh_game_hosting)
 #include "core/gameplay/kesh_game.h"
 #include "core/gameplay/kesh_player.h"
 #include "core/input/input.h"
+#include "core/input/kesh_action_event.h"
 #include "core/input/kesh_action_list.h"
 #include "core/input/kesh_action_registry.h"
+#include "core/input/kesh_device_registry.h"
 #include "core/input/kesh_input_bindings.h"
+#include "core/input/kesh_input_consumer.h"
 #include "core/user/kesh_user.h"
 #include "scene/main/scene_tree.h"
 #include "scene/main/viewport.h"
@@ -18,11 +21,11 @@ TEST_FORCE_LINK(test_kesh_game_hosting)
 
 namespace TestKeshGameHosting {
 
-static Ref<KeshInputAction> make_action(const String &p_name) {
+static Ref<KeshInputAction> make_action(const String &p_name, KeshInputAction::Filter p_filter = KeshInputAction::Filter::BOTH) {
 	Ref<KeshInputAction> asset;
 	asset.instantiate();
 	asset->set_action_name(p_name);
-	asset->set_filter(KeshInputAction::Filter::BOTH);
+	asset->set_filter(p_filter);
 	return asset;
 }
 
@@ -31,6 +34,96 @@ static KeshBindingConfig make_config(int p_code, int p_player_index = 0) {
 	config.set_source(KeshInputSource { KeshDeviceType::KEYBOARD_MOUSE, p_code });
 	config.set_player_index(p_player_index);
 	return config;
+}
+
+// Seat-answering probe (same shape as the Player suite's): logs which method
+// answered and halts where told. The Viewport's seats are exercised through
+// the holder surface the routing pass will drive from S7c onward.
+class SeatProbe : public KeshInputConsumer
+{
+public:
+	int id = 0;
+	bool halt_action = false;
+	bool halt_raw = false;
+	bool halt_state = false;
+	bool halt_propagation = false;
+	Vector<String> *log = nullptr;
+	Ref<KeshActionEvent> last_event; // the routing test inspects what the seat received
+	bool source_answers_action = false; // the D4-minimal in-pass answer, sampled during the broadcast
+
+	virtual bool consume_action(const Ref<KeshActionEvent> &p_action_event) override {
+		if (log != nullptr) {
+			log->push_back(vformat("action:%d", id));
+		}
+		last_event = p_action_event;
+		source_answers_action = p_action_event.is_valid() && p_action_event->get_source_event().is_valid() &&
+				p_action_event->get_source_event()->is_action_pressed(p_action_event->get_action_name());
+		return halt_action;
+	}
+
+	virtual bool consume_raw(const Ref<InputEvent> &p_event) override {
+		if (log != nullptr) {
+			log->push_back(vformat("raw:%d", id));
+		}
+		return halt_raw;
+	}
+
+	virtual bool consume_input(const Ref<InputEvent> &p_event) override {
+		if (log != nullptr) {
+			log->push_back(vformat("state:%d", id));
+		}
+		return halt_state;
+	}
+
+	virtual bool propagate_input(const Ref<InputEvent> &p_event) override {
+		if (log != nullptr) {
+			log->push_back(vformat("propagate:%d", id));
+		}
+		return halt_propagation;
+	}
+};
+
+static Ref<SeatProbe> make_seat_probe(int p_id, Vector<String> *p_log) {
+	Ref<SeatProbe> probe;
+	probe.instantiate();
+	probe->id = p_id;
+	probe->log = p_log;
+	return probe;
+}
+
+// Chain-carrier: the archetype of the focus path's later default occupant - it
+// feeds the raw event to a child tower's FULL sequence and halts the parent's
+// descent when the child consumed. Reachability lives in this Consumer, not
+// in the parent: an un-carried child hears nothing (the child-chain law).
+class ChainCarrier : public KeshInputConsumer
+{
+public:
+	Viewport *child = nullptr;
+	int forwards = 0;
+
+	virtual bool propagate_input(const Ref<InputEvent> &p_event) override {
+		child->push_input(p_event, true); // the child's own pass head clears the previous answer before processing
+		forwards++;
+		return child->is_input_handled();
+	}
+};
+
+static Ref<KeshActionList> make_list(const String &p_action, int p_code, int p_player_index = 0) {
+	Array bindings;
+	bindings.push_back(KeshInputBindings::config_to_dict(make_config(p_code, p_player_index)));
+	Ref<KeshActionList> list;
+	list.instantiate();
+	list->add_entry(p_action, bindings);
+	return list;
+}
+
+static Ref<InputEventKey> key_event(int p_code, bool p_pressed) {
+	Ref<InputEventKey> key;
+	key.instantiate();
+	key->set_keycode(static_cast<Key>(p_code));
+	key->set_pressed(p_pressed);
+	key->set_device(InputEvent::DEVICE_ID_KEYBOARD_AND_MOUSE); // the composite id every kb/mouse event arrives stamped with
+	return key;
 }
 
 static KeshInputChord chord_for(int p_code) {
@@ -154,6 +247,774 @@ TEST_CASE("[SceneTree][KeshGame] a binding edit wakes the hosted Game") {
 	CHECK(player->get_binding_table().find(chord_for(42)) != nullptr);
 
 	tree->set_current_game(Ref<KeshGame>());
+}
+
+TEST_CASE("[SceneTree][KeshGame] the game-tree flag decides which Viewports are game-role") {
+	SceneTree *tree = SceneTree::get_singleton();
+	Viewport *root = tree->get_root().ptr();
+	CHECK_FALSE(tree->is_game_tree());
+	CHECK_FALSE(root->is_game_viewport());
+
+	tree->set_is_game_tree(true); // what Main::start does in game mode
+	CHECK(root->is_game_viewport());
+
+	SubViewport *child = memnew(SubViewport);
+	root->add_child(child);
+	CHECK(child->is_game_viewport()); // child Viewports inherit their Window's role
+	root->remove_child(child);
+	memdelete(child);
+
+	SubViewport *loose = memnew(SubViewport);
+	CHECK_FALSE(loose->is_game_viewport()); // outside a tree there is no role to carry
+	memdelete(loose);
+
+	tree->set_is_game_tree(false);
+	CHECK_FALSE(root->is_game_viewport());
+}
+
+TEST_CASE("[SceneTree][KeshGame] both input modes default Enabled and round-trip") {
+	Viewport *root = SceneTree::get_singleton()->get_root().ptr();
+	CHECK(root->get_game_input_mode() == Viewport::GAME_INPUT_MODE_ENABLED);
+	CHECK(root->get_ui_input_mode() == Viewport::UI_INPUT_MODE_ENABLED);
+
+	root->set_game_input_mode(Viewport::GAME_INPUT_MODE_DISABLED); // game mode has no PassThrough
+	root->set_ui_input_mode(Viewport::UI_INPUT_MODE_PASSTHROUGH);
+	CHECK(root->get_game_input_mode() == Viewport::GAME_INPUT_MODE_DISABLED);
+	CHECK(root->get_ui_input_mode() == Viewport::UI_INPUT_MODE_PASSTHROUGH);
+
+	root->set_game_input_mode(Viewport::GAME_INPUT_MODE_ENABLED); // leave the shared root as found
+	root->set_ui_input_mode(Viewport::UI_INPUT_MODE_ENABLED);
+}
+
+TEST_CASE("[SceneTree][KeshGame] Device Hearing follows the linked Player's User") {
+	SceneTree *tree = SceneTree::get_singleton();
+	Viewport *root = tree->get_root().ptr();
+	const Ref<KeshDeviceInstance> composite = Input::get_singleton()->get_keyboard_mouse_instance();
+	const int kb_mouse = composite->get_id();
+
+	Ref<KeshGame> game;
+	game.instantiate();
+	tree->set_current_game(game);
+	CHECK_FALSE(root->has_device(kb_mouse)); // no linked Player: the implicit default Player (User = None) hears nothing
+
+	Ref<KeshPlayer> player = game->create_player(0);
+	Ref<KeshUser> user = Engine::get_singleton()->create_user();
+	user->set_input_device(composite);
+	player->set_user(user);
+
+	CHECK_FALSE(root->has_device(kb_mouse)); // the User holds the device, but the link is not seated yet
+	tree->set_player_viewport(player, root);
+	game->drain_pending_mutations();
+	CHECK(root->has_device(kb_mouse)); // hearing arrives with the seated link
+
+	const Vector<KeshPlayer *> linked = root->get_linked_players();
+	REQUIRE(linked.size() == 1);
+	CHECK(linked[0] == player.ptr());
+
+	player->set_user(Ref<KeshUser>()); // an unseated Player grants no hearing
+	CHECK_FALSE(root->has_device(kb_mouse));
+	player->set_user(user);
+	CHECK(root->has_device(kb_mouse));
+
+	player->set_user(Ref<KeshUser>());
+	tree->set_player_viewport(player, nullptr);
+	game->drain_pending_mutations(); // an applied link leaves only at the drain
+	CHECK(root->get_linked_players().is_empty());
+
+	Ref<KeshPlayer> unlinked = game->create_player(1); // holding the device is not enough...
+	unlinked->set_user(user);
+	CHECK_FALSE(root->has_device(kb_mouse)); // ...without a link to this Viewport
+
+	CHECK_FALSE(root->has_device(-1)); // unassigned and internal events are heard nowhere
+	CHECK_FALSE(root->has_device(-2));
+
+	tree->set_current_game(Ref<KeshGame>());
+}
+
+TEST_CASE("[SceneTree][KeshGame] Viewport seats hold hooks, the state responder, and the focus chain apart") {
+	SubViewport *viewport = memnew(SubViewport); // off-tree: the seat API needs no role, only the main thread
+
+	Vector<String> log;
+	Ref<SeatProbe> pre = make_seat_probe(1, &log);
+	Ref<SeatProbe> post = make_seat_probe(2, &log);
+	Ref<SeatProbe> state_seat = make_seat_probe(3, &log);
+	Ref<SeatProbe> focus = make_seat_probe(4, &log);
+
+	Ref<KeshInputRegistration> h_pre = viewport->add_input_pre_hook(pre, 10);
+	Ref<KeshInputRegistration> h_post = viewport->add_input_post_hook(post, 0);
+	Ref<KeshInputRegistration> h_state = viewport->add_input_state_responder(state_seat, 0);
+	Ref<KeshInputRegistration> h_focus = viewport->add_input_focus_chain_consumer(focus, 0);
+	CHECK(h_pre->get_seat() == KeshInputSeat::PRE_HOOK);
+	CHECK(h_post->get_seat() == KeshInputSeat::POST_HOOK);
+	CHECK(h_state->get_seat() == KeshInputSeat::INPUT_STATE_RESPONSE);
+	CHECK(h_focus->get_seat() == KeshInputSeat::FOCUS_CHAIN);
+
+	KeshInputBindingHolder &seats = viewport->get_input_registrations();
+	CHECK(seats.get_registration_count(KeshInputSeat::PRE_HOOK) == 1);
+	CHECK(seats.get_registration_count(KeshInputSeat::POST_HOOK) == 1);
+	CHECK(seats.get_registration_count(KeshInputSeat::INPUT_STATE_RESPONSE) == 1);
+	CHECK(seats.get_registration_count(KeshInputSeat::FOCUS_CHAIN) == 1);
+	CHECK(seats.has_registrations());
+
+	Ref<InputEventKey> event; // InputEvent itself is abstract in C++
+	event.instantiate();
+
+	pre->halt_raw = true;
+	CHECK(seats.dispatch_raw(KeshInputSeat::PRE_HOOK, event)); // the raw step halts at the pre hook
+	CHECK(log == Vector<String>({ "raw:1" }));
+	log.clear();
+
+	CHECK_FALSE(seats.dispatch_raw(KeshInputSeat::POST_HOOK, event)); // the post seat answers false: the step proceeds
+	CHECK(log == Vector<String>({ "raw:2" }));
+	log.clear();
+
+	focus->halt_propagation = true;
+	CHECK(seats.dispatch_propagation(KeshInputSeat::FOCUS_CHAIN, event)); // the descent step speaks propagate_input
+	CHECK(log == Vector<String>({ "propagate:4" }));
+	log.clear();
+
+	state_seat->halt_state = true;
+	CHECK(seats.dispatch_state(KeshInputSeat::INPUT_STATE_RESPONSE, event)); // the sole discard seat speaks consume_input
+	CHECK(log == Vector<String>({ "state:3" }));
+	log.clear();
+
+	// The UI action loop reaches the same seats through consume_action:
+	Ref<KeshActionEvent> action_event = KeshActionEvent::create(StringName("ui_ok"), Ref<KeshPlayer>(), Ref<InputEvent>(), KeshBinding());
+	pre->halt_action = true;
+	CHECK(seats.dispatch_action(KeshInputSeat::PRE_HOOK, action_event));
+	CHECK(action_event->is_processed()); // the dispatch marks the answered event: the game loop will skip it
+	CHECK(log == Vector<String>({ "action:1" }));
+
+	seats.clear_all(); // the retirement shape: seats empty, held handles simply stop routing
+	CHECK_FALSE(seats.has_registrations());
+	CHECK_FALSE(seats.dispatch_raw(KeshInputSeat::PRE_HOOK, event));
+
+	memdelete(viewport);
+}
+
+TEST_CASE("[SceneTree][KeshGame] the game Window's consume path: hooks, Resolution, commit, broadcast, no-op rule") {
+	SceneTree *tree = SceneTree::get_singleton();
+	Window *root = tree->get_root().ptr();
+	tree->set_is_game_tree(true);
+
+	KeshActionRegistry registry;
+	registry.register_action(make_action("jump"), "test");
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	String error;
+	Ref<KeshActionList> list = make_list("jump", 41);
+	REQUIRE(bindings.register_list(list, error));
+
+	Ref<KeshGame> game;
+	game.instantiate();
+	game->set_input_bindings(&bindings);
+	game->set_action_registry(&registry);
+	tree->set_current_game(game);
+
+	Ref<KeshPlayer> player = game->create_player(0);
+	Ref<KeshUser> user = Engine::get_singleton()->create_user();
+	user->set_input_device(Input::get_singleton()->get_keyboard_mouse_instance());
+	player->set_user(user);
+	player->add_action_list(list, 0);
+	tree->set_player_viewport(player, root);
+	game->drain_pending_mutations();
+
+	Vector<String> log;
+	Ref<SeatProbe> pre = make_seat_probe(1, &log);
+	Ref<SeatProbe> post = make_seat_probe(2, &log);
+	Ref<SeatProbe> listener = make_seat_probe(3, &log);
+	Ref<KeshInputRegistration> h_pre = root->add_input_pre_hook(pre, 0);
+	Ref<KeshInputRegistration> h_post = root->add_input_post_hook(post, 0);
+	Ref<KeshInputRegistration> h_listen = player->add_notify_consumer(listener, 0);
+
+	// A freshly built tower waits for one seen release before it answers (R19
+	// guard); the spend is silent: no Action Event rides the pass - the hooks still
+	// see the event as raw input, but no seat is answered and nothing is consumed.
+	root->push_input(key_event(41, false), true);
+	CHECK_FALSE(root->is_input_handled()); // an unactivated row's round trip answers no seats
+	CHECK(log == Vector<String>({ "raw:1", "raw:2" })); // the hooks see input; no Action Event exists
+	CHECK_FALSE(player->is_state_pressed("jump")); // retiring an unpressed Action changes nothing
+	log.clear();
+
+	// A device this Window does not hear falls away before any step runs.
+	Ref<InputEventKey> stranger = key_event(41, true);
+	stranger->set_device(7);
+	root->push_input(stranger, true);
+	CHECK_FALSE(root->is_input_handled());
+	CHECK(log.is_empty());
+
+	// A pre hook halt stops everything downstream, Resolution included.
+	pre->halt_raw = true;
+	root->push_input(key_event(41, true), true);
+	CHECK(root->is_input_handled());
+	CHECK(log == Vector<String>({ "raw:1" }));
+	CHECK_FALSE(player->is_state_pressed("jump"));
+	log.clear();
+
+	// The post hook sees what the pre hook let through and halts there too.
+	pre->halt_raw = false;
+	post->halt_raw = true;
+	root->push_input(key_event(41, true), true);
+	CHECK(log == Vector<String>({ "raw:1", "raw:2" }));
+	CHECK_FALSE(player->is_state_pressed("jump"));
+	log.clear();
+	post->halt_raw = false;
+
+	// The full pass: resolve, the UI loop answers without halting, commit at the
+	// boundary, then the game seat is notified.
+	Ref<InputEventKey> press = key_event(41, true);
+	root->push_input(press, true);
+	CHECK(root->is_input_handled());
+	CHECK(log == Vector<String>({ "raw:1", "raw:2", "action:1", "action:2", "action:3" }));
+	CHECK(player->is_state_pressed("jump")); // Activation Commit precedes the game loop, exactly at the boundary
+	REQUIRE(listener->last_event.is_valid());
+	CHECK(listener->last_event->get_action_name() == "jump");
+	CHECK(listener->last_event->is_pressed());
+	CHECK(listener->last_event->get_player() == player);
+	CHECK(listener->last_event->get_source_event() == press);
+	// D4-minimal: inside the pass the source event answered from the routed Player's table.
+	CHECK(listener->source_answers_action);
+	CHECK_FALSE(listener->last_event->get_source_event()->is_action_pressed("crouch")); // an unknown name is no exception either
+	log.clear();
+
+	// Outside the pass the same query falls back to the InputMap, which knows nothing.
+	CHECK_FALSE(listener->last_event->get_source_event()->is_action_pressed("jump"));
+
+	// Release retires immediately and notifies exactly like the press did.
+	root->push_input(key_event(41, false), true);
+	CHECK(log == Vector<String>({ "raw:1", "raw:2", "action:1", "action:2", "action:3" }));
+	CHECK_FALSE(player->is_state_pressed("jump"));
+	REQUIRE(listener->last_event.is_valid());
+	CHECK_FALSE(listener->last_event->is_pressed());
+	log.clear();
+
+	// Nothing resolves, nobody halts: the event consumes nothing and passes on.
+	root->push_input(key_event(66, true), true);
+	CHECK_FALSE(root->is_input_handled());
+	CHECK(log == Vector<String>({ "raw:1", "raw:2" }));
+	log.clear();
+
+	// A halting Consumer marks the Action Event answered; state is untouched.
+	listener->halt_action = true;
+	root->push_input(key_event(41, true), true);
+	CHECK(listener->last_event->is_processed());
+	CHECK(player->is_state_pressed("jump"));
+	listener->halt_action = false;
+	root->push_input(key_event(41, false), true); // release before the gate check
+	log.clear();
+
+	// The game mode gate mutes the broadcast only: Resolution, commit and consuming all stand.
+	root->set_game_input_mode(Viewport::GAME_INPUT_MODE_DISABLED);
+	root->push_input(key_event(41, true), true);
+	CHECK(root->is_input_handled()); // resolved events consume even while the game loop is muted
+	CHECK(log == Vector<String>({ "raw:1", "raw:2", "action:1", "action:2" })); // the UI loop still ran; no broadcast did
+	CHECK(player->is_state_pressed("jump")); // the commit ran regardless
+	root->set_game_input_mode(Viewport::GAME_INPUT_MODE_ENABLED);
+	root->push_input(key_event(41, false), true); // leave the Action released
+	log.clear();
+
+	// The focus chain seat answers the UI notification loop. Halting there marks
+	// the Action Event processed so the game loop skips it, yet the commit still
+	// ran: a UI answer is not the discard. The Barrier is never consulted once
+	// the UI has responded.
+	Ref<SeatProbe> focus = make_seat_probe(4, &log);
+	Ref<SeatProbe> barrier = make_seat_probe(5, &log);
+	Ref<KeshInputRegistration> h_focus = root->add_input_focus_chain_consumer(focus, 0);
+	Ref<KeshInputRegistration> h_barrier = root->add_input_state_responder(barrier, 0);
+
+	focus->halt_action = true;
+	root->push_input(key_event(41, true), true);
+	CHECK(log == Vector<String>({ "raw:1", "propagate:4", "raw:2", "action:1", "action:4" })); // post hook, Barrier and game seat all short-circuited
+	CHECK(player->is_state_pressed("jump")); // Activation Commit stands against a UI halt
+	CHECK(focus->last_event.is_valid());
+	CHECK(focus->last_event->is_processed());
+	log.clear();
+
+	root->push_input(key_event(41, false), true);
+	CHECK(log == Vector<String>({ "raw:1", "propagate:4", "raw:2", "action:1", "action:4" })); // the retirement is answered the same way
+	CHECK_FALSE(player->is_state_pressed("jump")); // releases stay immediate, halt or not
+	log.clear();
+
+	// The Barrier: nobody halted the UI loop (answering is not responding), so the
+	// state responders get the raw event. Its halt is the SOLE discard: the event
+	// is consumed, but the provisional activation dies uncommitted.
+	focus->halt_action = false;
+	barrier->halt_state = true;
+	root->push_input(key_event(41, true), true);
+	CHECK(root->is_input_handled()); // consumed despite the discard
+	CHECK(log == Vector<String>({ "raw:1", "propagate:4", "raw:2", "action:1", "action:4", "action:2", "state:5" }));
+	CHECK_FALSE(player->is_state_pressed("jump")); // the transaction was dropped, never applied
+
+	// Unresolved events reach the Barrier too: the typing lane consumes chords
+	// Resolution was never going to answer.
+	log.clear();
+	root->push_input(key_event(66, true), true);
+	CHECK(root->is_input_handled());
+	CHECK(log == Vector<String>({ "raw:1", "propagate:4", "raw:2", "state:5" }));
+
+	// With the Barrier open the same game chord commits and broadcasts again.
+	barrier->halt_state = false;
+	log.clear();
+	root->push_input(key_event(41, true), true);
+	CHECK(log == Vector<String>({ "raw:1", "propagate:4", "raw:2", "action:1", "action:4", "action:2", "state:5", "action:3" })); // the Barrier is still asked, it just no longer halts
+	CHECK(player->is_state_pressed("jump"));
+	root->push_input(key_event(41, false), true);
+	log.clear();
+
+	// Filter is eligibility across both loops: a UI-only Action is never offered
+	// the game seat, a GAME-only one never the UI seats.
+	registry.register_action(make_action("menu", KeshInputAction::Filter::UI), "test");
+	registry.register_action(make_action("fire", KeshInputAction::Filter::GAME), "test");
+	Ref<KeshActionList> pair;
+	pair.instantiate();
+	Array menu_bindings;
+	menu_bindings.push_back(KeshInputBindings::config_to_dict(make_config(42)));
+	Array fire_bindings;
+	fire_bindings.push_back(KeshInputBindings::config_to_dict(make_config(43)));
+	pair->add_entry("menu", menu_bindings);
+	pair->add_entry("fire", fire_bindings);
+	String pair_error;
+	REQUIRE(bindings.register_list(pair, pair_error));
+	player->add_action_list(pair, 0); // the mid-test table change rebuilds the tower (R19: needs one release first)
+
+	root->push_input(key_event(42, false), true);
+	root->push_input(key_event(43, false), true); // warm both fresh presses away
+	log.clear();
+
+	root->push_input(key_event(42, true), true); // UI-only: the game seat never hears it
+	CHECK(log == Vector<String>({ "raw:1", "propagate:4", "raw:2", "action:1", "action:4", "action:2", "state:5" }));
+	CHECK(player->is_state_pressed("menu"));
+	log.clear();
+
+	root->push_input(key_event(43, true), true); // GAME-only: past the UI action loop, the Barrier is still asked, then the broadcast
+	CHECK(log == Vector<String>({ "raw:1", "propagate:4", "raw:2", "state:5", "action:3" }));
+	CHECK(player->is_state_pressed("fire"));
+	root->push_input(key_event(42, false), true);
+	root->push_input(key_event(43, false), true); // leave everything released
+
+	tree->set_player_viewport(player, nullptr);
+	tree->set_current_game(Ref<KeshGame>());
+	tree->set_is_game_tree(false);
+}
+
+TEST_CASE("[SceneTree][KeshGame] the descent step and the UI mode matrix consult exactly the seated lanes") {
+	SceneTree *tree = SceneTree::get_singleton();
+	Window *root = tree->get_root().ptr();
+	tree->set_is_game_tree(true);
+
+	KeshActionRegistry registry;
+	registry.register_action(make_action("jump"), "test");
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	String error;
+	Ref<KeshActionList> list = make_list("jump", 41);
+	REQUIRE(bindings.register_list(list, error));
+
+	Ref<KeshGame> game;
+	game.instantiate();
+	game->set_input_bindings(&bindings);
+	game->set_action_registry(&registry);
+	tree->set_current_game(game);
+
+	Ref<KeshPlayer> player = game->create_player(0);
+	Ref<KeshUser> user = Engine::get_singleton()->create_user();
+	user->set_input_device(Input::get_singleton()->get_keyboard_mouse_instance());
+	player->set_user(user);
+	player->add_action_list(list, 0);
+	tree->set_player_viewport(player, root);
+	game->drain_pending_mutations();
+
+	Vector<String> log;
+	Ref<SeatProbe> pre = make_seat_probe(1, &log);
+	Ref<SeatProbe> post = make_seat_probe(2, &log);
+	Ref<SeatProbe> listener = make_seat_probe(3, &log);
+	Ref<SeatProbe> focus = make_seat_probe(4, &log);
+	Ref<SeatProbe> barrier = make_seat_probe(5, &log);
+	Ref<KeshInputRegistration> h_pre = root->add_input_pre_hook(pre, 0);
+	Ref<KeshInputRegistration> h_post = root->add_input_post_hook(post, 0);
+	Ref<KeshInputRegistration> h_listen = player->add_notify_consumer(listener, 0);
+	Ref<KeshInputRegistration> h_focus = root->add_input_focus_chain_consumer(focus, 0);
+	Ref<KeshInputRegistration> h_barrier = root->add_input_state_responder(barrier, 0);
+
+	root->push_input(key_event(41, false), true); // the R19 warm-up release
+	log.clear();
+
+	// Enabled asks every UI lane, in the sequence's order: raw hooks bracket the
+	// descent, the Action loop follows Resolution, the Barrier sits last.
+	root->push_input(key_event(41, true), true);
+	CHECK(log == Vector<String>({ "raw:1", "propagate:4", "raw:2", "action:1", "action:4", "action:2", "state:5", "action:3" }));
+	CHECK(player->is_state_pressed("jump"));
+	root->push_input(key_event(41, false), true);
+	log.clear();
+
+	// A descent halt precedes Resolution entirely: post hooks never see the
+	// event, nothing resolves, and no state is touched - yet it consumes.
+	focus->halt_propagation = true;
+	root->push_input(key_event(41, true), true);
+	CHECK(root->is_input_handled());
+	CHECK(log == Vector<String>({ "raw:1", "propagate:4" }));
+	CHECK_FALSE(player->is_state_pressed("jump"));
+	root->push_input(key_event(41, false), true); // the release is held the same way
+	focus->halt_propagation = false;
+	log.clear();
+
+	// PassThrough keeps only the descent open: no raw hooks, no Action loop, no
+	// Barrier - while Resolution, the commit and the game loop all run.
+	root->set_ui_input_mode(Viewport::UI_INPUT_MODE_PASSTHROUGH);
+	root->push_input(key_event(41, true), true);
+	CHECK(log == Vector<String>({ "propagate:4", "action:3" }));
+	CHECK(player->is_state_pressed("jump"));
+	CHECK(root->is_input_handled()); // resolved events consume in every mode
+	root->push_input(key_event(41, false), true);
+	log.clear();
+
+	// Disabled severs the descent too: only the game lane of the pass remains.
+	root->set_ui_input_mode(Viewport::UI_INPUT_MODE_DISABLED);
+	root->push_input(key_event(41, true), true);
+	CHECK(log == Vector<String>({ "action:3" }));
+	CHECK(player->is_state_pressed("jump"));
+	root->push_input(key_event(41, false), true);
+
+	root->set_ui_input_mode(Viewport::UI_INPUT_MODE_ENABLED);
+	tree->set_player_viewport(player, nullptr);
+	tree->set_current_game(Ref<KeshGame>());
+	tree->set_is_game_tree(false);
+}
+
+TEST_CASE("[SceneTree][KeshGame] the child-chain law: a child tower answers only through the descent's Consumers") {
+	SceneTree *tree = SceneTree::get_singleton();
+	Window *root = tree->get_root().ptr();
+	tree->set_is_game_tree(true);
+
+	KeshActionRegistry registry;
+	registry.register_action(make_action("jump"), "test");
+	registry.register_action(make_action("fire"), "test");
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	String error;
+	Ref<KeshActionList> jump_list = make_list("jump", 41);
+	Ref<KeshActionList> fire_list = make_list("fire", 42, 1); // the child Player answers to its own Index
+	REQUIRE(bindings.register_list(jump_list, error));
+	REQUIRE(bindings.register_list(fire_list, error));
+
+	Ref<KeshGame> game;
+	game.instantiate();
+	game->set_input_bindings(&bindings);
+	game->set_action_registry(&registry);
+	tree->set_current_game(game);
+
+	Ref<KeshPlayer> parent_player = game->create_player(0);
+	Ref<KeshUser> parent_user = Engine::get_singleton()->create_user();
+	parent_user->set_input_device(Input::get_singleton()->get_keyboard_mouse_instance());
+	parent_player->set_user(parent_user);
+	parent_player->add_action_list(jump_list, 0);
+	tree->set_player_viewport(parent_player, root);
+
+	SubViewport *child = memnew(SubViewport);
+	root->add_child(child);
+	Ref<KeshPlayer> child_player = game->create_player(1); // its own Index, its own tower
+	Ref<KeshUser> child_user = Engine::get_singleton()->create_user();
+	child_user->set_input_device(Input::get_singleton()->get_keyboard_mouse_instance());
+	child_player->set_user(child_user);
+	child_player->add_action_list(fire_list, 0);
+	tree->set_player_viewport(child_player, child);
+	game->drain_pending_mutations();
+
+	Vector<String> log;
+	Ref<SeatProbe> parent_seat = make_seat_probe(3, &log);
+	Ref<SeatProbe> child_seat = make_seat_probe(4, &log);
+	Ref<KeshInputRegistration> h_parent = parent_player->add_notify_consumer(parent_seat, 0);
+	Ref<KeshInputRegistration> h_child = child_player->add_notify_consumer(child_seat, 0);
+
+	// Un-carried, the child tower is unreachable: its own chord passes through
+	// the parent unresolved and consumes nothing, because nothing pushes in.
+	root->push_input(key_event(42, true), true);
+	CHECK_FALSE(root->is_input_handled());
+	CHECK(log.is_empty());
+	CHECK_FALSE(child_player->is_state_pressed("fire"));
+
+	// Carried by the descent's Consumer, the same chord runs the child's FULL
+	// sequence - its tower commits and notifies - and the halt shields the
+	// parent's Resolution entirely.
+	Ref<ChainCarrier> carrier;
+	carrier.instantiate();
+	carrier->child = child;
+	Ref<KeshInputRegistration> h_chain = root->add_input_focus_chain_consumer(carrier, 0);
+
+	root->push_input(key_event(42, false), true); // the child tower's R19 warm-up, seen through the carrier
+	CHECK(carrier->forwards == 1);
+	log.clear();
+
+	root->push_input(key_event(42, true), true);
+	CHECK(root->is_input_handled()); // the child consumed, and the parent holds the event
+	CHECK(child_player->is_state_pressed("fire"));
+	CHECK_FALSE(parent_player->is_state_pressed("jump")); // the parent's resolve never ran
+	CHECK(log == Vector<String>({ "action:4" })); // only the child's game seat heard
+	log.clear();
+
+	root->push_input(key_event(42, false), true);
+	CHECK(log == Vector<String>({ "action:4" })); // the retirement answers the child seat
+	CHECK_FALSE(child_player->is_state_pressed("fire"));
+	log.clear();
+
+	// The parent's own chord rides past the carrier: the child's tower resolves
+	// nothing, so no halt, and the parent answers it itself.
+	root->push_input(key_event(41, false), true); // the parent tower's R19 warm-up too
+	log.clear();
+	root->push_input(key_event(41, true), true);
+	CHECK(log == Vector<String>({ "action:3" }));
+	CHECK(parent_player->is_state_pressed("jump"));
+	CHECK(carrier->forwards == 5); // every raw event rode the descent, child-consumed or not
+	root->push_input(key_event(41, false), true);
+	log.clear();
+
+	// Disabled on the parent severs the chain: the carried child hears nothing,
+	// and the reopened chain answers again.
+	root->set_ui_input_mode(Viewport::UI_INPUT_MODE_DISABLED);
+	const int seen = carrier->forwards;
+	root->push_input(key_event(42, true), true);
+	CHECK(carrier->forwards == seen); // the descent step never ran
+	CHECK(log.is_empty());
+	CHECK_FALSE(child_player->is_state_pressed("fire"));
+	CHECK_FALSE(root->is_input_handled()); // nothing resolved on the parent either
+	root->set_ui_input_mode(Viewport::UI_INPUT_MODE_ENABLED);
+	root->push_input(key_event(42, true), true);
+	CHECK(child_player->is_state_pressed("fire")); // the chain is live again
+	CHECK(log == Vector<String>({ "action:4" }));
+	root->push_input(key_event(42, false), true); // leave everything released
+
+	tree->set_player_viewport(parent_player, nullptr);
+	tree->set_player_viewport(child_player, nullptr);
+	tree->set_current_game(Ref<KeshGame>());
+	tree->set_is_game_tree(false);
+	memdelete(child);
+}
+
+TEST_CASE("[SceneTree][KeshGame] Nothing can swallow a release: halts retire state above themselves") {
+	SceneTree *tree = SceneTree::get_singleton();
+	Window *root = tree->get_root().ptr();
+	tree->set_is_game_tree(true);
+
+	KeshActionRegistry registry;
+	registry.register_action(make_action("jump"), "test");
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	String error;
+	Ref<KeshActionList> list = make_list("jump", 41);
+	REQUIRE(bindings.register_list(list, error));
+
+	Ref<KeshGame> game;
+	game.instantiate();
+	game->set_input_bindings(&bindings);
+	game->set_action_registry(&registry);
+	tree->set_current_game(game);
+
+	Ref<KeshPlayer> player = game->create_player(0);
+	Ref<KeshUser> user = Engine::get_singleton()->create_user();
+	user->set_input_device(Input::get_singleton()->get_keyboard_mouse_instance());
+	player->set_user(user);
+	player->add_action_list(list, 0);
+	tree->set_player_viewport(player, root);
+	game->drain_pending_mutations();
+
+	Vector<String> log;
+	Ref<SeatProbe> pre = make_seat_probe(1, &log);
+	Ref<SeatProbe> post = make_seat_probe(2, &log);
+	Ref<SeatProbe> chain = make_seat_probe(3, &log);
+	Ref<SeatProbe> listener = make_seat_probe(4, &log);
+	Ref<KeshInputRegistration> h_pre = root->add_input_pre_hook(pre, 0);
+	Ref<KeshInputRegistration> h_post = root->add_input_post_hook(post, 0);
+	Ref<KeshInputRegistration> h_chain = root->add_input_focus_chain_consumer(chain, 0);
+	Ref<KeshInputRegistration> h_listen = player->add_notify_consumer(listener, 0);
+
+	root->push_input(key_event(41, false), true); // spend the fresh-build wait
+	log.clear();
+
+	root->push_input(key_event(41, true), true);
+	REQUIRE(player->is_state_pressed("jump"));
+	const Ref<KeshActionEvent> pressed_notice = listener->last_event; // the release must replace this notice to have spoken
+	log.clear();
+
+	// A pre hook halt takes the release's notification leg but cannot strand its state.
+	pre->halt_raw = true;
+	root->push_input(key_event(41, false), true);
+	CHECK(root->is_input_handled());
+	CHECK(log == Vector<String>({ "raw:1" })); // notifications are the documented half a halt takes
+	CHECK_FALSE(player->is_state_pressed("jump")); // the retirement ran above the halt
+	CHECK(listener->last_event == pressed_notice); // the release never reached the game seat
+	log.clear();
+
+	// Presses still answer under the hooks: a halt there provisions nothing.
+	root->push_input(key_event(41, true), true);
+	CHECK(log == Vector<String>({ "raw:1" }));
+	CHECK_FALSE(player->is_state_pressed("jump"));
+	log.clear();
+	pre->halt_raw = false;
+
+	// The descent step cannot swallow a release either.
+	root->push_input(key_event(41, true), true);
+	REQUIRE(player->is_state_pressed("jump"));
+	log.clear();
+	chain->halt_propagation = true;
+	root->push_input(key_event(41, false), true);
+	CHECK(log == Vector<String>({ "raw:1", "propagate:3" }));
+	CHECK_FALSE(player->is_state_pressed("jump"));
+	log.clear();
+	chain->halt_propagation = false;
+
+	// Nor can the post hook.
+	root->push_input(key_event(41, true), true);
+	REQUIRE(player->is_state_pressed("jump"));
+	log.clear();
+	post->halt_raw = true;
+	root->push_input(key_event(41, false), true);
+	CHECK(log == Vector<String>({ "raw:1", "propagate:3", "raw:2" }));
+	CHECK_FALSE(player->is_state_pressed("jump"));
+	log.clear();
+	post->halt_raw = false;
+
+	// With nobody halting, the release's notification runs the full sequence.
+	root->push_input(key_event(41, true), true);
+	REQUIRE(player->is_state_pressed("jump"));
+	log.clear();
+	root->push_input(key_event(41, false), true);
+	CHECK(log == Vector<String>({ "raw:1", "propagate:3", "raw:2", "action:1", "action:3", "action:2", "action:4" }));
+	CHECK_FALSE(player->is_state_pressed("jump"));
+	CHECK(listener->last_event != pressed_notice);
+	CHECK_FALSE(listener->last_event->is_pressed());
+
+	tree->set_player_viewport(player, nullptr);
+	tree->set_current_game(Ref<KeshGame>());
+	tree->set_is_game_tree(false);
+}
+
+// One pump frame exactly as SceneTree's once-per-frame pass runs it: collect, then
+// push each tick through the Player's seat - the normal consume path.
+static void run_pump_frame(const Ref<KeshPlayer> &p_player) {
+	Vector<Ref<InputEvent>> ticks;
+	p_player->collect_pump_ticks(ticks);
+	Viewport *seat = p_player->get_viewport();
+	for (const Ref<InputEvent> &tick : ticks) {
+		seat->push_input(tick, true);
+	}
+}
+
+static Ref<KeshActionList> make_axis_list(const String &p_action, JoyAxis p_axis) {
+	KeshBindingConfig config;
+	KeshLogicalAxis axis;
+	axis.add_input(KeshInputSource { KeshDeviceType::GAMEPAD, static_cast<int64_t>(p_axis) }, Vector2(1, 0));
+	config.set_axis(axis);
+	Array bindings;
+	bindings.push_back(KeshInputBindings::config_to_dict(config));
+	Ref<KeshActionList> list;
+	list.instantiate();
+	list->add_entry(p_action, bindings);
+	return list;
+}
+
+static Ref<InputEventJoypadMotion> axis_event(JoyAxis p_axis, float p_value, int p_device) {
+	return InputEventJoypadMotion::create_reference(p_axis, p_value, p_device);
+}
+
+TEST_CASE("[SceneTree][KeshGame] the Frame Refresh pump ticks covered Axes, still values repeat") {
+	SceneTree *tree = SceneTree::get_singleton();
+	Window *root = tree->get_root().ptr();
+	tree->set_is_game_tree(true);
+
+	const int pad_id = 9; // a pad slot no real hardware occupies; set_joy_axis needs no live device
+	Ref<KeshDeviceInstance> pad = Input::get_singleton()->get_device_registry().connect_device(pad_id, KeshDeviceType::GAMEPAD, "doctest pad");
+	REQUIRE(pad.is_valid());
+
+	KeshActionRegistry registry;
+	Ref<KeshInputAction> move = make_action("pump_move"); // the responder re-fires on still ticks
+	move->set_responder(true);
+	registry.register_action(move, "test");
+	registry.register_action(make_action("pump_slow"), "test"); // the non-responder never sees still ticks
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	String error;
+	Ref<KeshActionList> move_list = make_axis_list("pump_move", JoyAxis::LEFT_X);
+	Ref<KeshActionList> slow_list = make_axis_list("pump_slow", JoyAxis::RIGHT_X);
+	REQUIRE(bindings.register_list(move_list, error));
+	REQUIRE(bindings.register_list(slow_list, error));
+
+	Ref<KeshGame> game;
+	game.instantiate();
+	game->set_input_bindings(&bindings);
+	game->set_action_registry(&registry);
+	tree->set_current_game(game);
+
+	Ref<KeshPlayer> player = game->create_player(0);
+	Ref<KeshUser> user = Engine::get_singleton()->create_user();
+	user->set_input_device(pad);
+	player->set_user(user);
+	player->add_action_list(move_list, 0);
+	player->add_action_list(slow_list, 0);
+	tree->set_player_viewport(player, root);
+	game->drain_pending_mutations();
+
+	Vector<String> log;
+	Ref<SeatProbe> listener = make_seat_probe(1, &log);
+	Ref<KeshInputRegistration> h_listen = player->add_notify_consumer(listener, 0);
+
+	// Spend each Axis Action's fresh-build wait with one seen release.
+	root->push_input(axis_event(JoyAxis::LEFT_X, 0.0, pad_id), true);
+	root->push_input(axis_event(JoyAxis::RIGHT_X, 0.0, pad_id), true);
+	log.clear();
+
+	// Frame 1: both Axes move off rest - first sightings are fresh, both establish.
+	Input::get_singleton()->set_joy_axis(pad_id, JoyAxis::LEFT_X, 0.8f);
+	Input::get_singleton()->set_joy_axis(pad_id, JoyAxis::RIGHT_X, 0.7f);
+	run_pump_frame(player);
+	CHECK(log == Vector<String>({ "action:1", "action:1" }));
+	CHECK(player->is_state_pressed("pump_move"));
+	CHECK(player->is_state_pressed("pump_slow"));
+	log.clear();
+
+	// Frame 2: still values - the responder re-fires marked, the non-responder stays silent.
+	run_pump_frame(player);
+	REQUIRE(log.size() == 1); // exactly one re-fire: pump_slow never sees the repeat
+	CHECK(listener->last_event->get_action_name() == "pump_move");
+	CHECK(listener->last_event->is_pressed());
+	CHECK(listener->last_event->is_repeat());
+	CHECK(player->is_state_pressed("pump_move")); // the re-fire touches no state
+	log.clear();
+
+	// A moved value over an active Action re-establishes silently: the activation
+	// never changed, so the state machine has no edge to broadcast - the actual
+	// axis value is the value layer's story (S8), not a second "down".
+	Input::get_singleton()->set_joy_axis(pad_id, JoyAxis::LEFT_X, 0.5f);
+	run_pump_frame(player);
+	CHECK(log.is_empty());
+	CHECK(player->is_state_pressed("pump_move"));
+	log.clear();
+
+	// Crossing back below the deadzone is a moving value: the release retires, unmarked.
+	Input::get_singleton()->set_joy_axis(pad_id, JoyAxis::LEFT_X, 0.05f);
+	run_pump_frame(player);
+	REQUIRE(log.size() == 1);
+	CHECK(listener->last_event->get_action_name() == "pump_move");
+	CHECK_FALSE(listener->last_event->is_pressed());
+	CHECK_FALSE(listener->last_event->is_repeat());
+	CHECK_FALSE(player->is_state_pressed("pump_move"));
+	log.clear();
+
+	// A frame of universal stillness speaks nothing: the rested Axis's still release tick
+	// is silent, and so is every covered Axis' still press.
+	Input::get_singleton()->set_joy_axis(pad_id, JoyAxis::RIGHT_X, 0.7f);
+	run_pump_frame(player); // RIGHT_X still 0.7 (responder-less Action), LEFT_X still 0.05 (rested)
+	CHECK(log.is_empty());
+	CHECK_FALSE(root->is_input_handled()); // nothing resolved: the ticks pass on
+	CHECK(player->is_state_pressed("pump_slow")); // held across the silent frames
+
+	Input::get_singleton()->set_joy_axis(pad_id, JoyAxis::RIGHT_X, 0.0f); // leave everything at rest
+	root->push_input(axis_event(JoyAxis::RIGHT_X, 0.0, pad_id), true);
+	CHECK_FALSE(player->is_state_pressed("pump_slow"));
+
+	tree->set_player_viewport(player, nullptr);
+	tree->set_current_game(Ref<KeshGame>());
+	tree->set_is_game_tree(false);
+	Input::get_singleton()->get_device_registry().disconnect_device(pad_id);
 }
 
 } // namespace TestKeshGameHosting

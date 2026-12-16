@@ -13,6 +13,7 @@ TEST_FORCE_LINK(test_kesh_input_bindings)
 #include "core/io/file_access.h"
 #include "core/io/resource_loader.h"
 #include "core/io/resource_saver.h"
+#include "core/os/keyboard.h" // Key::CTRL for the built-in-modifiers guard
 
 namespace TestKeshInputBindings {
 
@@ -330,7 +331,19 @@ TEST_CASE("[Kesh][SceneTree][InputBindings] the engine ui list defaults to index
 	CHECK_FALSE(accept_at_zero.is_empty()); // engine-defaulted: Enter and friends
 	for (const KeshBindingConfig &config : accept_at_zero) {
 		CHECK(config.get_player_index() == 0); // index 0 only, regardless of Window
+		CHECK(config.get_required_modifiers().is_empty()); // Enter presses bare
 	}
+
+	// Built-in modifiers must survive into the rows: a mask is MD_* bits and
+	// Key::CTRL is a code, and an old bug met the two - every modifier row
+	// arrived bare and silently hijacked plain keys in game towers.
+	bool select_all_seen = false;
+	for (const KeshBindingConfig &config : bindings.get_bindings(ui, "ui_text_select_all", 0)) {
+		select_all_seen = true;
+		CHECK(config.get_required_modifiers().size() == 1); // exactly the one Ctrl
+		CHECK(config.get_required_modifiers()[0].code == static_cast<int64_t>(Key::CTRL));
+	}
+	CHECK(select_all_seen); // ui_text_select_all rows exist to check
 	CHECK(bindings.get_bindings(ui, "ui_accept", 1).is_empty()); // a second seat drives no UI with these
 
 	bindings.load_builtin(); // repeated boot-path load keeps the same list object

@@ -295,6 +295,7 @@ private:
 	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: the one Game this tree hosts; swap retires its Players, Users survive process-wide
 	Ref<KeshGame> current_game;
 	void kesh_on_bindings_changed(); // wakes the hosted Game when stored bindings move
+	bool game_tree = false; // this tree runs game role: its Viewports take the new input pipeline (Main::start sets it once in game mode)
 	// @KESH_CHANGE - END
 
 protected:
@@ -474,6 +475,9 @@ public:
 
 	Viewport *get_player_viewport(const Ref<KeshPlayer> &p_player) const; // the Player's applied seat
 	void set_player_viewport(const Ref<KeshPlayer> &p_player, Viewport *p_viewport); // queued; Index Exclusivity applies at the core link
+
+	bool is_game_tree() const;
+	void set_is_game_tree(bool p_is_game_tree); // boot-only door: game mode flags its tree before any Viewport consumes input
 	// @KESH_CHANGE - END
 
 	static void add_idle_callback(IdleCallback p_callback);

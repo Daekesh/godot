@@ -228,6 +228,9 @@ void register_core_types() {
 	GDREGISTER_CLASS(KeshGame);  // script ghosts stay inert: only a hosted Game's Players ever drain
 	GDREGISTER_CLASS(KeshPlayer);
 	GDREGISTER_CLASS(KeshInputStackEntry); // handles come from the stack; a loose one flips nothing but its own fields
+	GDREGISTER_CLASS(KeshActionEvent);     // born in Resolution; a script ghost is empty and never routed
+	GDREGISTER_VIRTUAL_CLASS(KeshInputConsumer); // the one interface every seat invokes; scripts override the _-prefixed variants
+	GDREGISTER_CLASS(KeshInputRegistration);     // shared handles are minted by Players and Viewports, never constructed here
 // @KESH_CHANGE - END
 
 	// Network

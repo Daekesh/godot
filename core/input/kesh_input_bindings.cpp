@@ -199,13 +199,20 @@ void KeshInputBindings::load_builtin() {
 			if (key.is_valid()) {
 				Key physical = key->get_physical_keycode();
 				config.set_source(KeshInputSource { KeshDeviceType::KEYBOARD_MOUSE, static_cast<int64_t>(physical != Key::NONE ? physical : key->get_keycode()) });
-				const int64_t modifiers = static_cast<int64_t>(static_cast<KeyModifierMask>(key->get_modifiers_mask()));
+				// The modifiers come from the event's own accessors, stored as
+				// their Key codes. Never mask arithmetic: the mask carries MD_*
+				// bits, Key::CTRL et al. live in the code space and never meet
+				// one - a mask & code cast silently drops every modifier.
 				Vector<KeshInputSource> parsed_modifiers;
-				for (const Key modifier : { Key::CTRL, Key::ALT, Key::SHIFT, Key::META }) {
-					if (modifiers & static_cast<int64_t>(modifier)) {
-						parsed_modifiers.push_back(KeshInputSource { KeshDeviceType::KEYBOARD_MOUSE, static_cast<int64_t>(modifier) });
+				auto add_modifier = [&parsed_modifiers](bool p_held, Key p_code) {
+					if (p_held) {
+						parsed_modifiers.push_back(KeshInputSource { KeshDeviceType::KEYBOARD_MOUSE, static_cast<int64_t>(p_code) });
 					}
-				}
+				};
+				add_modifier(key->is_ctrl_pressed(), Key::CTRL);
+				add_modifier(key->is_alt_pressed(), Key::ALT);
+				add_modifier(key->is_shift_pressed(), Key::SHIFT);
+				add_modifier(key->is_meta_pressed(), Key::META);
 				config.set_required_modifiers(parsed_modifiers);
 			} else if (pad_button.is_valid()) {
 				config.set_source(KeshInputSource { KeshDeviceType::GAMEPAD, static_cast<int64_t>(pad_button->get_button_index()) });

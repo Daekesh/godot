@@ -691,9 +691,24 @@ void SceneTree::iteration_end() {
 }
 
 bool SceneTree::process(double p_time) {
-	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: the Game's queued input mutations drain at the head of the frame (S7 re-homes this to the consume-pass head)
+	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: the Frame Refresh pump (R19) runs once per frame - each seated Player's covered pad Axes answer with a synthetic tick (a still value repeat-marked) pushed through the Player's seat, the normal consume path (the mutation drain is NOT here: its one home is the consume-pass head)
 	if (current_game.is_valid()) {
-		current_game->drain_pending_mutations();
+		const TypedArray<KeshPlayer> players = current_game->get_players();
+		for (int i = 0; i < players.size(); i++) {
+			Ref<KeshPlayer> player = players[i];
+			if (player.is_null()) {
+				continue;
+			}
+			Viewport *seat = player->get_viewport();
+			if (seat == nullptr) {
+				continue; // an unseated Player covers no routing to pump into
+			}
+			Vector<Ref<InputEvent>> ticks;
+			player->collect_pump_ticks(ticks);
+			for (const Ref<InputEvent> &tick : ticks) {
+				seat->push_input(tick, true);
+			}
+		}
 	}
 	// @KESH_CHANGE - END
 
@@ -1972,6 +1987,14 @@ Viewport *SceneTree::get_player_viewport(const Ref<KeshPlayer> &p_player) const 
 void SceneTree::set_player_viewport(const Ref<KeshPlayer> &p_player, Viewport *p_viewport) {
 	ERR_FAIL_NULL(p_player);
 	p_player->set_viewport(p_viewport); // Index Exclusivity is enforced in core; scene code only carries the pointer
+}
+
+bool SceneTree::is_game_tree() const {
+	return game_tree;
+}
+
+void SceneTree::set_is_game_tree(bool p_is_game_tree) {
+	game_tree = p_is_game_tree;
 }
 // @KESH_CHANGE - END
 

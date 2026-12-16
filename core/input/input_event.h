@@ -43,6 +43,9 @@
 class Shortcut;
 class String;
 struct Transform2D;
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the Player that routes an event answers its action queries inside the consume pass (D4-minimal routing context)
+class KeshPlayer;
+// @KESH_CHANGE - END
 
 /**
  * Input Modifier Status
@@ -53,6 +56,13 @@ class InputEvent : public Resource {
 	GDCLASS(InputEvent, Resource);
 
 	int device = 0;
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: D4-minimal routing context seat (weak: the consume pass borrows the resolving Player, never keeps it alive)
+	ObjectID kesh_routing_player;
+// @KESH_CHANGE - END
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Frame Refresh pump tick carries its stillness verdict (R19); S11 generalizes this to the Synthetic provenance stamp
+	bool kesh_pump_repeat = false;
+// @KESH_CHANGE - END
 
 protected:
 	bool canceled = false;
@@ -71,6 +81,15 @@ public:
 
 	void set_device(int p_device);
 	int get_device() const;
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: D4-minimal routing context - the Player whose resolution carries this event answers its action queries inside the consume pass
+	void set_routing_player(const KeshPlayer *p_player); // engine-internal: stamped only while a consume pass resolves through that Player
+	KeshPlayer *get_routing_player() const;              // null outside the new consume path; the full routing context arrives with the action-state layer
+// @KESH_CHANGE - END
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: pump repeat-marker - the Frame Refresh pump's own lane stamps it (engine-internal, unbound: scripts can neither read a forged tick nor forge the stamp); survives no clone - the clone audit is S12's
+	void set_kesh_pump_repeat(bool p_repeat) { kesh_pump_repeat = p_repeat; }
+	bool is_kesh_pump_repeat() const { return kesh_pump_repeat; }
+// @KESH_CHANGE - END
 
 	bool is_action(const StringName &p_action, bool p_exact_match = false) const;
 	bool is_action_pressed(const StringName &p_action, bool p_allow_echo = false, bool p_exact_match = false) const;

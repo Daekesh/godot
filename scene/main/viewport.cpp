@@ -36,6 +36,12 @@ STATIC_ASSERT_INCOMPLETE_TYPE(class, RenderingServer);
 #include "core/config/engine.h"
 #include "core/config/project_settings.h"
 #include "core/debugger/engine_debugger.h"
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: linked Players answer the Device Hearing query
+#include "core/gameplay/kesh_game.h"
+#include "core/gameplay/kesh_player.h"
+#include "core/input/kesh_action_state_transaction.h"
+// @KESH_CHANGE - END
+
 #include "core/input/input.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_db.h"
@@ -3563,6 +3569,17 @@ void Viewport::push_input(RequiredParam<InputEvent> p_event, bool p_local_coords
 		return;
 	}
 
+	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: game-role Viewports consume via the Routing Sequence instead of the legacy _input/GUI/unhandled dispatch (a child Viewport joins the routing once a Player seats on it - an ordinary SubViewport, which scripts push into freely, keeps legacy dispatch; child towers are entered only through the focus-chain descent, per the child-chain law; the editor play window stays legacy until input roles arrive, hence the editor-hint gate)
+	if (is_game_viewport() && !Engine::get_singleton()->is_editor_hint() &&
+			(Object::cast_to<Window>(this) != nullptr || !get_linked_players().is_empty())) {
+		if (route_game_input(ev)) {
+			set_input_as_handled();
+		}
+		event_count++;
+		return;
+	}
+	// @KESH_CHANGE - END
+
 	if (!is_input_handled()) {
 		ERR_FAIL_COND(!is_inside_tree());
 		get_tree()->_call_input_pause(input_group, SceneTree::CALL_INPUT_TYPE_INPUT, ev, this); //not a bug, must happen before GUI, order is _input -> gui input -> _unhandled input
@@ -4053,6 +4070,235 @@ bool Viewport::is_handling_input_locally() const {
 	ERR_READ_THREAD_GUARD_V(false);
 	return handle_input_locally;
 }
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: game-role routing surface implementation
+Viewport::GameInputMode Viewport::get_game_input_mode() const {
+	ERR_READ_THREAD_GUARD_V(GAME_INPUT_MODE_DISABLED);
+	return game_input_mode;
+}
+
+void Viewport::set_game_input_mode(GameInputMode p_game_input_mode) {
+	ERR_MAIN_THREAD_GUARD;
+	game_input_mode = p_game_input_mode;
+}
+
+Viewport::UIInputMode Viewport::get_ui_input_mode() const {
+	ERR_READ_THREAD_GUARD_V(UI_INPUT_MODE_DISABLED);
+	return ui_input_mode;
+}
+
+void Viewport::set_ui_input_mode(UIInputMode p_ui_input_mode) {
+	ERR_MAIN_THREAD_GUARD;
+	ui_input_mode = p_ui_input_mode;
+}
+
+bool Viewport::is_game_viewport() const {
+	ERR_READ_THREAD_GUARD_V(false);
+	if (!is_inside_tree()) {
+		return false; // a Viewport outside a tree runs no game role
+	}
+	const SceneTree *tree = get_tree();
+	return tree != nullptr && tree->is_game_tree();
+}
+
+Vector<KeshPlayer *> Viewport::get_linked_players() const {
+	Vector<KeshPlayer *> linked;
+	ERR_READ_THREAD_GUARD_V(linked);
+	if (!is_inside_tree()) {
+		return linked;
+	}
+	SceneTree *tree = get_tree();
+	if (tree == nullptr || tree->get_current_game().is_null()) {
+		return linked; // no Game seated, no seats to fill
+	}
+	for (const Ref<KeshPlayer> &player : tree->get_current_game()->get_players()) {
+		if (player->get_viewport() == this) {
+			linked.push_back(player.ptr());
+		}
+	}
+	return linked;
+}
+
+bool Viewport::has_device(int p_device_instance) const {
+	ERR_READ_THREAD_GUARD_V(false);
+	if (p_device_instance < 0) {
+		return false; // internal (-2) and unassigned (-1) events are heard nowhere
+	}
+	for (KeshPlayer *player : get_linked_players()) {
+		const Ref<KeshUser> user = player->get_user();
+		if (user.is_null()) {
+			continue; // an unseated Player grants no hearing
+		}
+		const Ref<KeshDeviceInstance> device = user->get_input_device();
+		if (device.is_valid() && device->get_id() == p_device_instance) {
+			return true;
+		}
+	}
+	return false;
+}
+
+Ref<KeshInputRegistration> Viewport::add_input_pre_hook(const Ref<KeshInputConsumer> &p_consumer, int p_priority) {
+	ERR_MAIN_THREAD_GUARD_V(Ref<KeshInputRegistration>());
+	return input_registrations.register_consumer(p_consumer, KeshInputSeat::PRE_HOOK, p_priority);
+}
+
+Ref<KeshInputRegistration> Viewport::add_input_post_hook(const Ref<KeshInputConsumer> &p_consumer, int p_priority) {
+	ERR_MAIN_THREAD_GUARD_V(Ref<KeshInputRegistration>());
+	return input_registrations.register_consumer(p_consumer, KeshInputSeat::POST_HOOK, p_priority);
+}
+
+Ref<KeshInputRegistration> Viewport::add_input_state_responder(const Ref<KeshInputConsumer> &p_consumer, int p_priority) {
+	ERR_MAIN_THREAD_GUARD_V(Ref<KeshInputRegistration>());
+	return input_registrations.register_consumer(p_consumer, KeshInputSeat::INPUT_STATE_RESPONSE, p_priority);
+}
+
+Ref<KeshInputRegistration> Viewport::add_input_focus_chain_consumer(const Ref<KeshInputConsumer> &p_consumer, int p_priority) {
+	ERR_MAIN_THREAD_GUARD_V(Ref<KeshInputRegistration>());
+	return input_registrations.register_consumer(p_consumer, KeshInputSeat::FOCUS_CHAIN, p_priority);
+}
+
+KeshInputBindingHolder &Viewport::get_input_registrations() {
+	return input_registrations;
+}
+
+bool Viewport::route_game_input(const Ref<InputEvent> &p_event) {
+	// This Window's consume path (the spec's Routing Sequence), S7d slice: the
+	// pass drain, Device Hearing, the raw hook steps around the focus-chain
+	// descent step, per-swept-Player Resolution with the D7 transaction, the UI
+	// notification loop over the hook and focus chain seats, the Input State
+	// Response Barrier (the sole discard), the one unconditional commit, and
+	// the game notification broadcast. Child-Viewport chains ride the descent
+	// step when its entry lands (S7d-d3); release chords resolve above the raw
+	// hook steps (Releases law, S7e-e2); the repeat policy joins at S7e.
+	input_registrations.apply_pending(); // mid-pass hook registrations land at the consume-pass head
+
+	const Ref<KeshGame> game = get_tree()->get_current_game();
+	if (game.is_valid()) {
+		game->drain_pending_mutations(); // the drain's one home (R10: start of the next pass): stacks, default edits, InputBindings edits, seat changes
+	}
+
+	const int device = p_event->get_device();
+	if (!has_device(device)) {
+		return false; // this Window hears nothing from that Index: siblings unaffected
+	}
+
+	const bool ui_enabled = (ui_input_mode == UI_INPUT_MODE_ENABLED);
+	const bool descent_open = (ui_input_mode != UI_INPUT_MODE_DISABLED); // PassThrough keeps chains live while the Viewport's own UI lanes sleep
+
+	KeshActionStateTransaction transaction;
+	Vector<Ref<KeshActionEvent>> action_events;
+
+	// Resolution sweeps the device-matched Players (D4-minimal: queries inside
+	// the pass answer from the swept Players' tables).
+	const auto resolve_chords = [&]() {
+		for (KeshPlayer *player : get_linked_players()) {
+			const Ref<KeshUser> user = player->get_user();
+			if (user.is_null()) {
+				continue; // an unseated Player holds no device
+			}
+			const Ref<KeshDeviceInstance> device_instance = user->get_input_device();
+			if (device_instance.is_null() || device_instance->get_id() != device) {
+				continue; // this Player does not answer to the arriving Index
+			}
+			p_event->set_routing_player(player);
+			for (const Ref<KeshActionEvent> &action_event : player->resolve_event(p_event, transaction)) {
+				action_events.push_back(action_event);
+			}
+		}
+	};
+
+	// Nothing can swallow a release (Releases law, S7e): a release chord resolves
+	// above the raw hook steps, so a halt anywhere below retires state whatever
+	// happens to the event - retirement is immediate and enters no transaction.
+	// What a halt may still take is the release's notification leg: Action Events
+	// of a consumed release are the documented half. Presses keep the Routing
+	// Sequence position under the hooks, where a halt provisions nothing.
+	const bool release_first = KeshPlayer::carries_release(p_event);
+	if (release_first) {
+		resolve_chords();
+	}
+
+	if (ui_enabled && input_registrations.dispatch_raw(KeshInputSeat::PRE_HOOK, p_event)) {
+		p_event->set_routing_player(nullptr);
+		return true; // a pre hook halted the event here
+	}
+
+	if (descent_open && input_registrations.dispatch_propagation(KeshInputSeat::FOCUS_CHAIN, p_event)) {
+		p_event->set_routing_player(nullptr);
+		return true; // the focus path consumed the event; child towers are entered through this step's Consumers, per the child-chain law
+	}
+
+	if (ui_enabled && input_registrations.dispatch_raw(KeshInputSeat::POST_HOOK, p_event)) {
+		p_event->set_routing_player(nullptr);
+		return true; // a post hook halted the event here
+	}
+
+	if (!release_first) {
+		resolve_chords(); // the press lane answers after the hooks, per the Routing Sequence
+	}
+	// Index Exclusivity keeps this Window's swept Players on disjoint chords,
+	// so no cross-Player arbitration exists and each chord resolves at most once.
+
+	// The UI notification loop (spec order): each UI|Both event is offered the
+	// hook seats' and the focus chain's consume_action verb until one halts -
+	// the holder marks an answered event processed, so the game loop skips it.
+	bool ui_responded = false;
+	if (ui_enabled) {
+		for (const Ref<KeshActionEvent> &action_event : action_events) {
+			if (action_event->is_processed()) {
+				continue;
+			}
+			const Ref<KeshInputAction> action = action_event->get_binding().action;
+			const bool ui_eligible = action.is_valid() &&
+					(action->get_filter() == KeshInputAction::Filter::UI || action->get_filter() == KeshInputAction::Filter::BOTH);
+			if (!ui_eligible) {
+				continue; // Filter is notification eligibility, never a halt
+			}
+			const bool hook_answer = input_registrations.dispatch_action(KeshInputSeat::PRE_HOOK, action_event);
+			const bool focus_answer = hook_answer ? false : input_registrations.dispatch_action(KeshInputSeat::FOCUS_CHAIN, action_event);
+			const bool post_answer = (hook_answer || focus_answer) ? false : input_registrations.dispatch_action(KeshInputSeat::POST_HOOK, action_event);
+			if (hook_answer || focus_answer || post_answer) {
+				ui_responded = true;
+			}
+		}
+
+		// The Input State Response Barrier: only when no UI Consumer responded,
+		// it may consume the raw event itself (the typing lane). Its halt is the
+		// SOLE discard - the provisional activations die here, never applied;
+		// committed retirements survive because releases are always immediate.
+		if (!ui_responded && input_registrations.dispatch_state(KeshInputSeat::INPUT_STATE_RESPONSE, p_event)) {
+			p_event->set_routing_player(nullptr); // the D4-minimal context belongs to this pass only
+			return true; // consumed; the transaction's unwinding is its discard
+		}
+	}
+
+	transaction.commit(Engine::get_singleton()->get_frames_drawn()); // D7: the one boundary, unconditional, all-or-nothing
+
+	if (game_input_mode != GAME_INPUT_MODE_DISABLED) {
+		for (const Ref<KeshActionEvent> &action_event : action_events) {
+			if (action_event->is_processed()) {
+				continue; // answered by the UI loop above
+			}
+			const Ref<KeshInputAction> action = action_event->get_binding().action;
+			if (action.is_null()) {
+				continue;
+			}
+			const KeshInputAction::Filter filter = action->get_filter();
+			if (filter != KeshInputAction::Filter::GAME && filter != KeshInputAction::Filter::BOTH) {
+				continue; // Filter is notification eligibility, never a halt
+			}
+			const Ref<KeshPlayer> player = action_event->get_player();
+			if (player.is_valid()) {
+				player->broadcast_notify(action_event); // shotgun broadcast; the holder already marked an answered event
+			}
+		}
+	}
+
+	p_event->set_routing_player(nullptr); // the D4-minimal context belongs to this pass only
+
+	return !action_events.is_empty(); // even a no-op Action Event consumes, per Window
+}
+// @KESH_CHANGE - END
 
 void Viewport::set_propagate_shortcuts_to_parent(bool p_enable) {
 	ERR_MAIN_THREAD_GUARD;
@@ -5307,6 +5553,29 @@ void Viewport::_bind_methods() {
 
 	ClassDB::bind_method(D_METHOD("set_input_as_handled"), &Viewport::set_input_as_handled);
 	ClassDB::bind_method(D_METHOD("is_input_handled"), &Viewport::is_input_handled);
+
+	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: game-role routing surface bound for scripts
+	BIND_ENUM_CONSTANT(GAME_INPUT_MODE_DISABLED);
+	BIND_ENUM_CONSTANT(GAME_INPUT_MODE_ENABLED);
+	BIND_ENUM_CONSTANT(UI_INPUT_MODE_DISABLED);
+	BIND_ENUM_CONSTANT(UI_INPUT_MODE_ENABLED);
+	BIND_ENUM_CONSTANT(UI_INPUT_MODE_PASSTHROUGH);
+
+	ClassDB::bind_method(D_METHOD("get_game_input_mode"), &Viewport::get_game_input_mode);
+	ClassDB::bind_method(D_METHOD("set_game_input_mode", "mode"), &Viewport::set_game_input_mode);
+	ClassDB::bind_method(D_METHOD("get_ui_input_mode"), &Viewport::get_ui_input_mode);
+	ClassDB::bind_method(D_METHOD("set_ui_input_mode", "mode"), &Viewport::set_ui_input_mode);
+	ClassDB::bind_method(D_METHOD("is_game_viewport"), &Viewport::is_game_viewport);
+	ClassDB::bind_method(D_METHOD("has_device", "device_instance_id"), &Viewport::has_device);
+
+	ClassDB::bind_method(D_METHOD("add_input_pre_hook", "consumer", "priority"), &Viewport::add_input_pre_hook);
+	ClassDB::bind_method(D_METHOD("add_input_post_hook", "consumer", "priority"), &Viewport::add_input_post_hook);
+	ClassDB::bind_method(D_METHOD("add_input_state_responder", "consumer", "priority"), &Viewport::add_input_state_responder);
+	ClassDB::bind_method(D_METHOD("add_input_focus_chain_consumer", "consumer", "priority"), &Viewport::add_input_focus_chain_consumer);
+
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "game_input_mode", PROPERTY_HINT_ENUM, "Disabled,Enabled"), "set_game_input_mode", "get_game_input_mode");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "ui_input_mode", PROPERTY_HINT_ENUM, "Disabled,Enabled,PassThrough"), "set_ui_input_mode", "get_ui_input_mode");
+	// @KESH_CHANGE - END
 
 	ClassDB::bind_method(D_METHOD("set_handle_input_locally", "enable"), &Viewport::set_handle_input_locally);
 	ClassDB::bind_method(D_METHOD("is_handling_input_locally"), &Viewport::is_handling_input_locally);
