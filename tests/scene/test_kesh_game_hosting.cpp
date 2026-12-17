@@ -1099,4 +1099,217 @@ TEST_CASE("[SceneTree][KeshGame] the Input facade answers mid-pass polls through
 	tree->set_is_game_tree(false);
 }
 
+TEST_CASE("[SceneTree][KeshGame] has_player_at_index speaks for its surface; sibling surfaces may share an Index") {
+	SceneTree *tree = SceneTree::get_singleton();
+	Window *root = tree->get_root().ptr();
+	tree->set_is_game_tree(true);
+
+	Ref<KeshGame> game;
+	game.instantiate();
+	tree->set_current_game(game);
+
+	Ref<KeshPlayer> first = game->create_player(0);
+	Ref<KeshPlayer> second = game->create_player(0); // the same Index twice: legal only while the seats differ
+
+	SubViewport *surface = memnew(SubViewport);
+	root->add_child(surface);
+
+	tree->set_player_viewport(first, root);
+	game->drain_pending_mutations();
+	CHECK(root->has_player_at_index(0));
+	CHECK_FALSE(root->has_player_at_index(1));
+	CHECK_FALSE(surface->has_player_at_index(0)); // the seat belongs to one surface, not to its siblings
+
+	tree->set_player_viewport(second, surface); // Index Exclusivity stays silent: the Viewport link differs
+	game->drain_pending_mutations();
+	CHECK(surface->has_player_at_index(0));
+	CHECK(root->has_player_at_index(0)); // parallel seats, parallel Indices: siblings unaffected
+
+	tree->set_player_viewport(first, nullptr);
+	tree->set_player_viewport(second, nullptr);
+	game->drain_pending_mutations();
+	CHECK_FALSE(root->has_player_at_index(0)); // a released seat leaves the query too
+	CHECK_FALSE(surface->has_player_at_index(0));
+
+	root->remove_child(surface);
+	memdelete(surface);
+	tree->set_current_game(Ref<KeshGame>());
+	tree->set_is_game_tree(false);
+}
+
+TEST_CASE("[SceneTree][KeshGame] the dispatch roster runs one consume pass per member and a halt stays local") {
+	SceneTree *tree = SceneTree::get_singleton();
+	Window *root = tree->get_root().ptr();
+	tree->set_is_game_tree(true);
+
+	KeshActionRegistry registry;
+	registry.register_action(make_action("roster_jump"), "test");
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	String error;
+	Ref<KeshActionList> list = make_list("roster_jump", 41);
+	REQUIRE(bindings.register_list(list, error));
+
+	Ref<KeshGame> game;
+	game.instantiate();
+	game->set_input_bindings(&bindings);
+	game->set_action_registry(&registry);
+	tree->set_current_game(game);
+
+	// Two Players, one Index, two surfaces (R35 siblings): each User holds the
+	// composite keyboard, so both surfaces hear the same device.
+	Ref<KeshPlayer> on_root = game->create_player(0);
+	Ref<KeshPlayer> on_surface = game->create_player(0);
+	const Ref<KeshDeviceInstance> composite = Input::get_singleton()->get_keyboard_mouse_instance();
+	Ref<KeshUser> first_user = Engine::get_singleton()->create_user();
+	first_user->set_input_device(composite);
+	on_root->set_user(first_user);
+	Ref<KeshUser> second_user = Engine::get_singleton()->create_user();
+	second_user->set_input_device(composite);
+	on_surface->set_user(second_user);
+	on_root->add_action_list(list, 0);
+	on_surface->add_action_list(list, 0);
+
+	SubViewport *surface = memnew(SubViewport);
+	root->add_child(surface);
+	tree->set_player_viewport(on_root, root);
+	tree->set_player_viewport(on_surface, surface);
+	game->drain_pending_mutations();
+
+	Vector<String> log;
+	Ref<SeatProbe> root_pre = make_seat_probe(1, &log);
+	Ref<SeatProbe> surface_pre = make_seat_probe(2, &log);
+	Ref<KeshInputRegistration> h_root = root->add_input_pre_hook(root_pre, 0);
+	Ref<KeshInputRegistration> h_surface = surface->add_input_pre_hook(surface_pre, 0);
+
+	Array roster;
+	roster.push_back(root);
+	roster.push_back(surface);
+	root->set_viewports(roster);
+	CHECK(root->get_viewports().size() == 2);
+
+	// Warm-ups spend both towers' Fresh Press wait: both raw hooks hear the one
+	// event (order among siblings is unspecified), and nobody acts - an event
+	// unconsumed everywhere says false at Window level (R35).
+	CHECK_FALSE(root->dispatch_input(key_event(41, false)));
+	Vector<String> spoken = log;
+	spoken.sort(); // siblings are parallel: their hooks may answer in either order
+	CHECK(spoken == Vector<String>({ "raw:1", "raw:2" }));
+	log.clear();
+
+	// One dispatch presses BOTH siblings: each surface takes its own pass.
+	CHECK(root->dispatch_input(key_event(41, true)));
+	CHECK(on_root->is_state_pressed("roster_jump"));
+	CHECK(on_surface->is_state_pressed("roster_jump"));
+	CHECK(root->dispatch_input(key_event(41, false)));
+	CHECK_FALSE(on_root->is_state_pressed("roster_jump"));
+	CHECK_FALSE(on_surface->is_state_pressed("roster_jump"));
+	log.clear();
+
+	// A halt is local: the root member halts its own pass, the sibling still
+	// hears and lands its Action - roster order grants no privilege.
+	root_pre->halt_raw = true;
+	CHECK(root->dispatch_input(key_event(41, true)));
+	CHECK_FALSE(on_root->is_state_pressed("roster_jump")); // its own halt ended only its pass
+	CHECK(on_surface->is_state_pressed("roster_jump")); // the sibling is unaffected
+	Vector<String> halting = log;
+	halting.sort(); // the halting member spoke its raw hook and nothing after; the sibling answered the Action too
+	CHECK(halting == Vector<String>({ "action:2", "raw:1", "raw:2" }));
+	root_pre->halt_raw = false;
+	CHECK(root->dispatch_input(key_event(41, false))); // leave everything released
+	log.clear();
+
+	// An event no member hears dies quietly: false, and no hook even runs.
+	Ref<InputEventKey> stranger = key_event(42, true);
+	stranger->set_device(7);
+	CHECK_FALSE(root->dispatch_input(stranger));
+	CHECK(log.is_empty());
+
+	// A bad entry refuses the whole call: the roster stands as it was, and a
+	// member listed twice still takes exactly one pass.
+	Array mixed;
+	mixed.push_back(root);
+	mixed.push_back(String("not a viewport"));
+	root->set_viewports(mixed); // the error print is the expected other half of this check
+	CHECK(root->get_viewports().size() == 2);
+	Array doubled;
+	doubled.push_back(root);
+	doubled.push_back(root);
+	doubled.push_back(surface);
+	root->set_viewports(doubled);
+	CHECK(root->get_viewports().size() == 2); // dedup: one consume pass per member
+
+	// The default roster is {root}: a cleared list leaves only this Window.
+	root->set_viewports(Array());
+	CHECK(root->get_viewports().is_empty());
+	CHECK_FALSE(root->dispatch_input(key_event(41, false)));
+	CHECK(log == Vector<String>({ "raw:1" })); // the surface is off the roster: silent
+
+	tree->set_player_viewport(on_root, nullptr);
+	tree->set_player_viewport(on_surface, nullptr);
+	game->drain_pending_mutations();
+	root->remove_child(surface);
+	memdelete(surface);
+	tree->set_current_game(Ref<KeshGame>());
+	tree->set_is_game_tree(false);
+}
+
+TEST_CASE("[SceneTree][KeshGame] focus-out hands the game pipeline its held input") {
+	SceneTree *tree = SceneTree::get_singleton();
+	Window *root = tree->get_root().ptr();
+	tree->set_is_game_tree(true);
+
+	KeshActionRegistry registry;
+	registry.register_action(make_action("focus_jump"), "test");
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	String error;
+	Ref<KeshActionList> list = make_list("focus_jump", 41);
+	REQUIRE(bindings.register_list(list, error));
+
+	Ref<KeshGame> game;
+	game.instantiate();
+	game->set_input_bindings(&bindings);
+	game->set_action_registry(&registry);
+	tree->set_current_game(game);
+
+	Ref<KeshPlayer> player = game->create_player(0);
+	Ref<KeshUser> user = Engine::get_singleton()->create_user();
+	user->set_input_device(Input::get_singleton()->get_keyboard_mouse_instance());
+	player->set_user(user);
+	player->add_action_list(list, 0);
+	tree->set_player_viewport(player, root);
+	game->drain_pending_mutations();
+
+	Vector<String> log;
+	Ref<SeatProbe> seat = make_seat_probe(1, &log);
+	Ref<KeshInputRegistration> h_seat = player->add_notify_consumer(seat, 0);
+
+	root->push_input(key_event(41, false), true); // the tower's wait, spent
+	root->push_input(key_event(41, true), true);  // pressed the normal way, commit and all
+	REQUIRE(player->is_state_pressed("focus_jump"));
+	log.clear();
+
+	tree->notification(Node::NOTIFICATION_APPLICATION_FOCUS_IN); // return brings no release law
+	CHECK(player->is_state_pressed("focus_jump"));
+	CHECK(log.is_empty());
+
+	// Focus-out (R11): the OS will never deliver this release, so the tree's
+	// notice sends the Game's roll call - the held contribution retires now.
+	tree->notification(Node::NOTIFICATION_APPLICATION_FOCUS_OUT);
+	CHECK_FALSE(player->is_state_pressed("focus_jump")); // immediate: releases never wait for a commit
+	REQUIRE(seat->last_event.is_valid());                 // and the seat hears the deactivation
+	CHECK_FALSE(seat->last_event->is_pressed());
+	CHECK(seat->last_event->get_source_event().is_null()); // the focus loss is the cause: no event to blame
+	CHECK(log == Vector<String>({ "action:1" }));
+	CHECK(player->is_awaiting_fresh_press("focus_jump")); // the round trip must restart from a release
+
+	root->push_input(key_event(41, true), true); // the key that never lifted speaks on return, and is not heard
+	CHECK_FALSE(player->is_state_pressed("focus_jump"));
+
+	tree->set_player_viewport(player, nullptr);
+	tree->set_current_game(Ref<KeshGame>());
+	tree->set_is_game_tree(false);
+}
+
 } // namespace TestKeshGameHosting

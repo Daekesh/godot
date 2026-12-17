@@ -905,6 +905,43 @@ void KeshPlayer::reconcile()
 	binding_table = fresh;
 }
 
+void KeshPlayer::release_all_held()
+{
+	// Focus-out law (R11): the OS never delivers the release of input held across
+	// focus loss, so the ledger retires EVERY held contribution now. The notices
+	// follow the Reconciliation dissolve law row for row: a ledger row, a null
+	// source event, the focus loss the structural cause. Deactivations are
+	// immediate, and every dropped Action joins the Fresh Press wait - a key or
+	// stick still held on return stays silent until it round-trips.
+	if (contributions.is_empty()) {
+		return; // nothing held: quiet no-op, the wait stays as it was
+	}
+
+	Vector<KeshInputChord> held; // a copy of the ledger's chords: erasing while sweeping never disturbs the walk
+	for (const KeyValue<KeshInputChord, EstablishedContribution> &entry : contributions) {
+		held.push_back(entry.key);
+	}
+
+	HashMap<StringName, KeshBinding> dropped; // Action -> one retiring row: the notice carrier
+	for (const KeshInputChord &established : held) {
+		const EstablishedContribution contribution = contributions[established];
+		contributions.erase(established);
+		if (contribution.binding.action.is_valid() && !dropped.has(contribution.binding.action->get_action_name())) {
+			dropped.insert(contribution.binding.action->get_action_name(), contribution.binding);
+		}
+	}
+
+	// Nothing survives the sweep, so every retired Action's state deactivates if
+	// it was ever active; a row that never activated says nothing (release law).
+	const uint64_t release_frame = Engine::get_singleton()->get_frames_drawn();
+	for (const KeyValue<StringName, KeshBinding> &entry : dropped) {
+		if (release_committed(entry.key, release_frame)) {
+			broadcast_notify(KeshActionEvent::create(entry.key, Ref<KeshPlayer>(this), Ref<InputEvent>(), entry.value, false));
+		}
+		fresh_press_actions.insert(entry.key);
+	}
+}
+
 bool KeshPlayer::index_exclusivity_conflict(Viewport *p_viewport, int p_player_index) const
 {
 	if (game == nullptr || p_viewport == nullptr) {

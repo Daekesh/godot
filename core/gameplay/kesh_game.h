@@ -32,6 +32,7 @@ public:
 	// Engine-internal wake-ups and hosting seams (not script-bound).
 	void mark_all_input_dirty(); // config edits and User reassignments: one algorithm wakes everyone
 	void drain_pending_mutations(); // SceneTree calls this at the head of each frame until S7 re-homes it
+	void release_all_held(); // focus-out roll call (R11): every Player retires its held contributions
 
 	void set_input_bindings(KeshInputBindings *p_bindings);  // test seam; default is the Input singleton's
 	void set_action_registry(KeshActionRegistry *p_registry); // test seam; default is the Input singleton's

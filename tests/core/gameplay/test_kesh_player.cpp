@@ -87,12 +87,16 @@ public:
 	Ref<KeshInputConsumer> mid_pass_neighbor; // the Consumer registered mid-pass
 	Ref<KeshInputRegistration> kept_handle;   // held like any real owner would
 	Ref<KeshActionEvent> last_event;          // the newest Action Event this seat answered
+	Vector<Ref<KeshActionEvent>> *events = nullptr; // the full notice feed, when someone is recording (R11 release law)
 
 	virtual bool consume_action(const Ref<KeshActionEvent> &p_action_event) override {
 		if (log != nullptr) {
 			log->push_back(vformat("action:%d", id));
 		}
 		last_event = p_action_event;
+		if (events != nullptr) {
+			events->push_back(p_action_event);
+		}
 		if (mid_pass_register != nullptr) {
 			kept_handle = mid_pass_register->add_notify_consumer(mid_pass_neighbor, 5);
 		}
@@ -1393,6 +1397,112 @@ TEST_CASE("[Kesh][Player] every illegal mirror read is an error, never a lie") {
 	// The law's truthful side: a registered name at rest answers rest - zero, not NAN.
 	CHECK(player->get_action_value("kesh_pj_err_bool") == doctest::Approx(0.0));
 	CHECK(player->get_action_vector("kesh_pj_err_2d").is_zero_approx());
+}
+
+TEST_CASE("[Kesh][Player] focus-out release_all_held retires every held contribution") {
+	KeshActionRegistry registry;
+	registry.register_action(make_action("kesh_pj_focus_jump"), "test");
+	registry.register_action(make_action("kesh_pj_focus_crouch"), "test");
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	String error;
+	Ref<KeshGame> game;
+	game.instantiate();
+	game->set_input_bindings(&bindings);
+	game->set_action_registry(&registry);
+	Ref<KeshPlayer> player = game->create_player(0);
+	Ref<KeshActionList> jump = make_list("kesh_pj_focus_jump", 41);
+	Ref<KeshActionList> crouch = make_list("kesh_pj_focus_crouch", 42);
+	REQUIRE(bindings.register_list(jump, error));
+	REQUIRE(bindings.register_list(crouch, error));
+	player->add_action_list(jump, 0);
+	player->add_action_list(crouch, 0);
+	game->drain_pending_mutations();
+
+	KeshActionStateTransaction warm_up;
+	player->resolve_event(key_event(41, false), warm_up); // the towers' wait, spent in silence
+	player->resolve_event(key_event(42, false), warm_up); // (releases never enter a transaction)
+	CHECK(warm_up.is_empty());
+
+	KeshActionStateTransaction held;
+	player->resolve_event(key_event(41, true), held);
+	player->resolve_event(key_event(42, true), held);
+	held.commit(Engine::get_singleton()->get_frames_drawn());
+	REQUIRE(player->is_state_pressed("kesh_pj_focus_jump")); // two contributions ride the ledger
+	REQUIRE(player->is_state_pressed("kesh_pj_focus_crouch"));
+
+	Vector<String> log;
+	Vector<Ref<KeshActionEvent>> notices;
+	Ref<RoutingProbe> seat = make_probe(1, &log);
+	seat->events = &notices;
+	Ref<KeshInputRegistration> handle = player->add_notify_consumer(seat, 0);
+
+	// Focus-out (R11): the OS never delivers these releases, so the ledger retires
+	// everything at once - deactivations immediate, notices per the dissolve law.
+	game->release_all_held();
+	CHECK_FALSE(player->is_state_pressed("kesh_pj_focus_jump")); // no commit boundary on a release
+	CHECK_FALSE(player->is_state_pressed("kesh_pj_focus_crouch"));
+	REQUIRE(notices.size() == 2); // one deactivation per Action, and exactly one
+	for (const Ref<KeshActionEvent> &event : notices) {
+		CHECK_FALSE(event->is_pressed());
+		CHECK(event->get_source_event().is_null()); // the focus loss is the cause: no event to blame
+		CHECK(event->get_player() == player);
+		CHECK(event->get_binding().action.is_valid()); // the ledger's row rides along as the carrier
+	}
+
+	// Every dropped Action awaits a Fresh Press: the return held the key down
+	// stays silent until the round trip restarts it.
+	CHECK(player->is_awaiting_fresh_press("kesh_pj_focus_jump"));
+	CHECK(player->is_awaiting_fresh_press("kesh_pj_focus_crouch"));
+
+	KeshActionStateTransaction muted;
+	CHECK(player->resolve_event(key_event(41, true), muted).is_empty()); // the still-down key speaks, and is not heard
+	CHECK(muted.is_empty());
+	KeshActionStateTransaction round_trip;
+	CHECK(player->resolve_event(key_event(41, false), round_trip).is_empty()); // the wait spends in silence
+	KeshActionStateTransaction fresh;
+	CHECK(player->resolve_event(key_event(41, true), fresh).size() == 1); // released and pressed again: heard
+	CHECK_FALSE(fresh.is_empty());
+}
+
+TEST_CASE("[Kesh][Player] focus-out with nothing held is a quiet no-op") {
+	KeshActionRegistry registry;
+	registry.register_action(make_action("kesh_pj_focus_rest"), "test");
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	String error;
+	Ref<KeshGame> game;
+	game.instantiate();
+	game->set_input_bindings(&bindings);
+	game->set_action_registry(&registry);
+	Ref<KeshPlayer> player = game->create_player(0);
+	Ref<KeshActionList> list = make_list("kesh_pj_focus_rest", 41);
+	REQUIRE(bindings.register_list(list, error));
+	player->add_action_list(list, 0);
+	game->drain_pending_mutations();
+
+	KeshActionStateTransaction warm_up;
+	player->resolve_event(key_event(41, false), warm_up);
+
+	KeshActionStateTransaction held;
+	player->resolve_event(key_event(41, true), held);
+	held.commit(Engine::get_singleton()->get_frames_drawn());
+	REQUIRE(player->is_state_pressed("kesh_pj_focus_rest"));
+
+	KeshActionStateTransaction released;
+	player->resolve_event(key_event(41, false), released); // the ledger drains the honest way first
+	CHECK_FALSE(player->is_state_pressed("kesh_pj_focus_rest")); // the release lane answered as usual
+
+	Vector<String> log;
+	Vector<Ref<KeshActionEvent>> notices;
+	Ref<RoutingProbe> seat = make_probe(1, &log);
+	seat->events = &notices;
+	Ref<KeshInputRegistration> handle = player->add_notify_consumer(seat, 0);
+
+	game->release_all_held(); // nothing left to retire
+	CHECK(log.is_empty());  // and the quiet must stay quiet: no notices
+	CHECK(notices.is_empty());
+	CHECK_FALSE(player->is_awaiting_fresh_press("kesh_pj_focus_rest")); // no phantom wait arms
 }
 
 } // namespace TestKeshPlayer

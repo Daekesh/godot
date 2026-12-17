@@ -197,6 +197,11 @@ private:
 	Window *exclusive_child = nullptr;
 	HashSet<Window *> transient_children;
 
+	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Fan-Out dispatch roster data (R35); weak entries per the registration law
+	Vector<ObjectID> kesh_dispatch_members; // empty = this Window only (the default {root} surface)
+	bool _dispatch_fan_out(const Ref<InputEvent> &p_event, bool p_include_self); // engine-internal core of dispatch_input
+	// @KESH_CHANGE - END
+
 	void _clear_transient();
 	void _make_transient();
 	void _set_transient_exclusive_child(bool p_clear_invalid = false);
@@ -434,6 +439,12 @@ public:
 	Window *get_parent_visible_window() const;
 	Window *get_non_popup_window() const;
 	Viewport *get_parent_viewport() const;
+
+	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Fan-Out dispatch roster script surface (R35)
+	void set_viewports(const Array &p_viewports);            // whole-roster replace; a bad entry refuses the whole call
+	Array get_viewports() const;                             // the live members, in order
+	bool dispatch_input(const Ref<InputEvent> &p_event);     // one consume pass per member, result is the OR
+	// @KESH_CHANGE - END
 
 	void popup(const Rect2i &p_screen_rect = Rect2i());
 	void popup_on_parent(const Rect2i &p_parent_rect);

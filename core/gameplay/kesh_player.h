@@ -144,6 +144,7 @@ private:
 	void apply_committed_activation(const StringName &p_action, uint64_t p_frame);
 	void attach_to_game(KeshGame *p_game);
 	void detach_from_game(); // retirement: states and links go, the person (User) does not
+	void release_all_held(); // focus-out law (R11): every held contribution retires now, and the Fresh Press wait arms for their return
 	bool is_ui_list(const Ref<KeshActionList> &p_list) const;
 	void reconcile();
 	bool contributions_hold_action(const StringName &p_action) const; // the last-contribution question: does any live ledger entry still answer this Action?

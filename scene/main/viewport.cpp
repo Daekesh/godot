@@ -4119,6 +4119,16 @@ Vector<KeshPlayer *> Viewport::get_linked_players() const {
 	return linked;
 }
 
+bool Viewport::has_player_at_index(int p_player_index) const {
+	ERR_READ_THREAD_GUARD_V(false);
+	for (const KeshPlayer *player : get_linked_players()) {
+		if (player->get_player_index() == p_player_index) {
+			return true; // Index Exclusivity guards one seat per Index here; other surfaces are unaffected
+		}
+	}
+	return false;
+}
+
 bool Viewport::has_device(int p_device_instance) const {
 	ERR_READ_THREAD_GUARD_V(false);
 	if (p_device_instance < 0) {
@@ -5572,6 +5582,7 @@ void Viewport::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_ui_input_mode", "mode"), &Viewport::set_ui_input_mode);
 	ClassDB::bind_method(D_METHOD("is_game_viewport"), &Viewport::is_game_viewport);
 	ClassDB::bind_method(D_METHOD("has_device", "device_instance_id"), &Viewport::has_device);
+	ClassDB::bind_method(D_METHOD("has_player_at_index", "player_index"), &Viewport::has_player_at_index);
 
 	ClassDB::bind_method(D_METHOD("add_input_pre_hook", "consumer", "priority"), &Viewport::add_input_pre_hook);
 	ClassDB::bind_method(D_METHOD("add_input_post_hook", "consumer", "priority"), &Viewport::add_input_post_hook);

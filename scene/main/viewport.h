@@ -733,6 +733,7 @@ public:
 	bool is_game_viewport() const; // derived from the tree's game-role flag; only these Viewports take the new consume path
 	bool has_device(int p_device_instance) const; // derived hearing: a Player linked here has a User holding this instance
 	Vector<KeshPlayer *> get_linked_players() const; // applied seats on this Viewport, in Game creation order (C++ only)
+	bool has_player_at_index(int p_player_index) const; // the Index Exclusivity query: which Indices hold a seat here (siblings across Windows may share one)
 
 	Ref<KeshInputRegistration> add_input_pre_hook(const Ref<KeshInputConsumer> &p_consumer, int p_priority);
 	Ref<KeshInputRegistration> add_input_post_hook(const Ref<KeshInputConsumer> &p_consumer, int p_priority);

@@ -45,6 +45,13 @@ void KeshGame::mark_all_input_dirty()
 	}
 }
 
+void KeshGame::release_all_held()
+{
+	for (const Ref<KeshPlayer> &player : players) {
+		player->release_all_held();
+	}
+}
+
 void KeshGame::drain_pending_mutations()
 {
 	// One algorithm for every wake-up: queued structure lands, then each

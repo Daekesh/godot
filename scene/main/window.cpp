@@ -2065,9 +2065,9 @@ void Window::_window_input(const Ref<InputEvent> &p_ev) {
 	ERR_MAIN_THREAD_GUARD;
 
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: game events carry device-instance ids from arrival onward
-	if (!Engine::get_singleton()->is_editor_hint()) {
-		// Interim game-role gate: a game-mode binary hosts game role in every
-		// window; the editor-side role flag comes later.
+	if (is_game_viewport()) {
+		// The role gate (D2): only game-role trees stamp; the editor's tree
+		// never carries the flag, so editor windows keep raw device ids.
 		Input::get_singleton()->stamp_game_device(p_ev);
 	}
 // @KESH_CHANGE - END
@@ -2089,6 +2089,15 @@ void Window::_window_input(const Ref<InputEvent> &p_ev) {
 	// filters out internal events.
 	_input_from_window(p_ev);
 
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the roster's extra surfaces hear the same OS event, fully parallel (R35)
+	// This Window's own pass rode the flow above (with its window bookkeeping);
+	// every other member now gets its one consume pass. A halt is local; the OR
+	// is Window bookkeeping, and OS arrival ends at this call site.
+	if (is_game_viewport() && p_ev->get_device() != InputEvent::DEVICE_ID_INTERNAL && is_inside_tree()) {
+		_dispatch_fan_out(p_ev, /* p_include_self = */ false);
+	}
+// @KESH_CHANGE - END
+
 	if (p_ev->get_device() != InputEvent::DEVICE_ID_INTERNAL && is_inside_tree()) {
 		emit_signal(SceneStringName(window_input), p_ev);
 	}
@@ -2106,6 +2115,66 @@ void Window::_window_input(const Ref<InputEvent> &p_ev) {
 		push_input(p_ev);
 	}
 }
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Fan-Out dispatch roster implementation (R35)
+bool Window::_dispatch_fan_out(const Ref<InputEvent> &p_event, bool p_include_self) {
+	ERR_FAIL_COND_V_MSG(!p_event.is_valid(), false, "The dispatch roster needs a valid event.");
+	ERR_FAIL_COND_V_MSG(!is_game_viewport(), false, "The dispatch roster belongs to game-role Windows; the editor's tree keeps the legacy path.");
+
+	if (kesh_dispatch_members.is_empty()) {
+		// The default roster is {root}: this Window is the only member.
+		return p_include_self ? route_game_input(p_event) : false;
+	}
+
+	bool consumed = false;
+	for (int i = kesh_dispatch_members.size() - 1; i >= 0; i--) { // iterate back so compaction cannot skip a member
+		Viewport *member = ObjectDB::get_instance<Viewport>(kesh_dispatch_members[i]);
+		if (member == nullptr || !member->is_inside_tree()) {
+			kesh_dispatch_members.remove_at(i); // dead entries skip and compact, never mid-iteration surprises
+			continue;
+		}
+		if (!p_include_self && member == this) {
+			continue; // the OS path ran this Window's own pass above
+		}
+		consumed = member->route_game_input(p_event) || consumed; // full roster: no early exit, a halt is local
+	}
+	return consumed;
+}
+
+void Window::set_viewports(const Array &p_viewports) {
+	ERR_MAIN_THREAD_GUARD;
+	ERR_FAIL_COND_MSG(!is_game_viewport(), "The dispatch roster belongs to game-role Windows; the editor's tree keeps the legacy path.");
+
+	Vector<ObjectID> roster;
+	for (int i = 0; i < p_viewports.size(); i++) {
+		Viewport *member = Object::cast_to<Viewport>(p_viewports[i]);
+		ERR_FAIL_COND_MSG(member == nullptr, vformat("The dispatch roster takes Viewports only; entry %d is not one, and the whole call is refused.", i));
+		ERR_FAIL_COND_MSG(!member->is_inside_tree(), vformat("The dispatch roster takes in-tree Viewports only; entry %d is outside a tree, and the whole call is refused.", i));
+		const ObjectID id = member->get_instance_id();
+		if (!roster.has(id)) {
+			roster.push_back(id); // dedup: one consume pass per member
+		}
+	}
+	kesh_dispatch_members = roster; // whole-roster replace: a refused call never leaves a half-set roster
+}
+
+Array Window::get_viewports() const {
+	Array roster;
+	ERR_READ_THREAD_GUARD_V(roster);
+	for (const ObjectID &id : kesh_dispatch_members) {
+		Viewport *member = ObjectDB::get_instance<Viewport>(id);
+		if (member != nullptr && member->is_inside_tree()) {
+			roster.push_back(member); // dead members report as absent
+		}
+	}
+	return roster;
+}
+
+bool Window::dispatch_input(const Ref<InputEvent> &p_event) {
+	ERR_MAIN_THREAD_GUARD_V(false);
+	return _dispatch_fan_out(p_event, /* p_include_self = */ true); // script dispatch is the pure Fan-Out law
+}
+// @KESH_CHANGE - END
 
 void Window::_window_input_text(const String &p_text, bool p_emit_signal) {
 	_push_text_input(p_text, p_emit_signal);
@@ -3764,6 +3833,12 @@ void Window::_bind_methods() {
 	ADD_GROUP("Theme", "theme_");
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "theme", PROPERTY_HINT_RESOURCE_TYPE, Theme::get_class_static()), "set_theme", "get_theme");
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "theme_type_variation", PROPERTY_HINT_ENUM_SUGGESTION), "set_theme_type_variation", "get_theme_type_variation");
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Fan-Out dispatch roster bound surface (R35)
+	ClassDB::bind_method(D_METHOD("set_viewports", "viewports"), &Window::set_viewports);
+	ClassDB::bind_method(D_METHOD("get_viewports"), &Window::get_viewports);
+	ClassDB::bind_method(D_METHOD("dispatch_input", "event"), &Window::dispatch_input);
+// @KESH_CHANGE - END
 
 	ADD_SIGNAL(MethodInfo("window_input", PropertyInfo(Variant::OBJECT, "event", PROPERTY_HINT_RESOURCE_TYPE, InputEvent::get_class_static())));
 	ADD_SIGNAL(MethodInfo("nonclient_window_input", PropertyInfo(Variant::OBJECT, "event", PROPERTY_HINT_RESOURCE_TYPE, InputEvent::get_class_static())));

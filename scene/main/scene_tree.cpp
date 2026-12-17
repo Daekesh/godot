@@ -968,6 +968,12 @@ void SceneTree::_notification(int p_notification) {
 				Input::get_singleton()->release_pressed_events();
 			}
 
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: the new pipeline releases its held input on focus-out too (R11)
+			if (game_tree && p_notification == NOTIFICATION_APPLICATION_FOCUS_OUT && current_game.is_valid()) {
+				current_game->release_all_held(); // held contributions retire, notices speak, Fresh Press arms for the return
+			}
+// @KESH_CHANGE - END
+
 			// Pass these to nodes, since they are mirrored.
 			get_root()->propagate_notification(p_notification);
 		} break;
