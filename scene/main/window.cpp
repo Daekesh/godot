@@ -2102,7 +2102,9 @@ void Window::_window_input(const Ref<InputEvent> &p_ev) {
 		emit_signal(SceneStringName(window_input), p_ev);
 	}
 
-	if (fullscreen_shortcut_enabled && p_ev->is_action_pressed("ui_toggle_fullscreen")) {
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #R13 - BEGIN: the fullscreen combo is editor sovereignty - a game process owns its window mode; this match would fire off the never-fed InputMap
+	if (fullscreen_shortcut_enabled && Engine::get_singleton()->is_editor_hint() && p_ev->is_action_pressed("ui_toggle_fullscreen")) {
+// @KESH_CHANGE - END
 		if (mode == MODE_FULLSCREEN || mode == MODE_EXCLUSIVE_FULLSCREEN) {
 			set_mode(toggle_fullscreen_previous_mode);
 		} else {

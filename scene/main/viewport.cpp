@@ -3570,8 +3570,7 @@ void Viewport::push_input(RequiredParam<InputEvent> p_event, bool p_local_coords
 	}
 
 	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: game-role Viewports consume via the Routing Sequence instead of the legacy _input/GUI/unhandled dispatch (a child Viewport joins the routing once a Player seats on it - an ordinary SubViewport, which scripts push into freely, keeps legacy dispatch; child towers are entered only through the focus-chain descent, per the child-chain law; the editor play window stays legacy until input roles arrive, hence the editor-hint gate)
-	if (is_game_viewport() && !Engine::get_singleton()->is_editor_hint() &&
-			(Object::cast_to<Window>(this) != nullptr || !get_linked_players().is_empty())) {
+	if (_is_routing_game_input()) {
 		if (route_game_input(ev)) {
 			set_input_as_handled();
 		}
@@ -3616,6 +3615,12 @@ void Viewport::push_unhandled_input(RequiredParam<InputEvent> p_event, bool p_lo
 	if (Engine::get_singleton()->is_editor_hint() && get_tree()->get_edited_scene_root() && get_tree()->get_edited_scene_root()->is_ancestor_of(this)) {
 		return;
 	}
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #R12 - BEGIN: a game-role Viewport routes its input, so this deprecated bypass must not resurrect the legacy unhandled/shortcut callbacks the Routing Sequence already retired; push_input is the routed door
+	if (_is_routing_game_input()) {
+		return;
+	}
+// @KESH_CHANGE - END
 
 	Ref<InputEvent> ev;
 	if (!p_local_coords) {
@@ -4100,6 +4105,13 @@ bool Viewport::is_game_viewport() const {
 	const SceneTree *tree = get_tree();
 	return tree != nullptr && tree->is_game_tree();
 }
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #R12 - BEGIN: the one game-role routing predicate - a game Viewport (Window or one holding a seated Player) outside the editor consumes through the Routing Sequence, and every legacy input callback stays dead on it, the deprecated unhandled bypass included
+bool Viewport::_is_routing_game_input() const {
+	return is_game_viewport() && !Engine::get_singleton()->is_editor_hint() &&
+			(Object::cast_to<Window>(this) != nullptr || !get_linked_players().is_empty());
+}
+// @KESH_CHANGE - END
 
 Vector<KeshPlayer *> Viewport::get_linked_players() const {
 	Vector<KeshPlayer *> linked;

@@ -742,6 +742,7 @@ public:
 
 	KeshInputBindingHolder &get_input_registrations(); // engine-internal routing surface: seats, drain, dispatch
 	bool route_game_input(const Ref<InputEvent> &p_event); // engine-internal: this Window's consume path (Routing Sequence) once game-role
+	bool _is_routing_game_input() const; // engine-internal: the compound game-role predicate shared by the consume gate and the deprecated push_unhandled_input bypass
 	// @KESH_CHANGE - END
 
 	void set_propagate_shortcuts_to_parent(bool p_enable);

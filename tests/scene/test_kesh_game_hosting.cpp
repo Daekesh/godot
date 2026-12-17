@@ -8,6 +8,7 @@ TEST_FORCE_LINK(test_kesh_game_hosting)
 #include "core/gameplay/kesh_game.h"
 #include "core/gameplay/kesh_player.h"
 #include "core/input/input.h"
+#include "core/input/input_map.h"
 #include "core/input/kesh_action_event.h"
 #include "core/input/kesh_action_list.h"
 #include "core/input/kesh_action_registry.h"
@@ -37,6 +38,8 @@ static KeshBindingConfig make_config(int p_code, int p_player_index = 0) {
 	return config;
 }
 
+static Ref<InputEventKey> key_event(int p_code, bool p_pressed); // defined below with the other fixture helpers
+
 // Seat-answering probe (same shape as the Player suite's): logs which method
 // answered and halts where told. The Viewport's seats are exercised through
 // the holder surface the routing pass will drive from S7c onward.
@@ -54,6 +57,24 @@ public:
 	const char *facade_action = nullptr; // S8d: when set, the seat polls the Input facade mid-pass
 	double facade_value = NAN;
 	bool raw_synthetic = false; // S11: the raw step samples the Injection provenance of the event it answered
+	// S12b D4 samples: when d4_song names a GAME-filtered Action, the seat asks the
+	// legacy singleton and memberless event copies mid-pass. The answers must come
+	// from the pass context; the global map is never a game-side source.
+	const char *d4_song = nullptr; // GAME-filtered: answers singleton polls, never the GUI path (R5)
+	const char *d4_tap = nullptr;  // UI-filtered: answers both lanes
+	int d4_song_code = 0;
+	int d4_tap_code = 0;
+	bool d4_song_pressed = false;
+	bool d4_tap_pressed = false;
+	bool d4_song_just = false;
+	double d4_song_strength = 0.0;
+	double d4_song_raw = 0.0;
+	bool d4_temp_tap_pressed = false;
+	bool d4_temp_song_pressed = true;
+	bool d4_clone_leg = false; // S12e: the clone audit sampled mid-pass on the live routed event
+	bool d4_clone_had_member = false;
+	bool d4_clone_member_null = true;
+	bool d4_clone_answers = false;
 
 	virtual bool consume_action(const Ref<KeshActionEvent> &p_action_event) override {
 		if (log != nullptr) {
@@ -61,6 +82,24 @@ public:
 		}
 		if (facade_action != nullptr) {
 			facade_value = Input::get_singleton()->get_action_value(StringName(facade_action)); // the mid-pass facade sample (S8d)
+		}
+		if (d4_song != nullptr) {
+			Input *input = Input::get_singleton();
+			d4_song_pressed = input->is_action_pressed(StringName(d4_song), false);
+			d4_tap_pressed = d4_tap != nullptr && input->is_action_pressed(StringName(d4_tap), false);
+			d4_song_just = input->is_action_just_pressed(StringName(d4_song), false);
+			d4_song_strength = input->get_action_strength(StringName(d4_song), false);
+			d4_song_raw = input->get_action_raw_strength(StringName(d4_song), false);
+			d4_temp_tap_pressed = key_event(d4_tap_code, true)->is_action_pressed(StringName(d4_tap)); // memberless copy: the open pass answers
+			d4_temp_song_pressed = key_event(d4_song_code, true)->is_action_pressed(StringName(d4_song)); // R5: the GAME filter never answers the GUI path
+			input->action_press(StringName(d4_tap)); // the mid-pass write must drop; the test reads the untouched global map after the pass
+			if (d4_clone_leg && p_action_event.is_valid() && p_action_event->get_source_event().is_valid()) {
+				const Ref<InputEvent> routed = p_action_event->get_source_event();
+				d4_clone_had_member = routed->get_routing_player() != nullptr; // the pass stamped the member: the leg is not vacuous
+				const Ref<InputEvent> clone = routed->duplicate(); // the widget clone idiom (LineEdit's cursor-motion path does this)
+				d4_clone_member_null = clone->get_routing_player() == nullptr; // the clone sheds the member
+				d4_clone_answers = clone->is_action_pressed(p_action_event->get_action_name()); // and the open pass adopts it (D4 lane)
+			}
 		}
 		last_event = p_action_event;
 		source_answers_action = p_action_event.is_valid() && p_action_event->get_source_event().is_valid() &&
@@ -1098,6 +1137,142 @@ TEST_CASE("[SceneTree][KeshGame] the Input facade answers mid-pass polls through
 	barrier->halt_state = false;
 
 	tree->set_player_viewport(player, nullptr);
+	tree->set_current_game(Ref<KeshGame>());
+	tree->set_is_game_tree(false);
+}
+
+TEST_CASE("[SceneTree][KeshGame] the D4 pass context answers the legacy action queries") {
+	SceneTree *tree = SceneTree::get_singleton();
+	Window *root = tree->get_root().ptr();
+	tree->set_is_game_tree(true);
+
+	// Resolution rides the Game's local registry; the D4 lanes read filters and
+	// types from the singleton's. Both Actions must therefore be registered twice.
+	KeshActionRegistry registry;
+	registry.register_action(make_action("s12_song", KeshInputAction::Filter::GAME), "test");
+	registry.register_action(make_action("s12_tap", KeshInputAction::Filter::UI), "test");
+	Input::get_singleton()->get_action_registry().register_action(make_action("s12_song", KeshInputAction::Filter::GAME), "test");
+	Input::get_singleton()->get_action_registry().register_action(make_action("s12_tap", KeshInputAction::Filter::UI), "test");
+
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	String error;
+	Ref<KeshActionList> list;
+	list.instantiate();
+	Array song_rows;
+	song_rows.push_back(KeshInputBindings::config_to_dict(make_config(41)));
+	Array tap_rows;
+	tap_rows.push_back(KeshInputBindings::config_to_dict(make_config(42)));
+	list->add_entry("s12_song", song_rows);
+	list->add_entry("s12_tap", tap_rows);
+	REQUIRE(bindings.register_list(list, error));
+
+	Ref<KeshGame> game;
+	game.instantiate();
+	game->set_input_bindings(&bindings);
+	game->set_action_registry(&registry);
+	tree->set_current_game(game);
+
+	Ref<KeshPlayer> player = game->create_player(0);
+	Ref<KeshUser> user = Engine::get_singleton()->create_user();
+	user->set_input_device(Input::get_singleton()->get_keyboard_mouse_instance());
+	player->set_user(user);
+	player->add_action_list(list, 0);
+	tree->set_player_viewport(player, root);
+	game->drain_pending_mutations();
+
+	Ref<SeatProbe> seat = make_seat_probe(9, nullptr);
+	seat->d4_song = "s12_song";
+	seat->d4_tap = "s12_tap";
+	seat->d4_song_code = 41;
+	seat->d4_tap_code = 42;
+	seat->d4_clone_leg = true; // S12e: the clone audit rides this route
+	Ref<KeshInputRegistration> hook = root->add_input_pre_hook(seat, 0);
+
+	root->push_input(key_event(41, false), true); // the R19 warm-up: one seen release per fresh tower
+	root->push_input(key_event(42, false), true);
+	root->push_input(key_event(41, true), true); // the GAME Action presses (committing this pass)
+
+	// The next pass opens the context the seat's samples ride (D4).
+	root->push_input(key_event(42, true), true);
+	CHECK(seat->d4_song_pressed); // the GAME Action answers the singleton poll from the pass Player, InputMap absent or not
+	CHECK(seat->d4_tap_pressed); // the UI Action likewise, provisioned read as pressed
+	CHECK(seat->d4_song_just); // the press committed this same frame stamps "just"
+	CHECK(seat->d4_song_strength == doctest::Approx(1.0));
+	CHECK(seat->d4_song_raw == doctest::Approx(1.0)); // Kesh composes once: raw and composed share the answer
+	CHECK(seat->d4_temp_tap_pressed); // the memberless copy answers through the open pass
+	CHECK_FALSE(seat->d4_temp_song_pressed); // R5: the GAME-only Action never answers the GUI path, chord or no chord
+	CHECK(seat->d4_clone_had_member); // the pass had stamped the live event's routing member
+	CHECK(seat->d4_clone_member_null); // duplicate() sheds it: the stamps survive no clone
+	CHECK(seat->d4_clone_answers); // and the open pass still answers for the clone (D4 context lane)
+
+	// Past the pass tail the context is gone: the game process answers its default
+	// (a logged developer error), never the global map.
+	CHECK_FALSE(Input::get_singleton()->is_action_pressed("s12_song", false));
+	CHECK(Input::get_singleton()->get_action_strength("s12_song", false) == 0.0);
+
+	// The seat's mid-pass action_press was dropped: open the editor lane and ask
+	// the global map - the write would show there had it landed. It shows nothing.
+	InputMap::get_singleton()->add_action("s12_tap");
+	Engine::get_singleton()->set_editor_hint(true);
+	CHECK_FALSE(Input::get_singleton()->is_action_pressed("s12_tap", false)); // the split-brain write left no trace
+	Engine::get_singleton()->set_editor_hint(false);
+	InputMap::get_singleton()->erase_action("s12_tap");
+
+	root->push_input(key_event(42, false), true); // release both, then tear down like the local-fixture tests
+	root->push_input(key_event(41, false), true);
+	tree->set_player_viewport(player, nullptr);
+	tree->set_current_game(Ref<KeshGame>());
+	tree->set_is_game_tree(false);
+}
+
+TEST_CASE("[SceneTree][KeshGame] clones shed every Kesh stamp") {
+	SceneTree *tree = SceneTree::get_singleton();
+	tree->set_is_game_tree(true);
+
+	KeshActionRegistry registry;
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	Ref<KeshGame> game;
+	game.instantiate();
+	game->set_input_bindings(&bindings);
+	game->set_action_registry(&registry);
+	tree->set_current_game(game);
+	Ref<KeshPlayer> player = game->create_player(0);
+
+	// The law the S11 headers state and S12 audits: the three Kesh stamps ride no
+	// clone - Resource::duplicate copies exported properties, and the stamps are
+	// private, never-exported members. The payload properties do ride.
+	const Ref<InputEventKey> key = key_event(42, true);
+	key->set_routing_player(player.ptr());
+	key->set_kesh_pump_repeat(true);
+	key->set_kesh_synthetic(true);
+
+	const Ref<InputEventKey> clone = key->duplicate(); // the line_edit.cpp:1044 idiom
+	CHECK(clone->get_keycode() == key->get_keycode()); // the payload rides
+	CHECK(clone->is_pressed());
+	CHECK(clone->get_device() == key->get_device());
+	CHECK(clone->get_routing_player() == nullptr);
+	CHECK_FALSE(clone->is_kesh_pump_repeat());
+	CHECK_FALSE(clone->is_kesh_synthetic());
+
+	Ref<InputEventMouseButton> button;
+	button.instantiate();
+	button->set_device(48);
+	button->set_button_index(MouseButton::LEFT);
+	button->set_pressed(true);
+	button->set_routing_player(player.ptr());
+	button->set_kesh_pump_repeat(true);
+	button->set_kesh_synthetic(true);
+
+	Ref<InputEventMouseButton> moved = button->xformed_by(Transform2D()); // the Viewport's own transform clone
+	CHECK(moved->get_routing_player() == nullptr);
+	CHECK_FALSE(moved->is_kesh_pump_repeat());
+	CHECK_FALSE(moved->is_kesh_synthetic());
+
+	// Only the clone sheds: the stamped original keeps its provenance until it dies.
+	CHECK(key->is_kesh_synthetic());
+
 	tree->set_current_game(Ref<KeshGame>());
 	tree->set_is_game_tree(false);
 }

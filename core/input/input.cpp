@@ -143,15 +143,7 @@ void Input::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("is_key_label_pressed", "keycode"), &Input::is_key_label_pressed);
 	ClassDB::bind_method(D_METHOD("is_mouse_button_pressed", "button"), &Input::is_mouse_button_pressed);
 	ClassDB::bind_method(D_METHOD("is_joy_button_pressed", "device", "button"), &Input::is_joy_button_pressed);
-	ClassDB::bind_method(D_METHOD("is_action_pressed", "action", "exact_match"), &Input::is_action_pressed, DEFVAL(false));
-	ClassDB::bind_method(D_METHOD("is_action_just_pressed", "action", "exact_match"), &Input::is_action_just_pressed, DEFVAL(false));
-	ClassDB::bind_method(D_METHOD("is_action_just_released", "action", "exact_match"), &Input::is_action_just_released, DEFVAL(false));
-	ClassDB::bind_method(D_METHOD("is_action_just_pressed_by_event", "action", "event", "exact_match"), &Input::is_action_just_pressed_by_event, DEFVAL(false));
-	ClassDB::bind_method(D_METHOD("is_action_just_released_by_event", "action", "event", "exact_match"), &Input::is_action_just_released_by_event, DEFVAL(false));
-	ClassDB::bind_method(D_METHOD("get_action_strength", "action", "exact_match"), &Input::get_action_strength, DEFVAL(false));
-	ClassDB::bind_method(D_METHOD("get_action_raw_strength", "action", "exact_match"), &Input::get_action_raw_strength, DEFVAL(false));
-	ClassDB::bind_method(D_METHOD("get_axis", "negative_action", "positive_action"), &Input::get_axis);
-	ClassDB::bind_method(D_METHOD("get_vector", "negative_x", "positive_x", "negative_y", "positive_y", "deadzone"), &Input::get_vector, DEFVAL(-1.0f));
+// CODE REMOVED: legacy action script API - game action truth lives per-Player in the Kesh pipeline; a script query would read state the game never writes
 	ClassDB::bind_method(D_METHOD("add_joy_mapping", "mapping", "update_existing"), &Input::add_joy_mapping, DEFVAL(false));
 	ClassDB::bind_method(D_METHOD("remove_joy_mapping", "guid"), &Input::remove_joy_mapping);
 	ClassDB::bind_method(D_METHOD("is_joy_known", "device"), &Input::is_joy_known);
@@ -209,8 +201,7 @@ void Input::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_mouse_mode", "mode"), &Input::set_mouse_mode);
 	ClassDB::bind_method(D_METHOD("get_mouse_mode"), &Input::get_mouse_mode);
 	ClassDB::bind_method(D_METHOD("warp_mouse", "position"), &Input::warp_mouse);
-	ClassDB::bind_method(D_METHOD("action_press", "action", "strength"), &Input::action_press, DEFVAL(1.f));
-	ClassDB::bind_method(D_METHOD("action_release", "action"), &Input::action_release);
+// CODE REMOVED: legacy action writes from scripts - Action State is written by Resolution and Injection only, never scripted (the split-brain law)
 	ClassDB::bind_method(D_METHOD("set_default_cursor_shape", "shape"), &Input::set_default_cursor_shape, DEFVAL(CURSOR_ARROW));
 	ClassDB::bind_method(D_METHOD("get_current_cursor_shape"), &Input::get_current_cursor_shape);
 	ClassDB::bind_method(D_METHOD("set_custom_mouse_cursor", "image", "shape", "hotspot"), &Input::set_custom_mouse_cursor, DEFVAL(CURSOR_ARROW), DEFVAL(Vector2()));
@@ -285,23 +276,7 @@ void Input::_bind_methods() {
 
 #ifdef TOOLS_ENABLED
 void Input::get_argument_options(const StringName &p_function, int p_idx, List<String> *r_options) const {
-	const String pf = p_function;
-
-	if ((p_idx == 0 && (pf == "is_action_pressed" || pf == "action_press" || pf == "action_release" || pf == "is_action_just_pressed" || pf == "is_action_just_released" || pf == "get_action_strength" || pf == "get_action_raw_strength")) ||
-			(p_idx < 2 && pf == "get_axis") ||
-			(p_idx < 4 && pf == "get_vector")) {
-		List<PropertyInfo> pinfo;
-		ProjectSettings::get_singleton()->get_property_list(&pinfo);
-
-		for (const PropertyInfo &pi : pinfo) {
-			if (!pi.name.begins_with("input/")) {
-				continue;
-			}
-
-			String name = pi.name.substr(pi.name.find_char('/') + 1);
-			r_options->push_back(name.quote());
-		}
-	}
+// CODE REMOVED: legacy action-name completion - the unbound methods can no longer be called; Kesh action completion rides the API finish
 	Object::get_argument_options(p_function, p_idx, r_options);
 }
 #endif
@@ -445,7 +420,63 @@ bool Input::is_joy_button_pressed(int p_device, JoyButton p_button) const {
 	return joy_buttons_pressed.has(_combine_device(p_button, p_device));
 }
 
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #D4 - BEGIN: the D4 lane - while a consume pass is open the pass Player's Action State answers the legacy singleton queries; reading the global map mid-pass is the split-brain this system exists to kill
+static bool _kesh_lane_active(KeshPlayer *p_player, const KeshActionStateTransaction *p_pass, const StringName &p_action) {
+	if (p_pass != nullptr && p_pass->queries_activation(p_player, p_action)) {
+		return true; // provisional union: an activation committing later this pass reads pressed now
+	}
+	return p_player->is_state_pressed(p_action);
+}
+
+static bool _kesh_lane_just_pressed(KeshPlayer *p_player, const KeshActionStateTransaction *p_pass, const StringName &p_action) {
+	if (p_pass != nullptr && p_pass->queries_activation(p_player, p_action)) {
+		return true; // an activation provisioned this pass is by definition this frame's press
+	}
+	const KeshActionState *state = p_player->find_action_state(p_action);
+	return state != nullptr && state->is_just_pressed(Engine::get_singleton()->get_frames_drawn());
+}
+
+static bool _kesh_lane_just_released(KeshPlayer *p_player, const StringName &p_action) {
+	const KeshActionState *state = p_player->find_action_state(p_action);
+	return state != nullptr && state->is_just_released(Engine::get_singleton()->get_frames_drawn());
+}
+
+// Exact-match is moot in every lane here: a Kesh press exists only if a fully
+// matched chord caused it, so there is no half-matched state to distinguish.
+static double _kesh_lane_strength(KeshPlayer *p_player, const KeshActionStateTransaction *p_pass, const StringName &p_action) {
+	if (!_kesh_lane_active(p_player, p_pass, p_action)) {
+		return 0.0;
+	}
+	const KeshActionState *state = p_player->find_action_state(p_action);
+	if (state == nullptr) {
+		return 1.0; // provisional activation whose state commits at the boundary: pressed, no value yet
+	}
+	const Ref<KeshInputAction> asset = Input::get_singleton()->get_action_registry().find_action(p_action);
+	const KeshInputAction::Type type = asset.is_valid() ? asset->get_type() : KeshInputAction::Type::BOOL;
+	if (type == KeshInputAction::Type::AXIS_1D) {
+		return Math::abs(state->value.x); // RAW per R23: normalization is the consumer's; strength and raw share this answer - Kesh composes once
+	}
+	if (type == KeshInputAction::Type::AXIS_2D) {
+		return state->value.length();
+	}
+	return 1.0;
+}
+
+static void _kesh_report_dropped_action_write() {
+	static bool s_reported = false;
+	if (!s_reported) {
+		s_reported = true;
+		ERR_PRINT("A legacy action write ran while a Kesh query context was open. Action State is written by Resolution and Injection only, so the write was dropped and the global action map is unchanged.");
+	}
+}
+// @KESH_CHANGE - END
+
 bool Input::is_action_pressed(const StringName &p_action, bool p_exact) const {
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #D4 - BEGIN: mid-pass the pass Player answers; the global map would be a split-brain read
+	if (KeshPlayer *ctx = kesh_query_player) {
+		return !disable_input && _kesh_lane_active(ctx, kesh_query_transaction, p_action);
+	}
+// @KESH_CHANGE - END
 	ERR_FAIL_COND_V_MSG(!InputMap::get_singleton()->has_action(p_action), false, InputMap::get_singleton()->suggest_actions(p_action));
 
 	if (disable_input) {
@@ -461,6 +492,11 @@ bool Input::is_action_pressed(const StringName &p_action, bool p_exact) const {
 }
 
 bool Input::is_action_just_pressed(const StringName &p_action, bool p_exact) const {
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #D4 - BEGIN: the pass's own frame stamp answers mid-pass; legacy frame semantics collapse onto the single Kesh transition clock
+	if (KeshPlayer *ctx = kesh_query_player) {
+		return !disable_input && _kesh_lane_just_pressed(ctx, kesh_query_transaction, p_action);
+	}
+// @KESH_CHANGE - END
 	ERR_FAIL_COND_V_MSG(!InputMap::get_singleton()->has_action(p_action), false, InputMap::get_singleton()->suggest_actions(p_action));
 
 	if (disable_input) {
@@ -487,6 +523,12 @@ bool Input::is_action_just_pressed(const StringName &p_action, bool p_exact) con
 }
 
 bool Input::is_action_just_pressed_by_event(const StringName &p_action, RequiredParam<InputEvent> p_event, bool p_exact) const {
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #D4 - BEGIN: mid-pass the event resolves against the pass Player and the pass's frame stamp answers; a null event fails like upstream
+	if (KeshPlayer *ctx = kesh_query_player) {
+		EXTRACT_PARAM_OR_FAIL_V(ctx_event, p_event, false);
+		return !disable_input && ctx->resolves_event_to(ctx_event, p_action) && _kesh_lane_just_pressed(ctx, kesh_query_transaction, p_action);
+	}
+// @KESH_CHANGE - END
 	ERR_FAIL_COND_V_MSG(!InputMap::get_singleton()->has_action(p_action), false, InputMap::get_singleton()->suggest_actions(p_action));
 	EXTRACT_PARAM_OR_FAIL_V(event, p_event, false);
 
@@ -518,6 +560,11 @@ bool Input::is_action_just_pressed_by_event(const StringName &p_action, Required
 }
 
 bool Input::is_action_just_released(const StringName &p_action, bool p_exact) const {
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #D4 - BEGIN: release bypasses the transaction (it is information, never contended): the state's transition stamp answers
+	if (KeshPlayer *ctx = kesh_query_player) {
+		return !disable_input && _kesh_lane_just_released(ctx, p_action);
+	}
+// @KESH_CHANGE - END
 	ERR_FAIL_COND_V_MSG(!InputMap::get_singleton()->has_action(p_action), false, InputMap::get_singleton()->suggest_actions(p_action));
 
 	if (disable_input) {
@@ -544,6 +591,12 @@ bool Input::is_action_just_released(const StringName &p_action, bool p_exact) co
 }
 
 bool Input::is_action_just_released_by_event(const StringName &p_action, RequiredParam<InputEvent> p_event, bool p_exact) const {
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #D4 - BEGIN: mid-pass the event resolves against the pass Player and the state's transition stamp answers; a null event fails like upstream
+	if (KeshPlayer *ctx = kesh_query_player) {
+		EXTRACT_PARAM_OR_FAIL_V(ctx_event, p_event, false);
+		return !disable_input && ctx->resolves_event_to(ctx_event, p_action) && _kesh_lane_just_released(ctx, p_action);
+	}
+// @KESH_CHANGE - END
 	ERR_FAIL_COND_V_MSG(!InputMap::get_singleton()->has_action(p_action), false, InputMap::get_singleton()->suggest_actions(p_action));
 	EXTRACT_PARAM_OR_FAIL_V(event, p_event, false);
 
@@ -575,6 +628,11 @@ bool Input::is_action_just_released_by_event(const StringName &p_action, Require
 }
 
 float Input::get_action_strength(const StringName &p_action, bool p_exact) const {
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #D4 - BEGIN: mid-pass the pass Player's raw composed magnitude answers (strength is the active-state value; RAW per R23)
+	if (KeshPlayer *ctx = kesh_query_player) {
+		return !disable_input ? (float)_kesh_lane_strength(ctx, kesh_query_transaction, p_action) : 0.0f;
+	}
+// @KESH_CHANGE - END
 	ERR_FAIL_COND_V_MSG(!InputMap::get_singleton()->has_action(p_action), 0.0, InputMap::get_singleton()->suggest_actions(p_action));
 
 	if (disable_input) {
@@ -594,6 +652,11 @@ float Input::get_action_strength(const StringName &p_action, bool p_exact) const
 }
 
 float Input::get_action_raw_strength(const StringName &p_action, bool p_exact) const {
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #D4 - BEGIN: same answer as get_action_strength - Kesh composes once, so raw and composed share the stored value
+	if (KeshPlayer *ctx = kesh_query_player) {
+		return !disable_input ? (float)_kesh_lane_strength(ctx, kesh_query_transaction, p_action) : 0.0f;
+	}
+// @KESH_CHANGE - END
 	ERR_FAIL_COND_V_MSG(!InputMap::get_singleton()->has_action(p_action), 0.0, InputMap::get_singleton()->suggest_actions(p_action));
 
 	if (disable_input) {
@@ -940,6 +1003,14 @@ void Input::restore_action_list_defaults(const Ref<KeshActionList> &p_list) {
 void Input::set_kesh_query_context(KeshPlayer *p_player, KeshActionStateTransaction *p_transaction) {
 	kesh_query_player = p_player;
 	kesh_query_transaction = p_transaction;
+}
+
+KeshPlayer *Input::get_kesh_query_player() const {
+	return kesh_query_player;
+}
+
+KeshActionStateTransaction *Input::get_kesh_query_transaction() const {
+	return kesh_query_transaction;
 }
 
 double Input::get_action_value(const StringName &p_action) const {
@@ -1719,6 +1790,12 @@ Point2 Input::warp_mouse_motion(const Ref<InputEventMouseMotion> &p_motion, cons
 }
 
 void Input::action_press(const StringName &p_action, float p_strength) {
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #D4 - BEGIN: a mid-pass write to the global map is the split-brain; the write is dropped (Action State is written by Resolution and Injection only)
+	if (kesh_query_player != nullptr) {
+		_kesh_report_dropped_action_write();
+		return;
+	}
+// @KESH_CHANGE - END
 	ERR_FAIL_COND_MSG(!InputMap::get_singleton()->has_action(p_action), InputMap::get_singleton()->suggest_actions(p_action));
 
 	// Create or retrieve existing action.
@@ -1737,6 +1814,12 @@ void Input::action_press(const StringName &p_action, float p_strength) {
 }
 
 void Input::action_release(const StringName &p_action) {
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #D4 - BEGIN: a mid-pass write to the global map is the split-brain; the write is dropped (Action State is written by Resolution and Injection only)
+	if (kesh_query_player != nullptr) {
+		_kesh_report_dropped_action_write();
+		return;
+	}
+// @KESH_CHANGE - END
 	ERR_FAIL_COND_MSG(!InputMap::get_singleton()->has_action(p_action), InputMap::get_singleton()->suggest_actions(p_action));
 
 	// Create or retrieve existing action.

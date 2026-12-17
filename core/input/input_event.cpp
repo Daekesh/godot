@@ -42,6 +42,43 @@
 #include "core/os/os.h"
 #include "core/string/ustring.h"
 
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #D4 - BEGIN: the event-side D4 lane - a query made through a routed member or an open pass resolves against that Player (R5: a GAME-only Action never answers the GUI path); the InputMap still answers every other caller as before
+namespace InputEventKeshPrivate {
+
+KeshPlayer *query_player_for(const InputEvent *p_event) { // the routing member first, then the open pass's Player
+	if (KeshPlayer *routed = p_event->get_routing_player()) {
+		return routed;
+	}
+	return Input::get_singleton() != nullptr ? Input::get_singleton()->get_kesh_query_player() : nullptr;
+}
+
+bool ui_eligible(const StringName &p_action) { // R5: a GAME-only Action never answers on the GUI path
+	if (Input::get_singleton() == nullptr) {
+		return true;
+	}
+	const Ref<KeshInputAction> asset = Input::get_singleton()->get_action_registry().find_action(p_action);
+	return asset.is_null() || asset->get_filter() != KeshInputAction::Filter::GAME;
+}
+
+double lane_magnitude(KeshPlayer *p_player, const StringName &p_action) { // RAW per R23: never normalized; the pair of strength reads shares it
+	const KeshActionState *state = p_player->find_action_state(p_action);
+	if (state == nullptr) {
+		return 0.0;
+	}
+	const Ref<KeshInputAction> asset = Input::get_singleton()->get_action_registry().find_action(p_action);
+	const KeshInputAction::Type type = asset.is_valid() ? asset->get_type() : KeshInputAction::Type::BOOL;
+	if (type == KeshInputAction::Type::AXIS_1D) {
+		return Math::abs(state->value.x);
+	}
+	if (type == KeshInputAction::Type::AXIS_2D) {
+		return state->value.length();
+	}
+	return state->pressed ? 1.0 : 0.0;
+}
+
+} // namespace InputEventKeshPrivate
+// @KESH_CHANGE - END
+
 void InputEvent::set_device(int p_device) {
 	device = p_device;
 	emit_changed();
@@ -61,15 +98,15 @@ KeshPlayer *InputEvent::get_routing_player() const {
 }
 
 bool InputEvent::is_action(const StringName &p_action, bool p_exact_match) const {
-	if (KeshPlayer *routed = get_routing_player()) {
-		return routed->resolves_event_to(Ref<InputEvent>(const_cast<InputEvent *>(this)), p_action);
+	if (KeshPlayer *ctx = InputEventKeshPrivate::query_player_for(this)) {
+		return InputEventKeshPrivate::ui_eligible(p_action) && ctx->resolves_event_to(Ref<InputEvent>(const_cast<InputEvent *>(this)), p_action);
 	}
 	return InputMap::get_singleton()->event_is_action(Ref<InputEvent>(const_cast<InputEvent *>(this)), p_action, p_exact_match);
 }
 
 bool InputEvent::is_action_pressed(const StringName &p_action, bool p_allow_echo, bool p_exact_match) const {
-	if (KeshPlayer *routed = get_routing_player()) {
-		return routed->resolves_event_to(Ref<InputEvent>(const_cast<InputEvent *>(this)), p_action) && is_pressed() && (p_allow_echo || !is_echo());
+	if (KeshPlayer *ctx = InputEventKeshPrivate::query_player_for(this)) {
+		return InputEventKeshPrivate::ui_eligible(p_action) && ctx->resolves_event_to(Ref<InputEvent>(const_cast<InputEvent *>(this)), p_action) && is_pressed() && (p_allow_echo || !is_echo());
 	}
 	bool pressed_state;
 	bool valid = InputMap::get_singleton()->event_get_action_status(Ref<InputEvent>(const_cast<InputEvent *>(this)), p_action, p_exact_match, &pressed_state, nullptr, nullptr);
@@ -77,8 +114,8 @@ bool InputEvent::is_action_pressed(const StringName &p_action, bool p_allow_echo
 }
 
 bool InputEvent::is_action_released(const StringName &p_action, bool p_exact_match) const {
-	if (KeshPlayer *routed = get_routing_player()) {
-		return routed->resolves_event_to(Ref<InputEvent>(const_cast<InputEvent *>(this)), p_action) && is_released();
+	if (KeshPlayer *ctx = InputEventKeshPrivate::query_player_for(this)) {
+		return InputEventKeshPrivate::ui_eligible(p_action) && ctx->resolves_event_to(Ref<InputEvent>(const_cast<InputEvent *>(this)), p_action) && is_released();
 	}
 	bool pressed_state;
 	bool valid = InputMap::get_singleton()->event_get_action_status(Ref<InputEvent>(const_cast<InputEvent *>(this)), p_action, p_exact_match, &pressed_state, nullptr, nullptr);
@@ -90,17 +127,27 @@ bool InputEvent::is_action_just_pressed_or_echo(const StringName &p_action, bool
 	return is_action(p_action, p_exact_match) && (is_echo() || Input::get_singleton()->is_action_just_pressed_by_event(p_action, const_cast<InputEvent *>(this)));
 }
 
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #D4 - BEGIN: strength lanes match the trio's - inside a pass the Player's raw composed magnitude answers (the two variants share it: Kesh composes once), outside one the InputMap still does
 float InputEvent::get_action_strength(const StringName &p_action, bool p_exact_match) const {
+	if (KeshPlayer *ctx = InputEventKeshPrivate::query_player_for(this)) {
+		const bool answers = InputEventKeshPrivate::ui_eligible(p_action) && ctx->resolves_event_to(Ref<InputEvent>(const_cast<InputEvent *>(this)), p_action) && is_pressed();
+		return answers ? (float)InputEventKeshPrivate::lane_magnitude(ctx, p_action) : 0.0f;
+	}
 	float strength;
 	bool valid = InputMap::get_singleton()->event_get_action_status(Ref<InputEvent>(const_cast<InputEvent *>(this)), p_action, p_exact_match, nullptr, &strength, nullptr);
 	return valid ? strength : 0.0f;
 }
 
 float InputEvent::get_action_raw_strength(const StringName &p_action, bool p_exact_match) const {
+	if (KeshPlayer *ctx = InputEventKeshPrivate::query_player_for(this)) {
+		const bool answers = InputEventKeshPrivate::ui_eligible(p_action) && ctx->resolves_event_to(Ref<InputEvent>(const_cast<InputEvent *>(this)), p_action) && is_pressed();
+		return answers ? (float)InputEventKeshPrivate::lane_magnitude(ctx, p_action) : 0.0f;
+	}
 	float raw_strength;
 	bool valid = InputMap::get_singleton()->event_get_action_status(Ref<InputEvent>(const_cast<InputEvent *>(this)), p_action, p_exact_match, nullptr, nullptr, &raw_strength);
 	return valid ? raw_strength : 0.0f;
 }
+// @KESH_CHANGE - END
 
 bool InputEvent::is_canceled() const {
 	return canceled;

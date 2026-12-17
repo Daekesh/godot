@@ -451,6 +451,8 @@ public:
 
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: script poll mirrors hosted here (value layer S8d): mid-pass polls route through the resolving Player; a context-less poll is a logged developer error (D4)
 	void set_kesh_query_context(KeshPlayer *p_player, KeshActionStateTransaction *p_transaction); // engine-internal: the Viewport's routing pass and the Player's inject pass
+	KeshPlayer *get_kesh_query_player() const;                      // engine-internal: the open pass's Player (null outside one)
+	KeshActionStateTransaction *get_kesh_query_transaction() const; // engine-internal: the open pass's provisional transaction (null when none is open)
 	double get_action_value(const StringName &p_action) const;   // the resolving Player's Bool 1/0 or Axis1D composed x
 	Vector2 get_action_vector(const StringName &p_action) const; // the resolving Player's Axis2D composed answer
 	double get_action_axis_value(const StringName &p_action, int p_axis) const; // component read
