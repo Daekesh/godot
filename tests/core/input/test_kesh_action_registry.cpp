@@ -15,13 +15,18 @@ TEST_FORCE_LINK(test_kesh_action_registry)
 namespace TestKeshActionRegistry {
 
 static Ref<KeshInputAction> make_asset(const String &p_name, KeshInputAction::Type p_type = KeshInputAction::Type::BOOL,
-		KeshInputAction::Filter p_filter = KeshInputAction::Filter::GAME, bool p_responder = false) {
+		KeshInputAction::Filter p_filter = KeshInputAction::Filter::GAME, bool p_responder = false,
+		bool p_active_if_any = false, KeshInputAction::AxisRange p_axis_range = KeshInputAction::AxisRange::SIGNED,
+		real_t p_axis_magnitude = 1.0) {
 	Ref<KeshInputAction> asset;
 	asset.instantiate();
 	asset->set_action_name(p_name);
 	asset->set_type(p_type);
 	asset->set_filter(p_filter);
 	asset->set_responder(p_responder);
+	asset->set_active_if_any_contribution(p_active_if_any);
+	asset->set_axis_range(p_axis_range);
+	asset->set_axis_magnitude(p_axis_magnitude);
 	return asset;
 }
 
@@ -38,15 +43,24 @@ TEST_CASE("[Kesh][ActionRegistry] asset defaults and accessors round-trip") {
 	CHECK(asset->get_type() == KeshInputAction::Type::BOOL);
 	CHECK(asset->get_filter() == KeshInputAction::Filter::GAME);
 	CHECK_FALSE(asset->is_responder());
+	CHECK_FALSE(asset->is_active_if_any_contribution()); // default: value-derived on signed Axes
+	CHECK(asset->get_axis_range() == KeshInputAction::AxisRange::SIGNED); // the value-derived domain ships as the default
+	CHECK(asset->get_axis_magnitude() == doctest::Approx(1.0)); // full deflection
 
 	asset->set_action_name("kesh_asset_roundtrip");
 	asset->set_type(KeshInputAction::Type::AXIS_2D);
 	asset->set_filter(KeshInputAction::Filter::BOTH);
 	asset->set_responder(true);
+	asset->set_active_if_any_contribution(true);
+	asset->set_axis_range(KeshInputAction::AxisRange::UNSIGNED);
+	asset->set_axis_magnitude(3.0);
 	CHECK(asset->get_action_name() == StringName("kesh_asset_roundtrip"));
 	CHECK(asset->get_type() == KeshInputAction::Type::AXIS_2D);
 	CHECK(asset->get_filter() == KeshInputAction::Filter::BOTH);
 	CHECK(asset->is_responder());
+	CHECK(asset->is_active_if_any_contribution());
+	CHECK(asset->get_axis_range() == KeshInputAction::AxisRange::UNSIGNED);
+	CHECK(asset->get_axis_magnitude() == doctest::Approx(3.0));
 }
 
 TEST_CASE("[Kesh][ActionRegistry] register, find and enumerate with one truth per name") {
@@ -67,15 +81,21 @@ TEST_CASE("[Kesh][ActionRegistry] register, find and enumerate with one truth pe
 		KeshInputAction::Type type;
 		KeshInputAction::Filter filter;
 		bool responder;
+		bool active_any;
+		KeshInputAction::AxisRange axis_range;
+		real_t axis_magnitude;
 	};
 	const Rival rivals[] = {
-		{ KeshInputAction::Type::AXIS_1D, KeshInputAction::Filter::GAME, false },
-		{ KeshInputAction::Type::BOOL, KeshInputAction::Filter::UI, false },
-		{ KeshInputAction::Type::BOOL, KeshInputAction::Filter::GAME, true },
+		{ KeshInputAction::Type::AXIS_1D, KeshInputAction::Filter::GAME, false, false, KeshInputAction::AxisRange::SIGNED, 1.0 },
+		{ KeshInputAction::Type::BOOL, KeshInputAction::Filter::UI, false, false, KeshInputAction::AxisRange::SIGNED, 1.0 },
+		{ KeshInputAction::Type::BOOL, KeshInputAction::Filter::GAME, true, false, KeshInputAction::AxisRange::SIGNED, 1.0 },
+		{ KeshInputAction::Type::BOOL, KeshInputAction::Filter::GAME, false, true, KeshInputAction::AxisRange::SIGNED, 1.0 }, // the presence opt-in alone divides assets
+		{ KeshInputAction::Type::BOOL, KeshInputAction::Filter::GAME, false, false, KeshInputAction::AxisRange::UNSIGNED, 1.0 }, // as does the declared range
+		{ KeshInputAction::Type::BOOL, KeshInputAction::Filter::GAME, false, false, KeshInputAction::AxisRange::SIGNED, 2.0 }, // and the declared magnitude
 	};
 	for (const Rival &rival : rivals) {
 		String error;
-		Ref<KeshInputAction> challenged = make_asset("kesh_dup", rival.type, rival.filter, rival.responder);
+		Ref<KeshInputAction> challenged = make_asset("kesh_dup", rival.type, rival.filter, rival.responder, rival.active_any, rival.axis_range, rival.axis_magnitude);
 		CHECK(registry.register_action(challenged, "origin_rival", &error) == KeshActionRegistry::RegisterResult::CONFLICT);
 		CHECK(error.contains("kesh_dup")); // the message names the action for the developer
 		CHECK(error.contains("origin_rival")); // and both origins

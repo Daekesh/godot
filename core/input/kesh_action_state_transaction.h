@@ -20,7 +20,7 @@ public:
 	void provision_activation(KeshPlayer *p_player, const StringName &p_action);
 
 	// In-pass state queries read the provisional union committed.
-	bool queries_activation(KeshPlayer *p_player, const StringName &p_action) const;
+	bool queries_activation(const KeshPlayer *p_player, const StringName &p_action) const; // const: the S8d poll mirrors read through it
 
 	void commit(uint64_t p_frame); // all-or-nothing across every swept Player
 	void discard();

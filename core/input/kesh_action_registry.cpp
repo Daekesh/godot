@@ -11,7 +11,10 @@ namespace KeshActionRegistryPrivate {
 bool same_asset_data(const Ref<KeshInputAction> &p_a, const Ref<KeshInputAction> &p_b) {
 	return p_a->get_type() == p_b->get_type() &&
 			p_a->get_filter() == p_b->get_filter() &&
-			p_a->is_responder() == p_b->is_responder();
+			p_a->get_axis_range() == p_b->get_axis_range() &&
+			p_a->get_axis_magnitude() == p_b->get_axis_magnitude() &&
+			p_a->is_responder() == p_b->is_responder() &&
+			p_a->is_active_if_any_contribution() == p_b->is_active_if_any_contribution();
 }
 
 struct StringNameAlphabetical {

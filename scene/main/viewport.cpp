@@ -4172,6 +4172,10 @@ bool Viewport::route_game_input(const Ref<InputEvent> &p_event) {
 	// hook steps (Releases law, S7e-e2); the repeat policy joins at S7e.
 	input_registrations.apply_pending(); // mid-pass hook registrations land at the consume-pass head
 
+	struct QueryContextScope { // the D4 query context (S8d) belongs to this pass only: every exit - commit, halt, error - clears it, so no halt path can strand it (a child pass nested through the descent step overwrites and clears exactly like the event's stamped Player already does; the full nesting story is the S12 context round)
+		~QueryContextScope() { Input::get_singleton()->set_kesh_query_context(nullptr, nullptr); }
+	} query_context_scope;
+
 	const Ref<KeshGame> game = get_tree()->get_current_game();
 	if (game.is_valid()) {
 		game->drain_pending_mutations(); // the drain's one home (R10: start of the next pass): stacks, default edits, InputBindings edits, seat changes
@@ -4201,6 +4205,7 @@ bool Viewport::route_game_input(const Ref<InputEvent> &p_event) {
 				continue; // this Player does not answer to the arriving Index
 			}
 			p_event->set_routing_player(player);
+			Input::get_singleton()->set_kesh_query_context(player, &transaction); // the facade polls answer from this Player while the pass is open (D4 lane, S8d)
 			for (const Ref<KeshActionEvent> &action_event : player->resolve_event(p_event, transaction)) {
 				action_events.push_back(action_event);
 			}

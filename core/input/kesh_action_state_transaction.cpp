@@ -18,7 +18,7 @@ void KeshActionStateTransaction::provision_activation(KeshPlayer *p_player, cons
 	pending.push_back(fresh);
 }
 
-bool KeshActionStateTransaction::queries_activation(KeshPlayer *p_player, const StringName &p_action) const
+bool KeshActionStateTransaction::queries_activation(const KeshPlayer *p_player, const StringName &p_action) const
 {
 	for (const Pending &candidate : pending) {
 		if (candidate.player == p_player && candidate.action == p_action) {

@@ -7,6 +7,7 @@
 #include "core/input/input.h"
 #include "core/input/input_event.h"
 #include "core/input/kesh_action_list.h"
+#include "core/input/kesh_input_action.h"
 #include "core/input/kesh_action_registry.h"
 #include "core/input/input_map.h"
 #include "core/io/config_file.h"
@@ -32,6 +33,53 @@ String describe_chord(const KeshInputChord &p_chord) {
 		text += vformat(" + type %d code %d", static_cast<int>(mod.type), mod.code);
 	}
 	return text;
+}
+
+// R24 tail: a Multiplier that can drive an UNSIGNED Axis negative is refused at
+// every validation door (settings check, unvalidated add, config load, default
+// materialize). Source-form rows carry no Multiplier - a bipolar raw floors at the
+// Action's clamp - so nothing here ever refuses them.
+String unsigned_axis_refusal(const Ref<KeshInputAction> &p_action, const KeshBindingConfig &p_config) {
+	if (!p_action.is_valid() || p_action->get_axis_range() != KeshInputAction::AxisRange::UNSIGNED) {
+		return String();
+	}
+	const KeshInputAction::Type type = p_action->get_type();
+	if (type != KeshInputAction::Type::AXIS_1D && type != KeshInputAction::Type::AXIS_2D) {
+		return String(); // presence-domain answers carry no range to violate
+	}
+	const KeshLogicalAxis &legs = p_config.get_axis();
+	for (int i = 0; i < legs.get_input_count(); i++) {
+		const Vector2 &vector = legs.get_input(i).vector;
+		if (vector.x < 0.0 || vector.y < 0.0) {
+			return vformat("Axis range: in action '%s', the Multiplier (%s, %s) of leg %d can drive an UNSIGNED Axis negative; the binding is refused.",
+					String(p_action->get_action_name()), String::num_real(vector.x), String::num_real(vector.y), i + 1);
+		}
+	}
+	return String();
+}
+
+// R18 shape law: the Input Source's shape must match the Action's registered type.
+// A Logical Axis row (Multiplier entries) answers only Axis-shaped Actions - on a
+// Bool or Stateless asset its entries could never be read, so authoring one is a
+// registration error refused at the same doors as the R24 range law. Source-form
+// rows answer every shape (a key is a lawful Virtual Contribution to an Axis).
+String axis_shape_refusal(const Ref<KeshInputAction> &p_action, const KeshBindingConfig &p_config) {
+	if (!p_action.is_valid() || !p_config.is_axis()) {
+		return String();
+	}
+	const KeshInputAction::Type type = p_action->get_type();
+	if (type == KeshInputAction::Type::STATELESS || type == KeshInputAction::Type::BOOL) {
+		return vformat("Binding shape: in action '%s', the Logical Axis row answers only Axis1D and Axis2D Actions; the binding is refused.",
+				String(p_action->get_action_name()));
+	}
+	return String();
+}
+
+// The combined authoring refusal every door speaks: the R24 range law first, then
+// the R18 shape law. Empty = the row is lawful.
+String row_refusal(const Ref<KeshInputAction> &p_action, const KeshBindingConfig &p_config) {
+	const String range = unsigned_axis_refusal(p_action, p_config);
+	return range.is_empty() ? axis_shape_refusal(p_action, p_config) : range;
 }
 
 Vector<String> alphabetical_builtin_names(const HashMap<String, List<Ref<InputEvent>>> &p_builtins) {
@@ -331,9 +379,15 @@ void KeshInputBindings::materialize_index(ListRows &p_rows, ActionRows &p_action
 	const Vector<KeshBindingConfig> *defaults = p_rows.list->find_default_bindings(p_action_rows.action);
 	if (defaults != nullptr) {
 		for (const KeshBindingConfig &config : *defaults) {
-			if (config.get_player_index() == p_index) {
-				p_action_rows.bindings.push_back(config);
+			if (config.get_player_index() != p_index) {
+				continue;
 			}
+			const String refusal = KeshInputBindingsPrivate::row_refusal(registry().find_action(p_action_rows.action), config);
+			if (!refusal.is_empty()) {
+				WARN_PRINT(vformat("%s Asset default row skipped.", refusal));
+				continue; // authored default contradicts the Action's range or shape: log and continue, the other rows stand
+			}
+			p_action_rows.bindings.push_back(config);
 		}
 	}
 }
@@ -358,9 +412,13 @@ Vector<KeshBindingConfig> KeshInputBindings::get_bindings(const Ref<KeshActionLi
 	const Vector<KeshBindingConfig> *defaults = p_list->find_default_bindings(p_action);
 	if (defaults != nullptr) {
 		for (const KeshBindingConfig &config : *defaults) {
-			if (config.get_player_index() == p_player_index) {
-				result.push_back(config);
+			if (config.get_player_index() != p_player_index) {
+				continue;
 			}
+			if (!KeshInputBindingsPrivate::row_refusal(registry().find_action(p_action), config).is_empty()) {
+				continue; // the read door never surfaces a refused asset default (materialize warns once; this path is hot)
+			}
+			result.push_back(config);
 		}
 	}
 	return result;
@@ -370,6 +428,11 @@ bool KeshInputBindings::check_binding_unique(const Ref<KeshActionList> &p_list, 
 	ERR_FAIL_COND_V_MSG(p_list.is_null(), false, "Cannot check a binding against a null action list.");
 	if (!p_list->has_action(p_action)) {
 		r_error = vformat("Action '%s' is not in the given action list.", p_action);
+		return false;
+	}
+	const String refusal = KeshInputBindingsPrivate::row_refusal(registry().find_action(p_action), p_config);
+	if (!refusal.is_empty()) {
+		r_error = refusal; // R24/R18: the rebind never passes this door
 		return false;
 	}
 	const ListRows *rows = find_list_rows(p_list);
@@ -622,6 +685,11 @@ bool KeshInputBindings::load_from_file(const String &p_path, const PackedStringA
 						continue;
 					}
 					stored.set_player_index(index); // the file's pair key is the authority
+					const String refusal = KeshInputBindingsPrivate::row_refusal(registry().find_action(action), stored);
+					if (!refusal.is_empty()) {
+						WARN_PRINT(vformat("%s Configured row skipped.", refusal));
+						continue; // stale config data after an author flips the range or shape is a data error: log and continue, never kill the boot
+					}
 					action_rows->bindings.push_back(stored);
 				}
 			}

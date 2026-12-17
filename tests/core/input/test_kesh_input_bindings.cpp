@@ -130,7 +130,9 @@ TEST_CASE("[Kesh][InputBindings] removing to nothing stays unbound; only restore
 
 TEST_CASE("[Kesh][InputBindings] Binding Uniqueness: one chord, one action, per (list, index)") {
 	KeshActionRegistry registry;
-	REQUIRE(registry.register_action(make_action("kesh_ib_a"), "test") == KeshActionRegistry::RegisterResult::REGISTERED);
+	Ref<KeshInputAction> asset_a = make_action("kesh_ib_a");
+	asset_a->set_type(KeshInputAction::Type::AXIS_1D); // R18 shape law (S8e door): the case's axis row at line below needs an Axis-shaped asset
+	REQUIRE(registry.register_action(asset_a, "test") == KeshActionRegistry::RegisterResult::REGISTERED);
 	REQUIRE(registry.register_action(make_action("kesh_ib_b"), "test") == KeshActionRegistry::RegisterResult::REGISTERED);
 	Ref<KeshActionList> first = make_list("kesh_ib_a");
 	first->add_entry("kesh_ib_b", Array());
@@ -379,6 +381,134 @@ TEST_CASE("[Kesh][InputBindings] registration: one object one seat, order kept, 
 	Ref<KeshActionList> outsider = make_list("kesh_ib_x");
 	bindings.add_binding(outsider, "kesh_ib_x", make_config(1, 0)); // refused
 	CHECK(bindings.get_registered_lists().size() == 2);
+}
+
+TEST_CASE("[Kesh][InputBindings] R24: a negative Multiplier never meets an UNSIGNED Axis") {
+	KeshActionRegistry registry;
+	Ref<KeshInputAction> throttle = make_action("kesh_ib_throttle");
+	throttle->set_type(KeshInputAction::Type::AXIS_1D);
+	throttle->set_axis_range(KeshInputAction::AxisRange::UNSIGNED);
+	REQUIRE(registry.register_action(throttle, "test") == KeshActionRegistry::RegisterResult::REGISTERED);
+	Ref<KeshInputAction> steer = make_action("kesh_ib_steer");
+	steer->set_type(KeshInputAction::Type::AXIS_1D); // SIGNED by default: the full range is lawful
+	REQUIRE(registry.register_action(steer, "test") == KeshActionRegistry::RegisterResult::REGISTERED);
+	REQUIRE(registry.register_action(make_action("kesh_ib_plain"), "test") == KeshActionRegistry::RegisterResult::REGISTERED); // Bool
+
+	Ref<KeshActionList> list;
+	list.instantiate();
+	list->add_entry("kesh_ib_throttle", Array());
+	list->add_entry("kesh_ib_steer", Array());
+	list->add_entry("kesh_ib_plain", Array());
+
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	String error;
+	REQUIRE(bindings.register_list(list, error));
+
+	KeshBindingConfig negative;
+	KeshLogicalAxis legs;
+	legs.add_input(KeshInputSource { KeshDeviceType::KEYBOARD_MOUSE, 70 }, Vector2(-1, 0));
+	negative.set_axis(legs);
+
+	CHECK_FALSE(bindings.check_binding_unique(list, "kesh_ib_throttle", negative, error)); // the settings door refuses
+	CHECK(error.contains("kesh_ib_throttle")); // the message names the action...
+	CHECK(error.contains("refused")); // ...and the law it broke
+	CHECK(bindings.check_binding_unique(list, "kesh_ib_steer", negative, error)); // the SIGNED domain accepts the same leg
+	KeshBindingConfig plain_row;
+	plain_row.set_source(KeshInputSource { KeshDeviceType::KEYBOARD_MOUSE, 77 }); // source form: no Multiplier, and shape-lawful on any asset
+	CHECK(bindings.check_binding_unique(list, "kesh_ib_plain", plain_row, error)); // presence answers carry no range to violate
+
+	// The config-load door: the violating row is skipped with a warning, siblings stand.
+	const String list_dir = "user://kesh_bindings_test";
+	DirAccess::make_dir_recursive_absolute(ProjectSettings::get_singleton()->globalize_path(list_dir));
+	const String list_path = list_dir.path_join("r24.tres");
+	const String cfg_path = list_dir.path_join("r24.cfg");
+	Ref<KeshActionList> saved = make_list("kesh_ib_throttle");
+	REQUIRE(ResourceSaver::save(saved, list_path) == OK);
+
+	ConfigFile config;
+	Dictionary pairs;
+	Array configs;
+	KeshBindingConfig good;
+	good.set_source(KeshInputSource { KeshDeviceType::KEYBOARD_MOUSE, 88 }); // source form: no Multiplier, never refused
+	configs.push_back(KeshInputBindings::config_to_dict(good));
+	configs.push_back(KeshInputBindings::config_to_dict(negative));
+	pairs[0] = configs;
+	config.set_value(list_path, "kesh_ib_throttle", pairs);
+	REQUIRE(config.save(cfg_path) == OK);
+
+	Ref<KeshActionList> reloaded_list = ResourceLoader::load(list_path);
+	REQUIRE(reloaded_list.is_valid());
+	KeshInputBindings reloaded;
+	reloaded.set_registry(&registry);
+	REQUIRE(reloaded.register_list(reloaded_list, error));
+	REQUIRE(reloaded.load_from_file(cfg_path, PackedStringArray(), error)); // warnings, not failure
+	const Vector<KeshBindingConfig> rows = reloaded.get_bindings(reloaded_list, "kesh_ib_throttle", 0);
+	REQUIRE(rows.size() == 1); // the refused row never reached the ledger
+	CHECK(source_code_at(rows, 0) == 88);
+
+	// The asset-default door: a violating authored default is skipped at materialize.
+	Ref<KeshActionList> defaulted;
+	defaulted.instantiate();
+	defaulted->add_entry("kesh_ib_throttle", Array { KeshInputBindings::config_to_dict(negative) });
+	KeshInputBindings materialized;
+	materialized.set_registry(&registry);
+	REQUIRE(materialized.register_list(defaulted, error));
+	CHECK(materialized.get_bindings(defaulted, "kesh_ib_throttle", 0).is_empty());
+}
+
+TEST_CASE("[Kesh][InputBindings] R18: a Logical Axis row never meets a presence-shaped Action") {
+	KeshActionRegistry registry;
+	Ref<KeshInputAction> pulse;
+	pulse.instantiate();
+	pulse->set_action_name("kesh_ib_pulse");
+	pulse->set_type(KeshInputAction::Type::STATELESS);
+	pulse->set_filter(KeshInputAction::Filter::BOTH);
+	REQUIRE(registry.register_action(pulse, "test") == KeshActionRegistry::RegisterResult::REGISTERED);
+	REQUIRE(registry.register_action(make_action("kesh_ib_press"), "test") == KeshActionRegistry::RegisterResult::REGISTERED); // Bool by default
+	Ref<KeshInputAction> axis;
+	axis.instantiate();
+	axis->set_action_name("kesh_ib_axis");
+	axis->set_type(KeshInputAction::Type::AXIS_1D);
+	axis->set_filter(KeshInputAction::Filter::BOTH);
+	REQUIRE(registry.register_action(axis, "test") == KeshActionRegistry::RegisterResult::REGISTERED);
+
+	KeshBindingConfig axis_form;
+	KeshLogicalAxis legs;
+	legs.add_input(KeshInputSource { KeshDeviceType::KEYBOARD_MOUSE, 70 }, Vector2(1, 0));
+	axis_form.set_axis(legs);
+	KeshBindingConfig source_form;
+	source_form.set_source(KeshInputSource { KeshDeviceType::KEYBOARD_MOUSE, 71 });
+
+	Ref<KeshActionList> list;
+	list.instantiate();
+	list->add_entry("kesh_ib_pulse", Array());
+	list->add_entry("kesh_ib_press", Array());
+	list->add_entry("kesh_ib_axis", Array());
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	String error;
+	REQUIRE(bindings.register_list(list, error));
+
+	// The settings door: the shape mismatch is a registration error, both presence types.
+	CHECK_FALSE(bindings.check_binding_unique(list, "kesh_ib_press", axis_form, error));
+	CHECK(error.contains("kesh_ib_press")); // the message names the action...
+	CHECK(error.contains("refused")); // ...and the law it broke
+	CHECK_FALSE(bindings.check_binding_unique(list, "kesh_ib_pulse", axis_form, error));
+	CHECK(bindings.check_binding_unique(list, "kesh_ib_axis", axis_form, error)); // an Axis Action answers the row
+	CHECK(bindings.check_binding_unique(list, "kesh_ib_press", source_form, error)); // a source-form key answers every shape
+
+	// The asset-default door: the violating authored default is skipped at
+	// materialize and the lawful sibling row stands (data error, not fatal).
+	Ref<KeshActionList> defaulted;
+	defaulted.instantiate();
+	defaulted->add_entry("kesh_ib_press", Array { KeshInputBindings::config_to_dict(axis_form), KeshInputBindings::config_to_dict(source_form) });
+	KeshInputBindings materialized;
+	materialized.set_registry(&registry);
+	REQUIRE(materialized.register_list(defaulted, error));
+	const Vector<KeshBindingConfig> rows = materialized.get_bindings(defaulted, "kesh_ib_press", 0);
+	REQUIRE(rows.size() == 1);
+	CHECK(source_code_at(rows, 0) == 71);
 }
 
 } // namespace TestKeshInputBindings

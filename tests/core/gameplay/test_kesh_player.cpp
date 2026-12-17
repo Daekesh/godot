@@ -784,4 +784,615 @@ TEST_CASE("[Kesh][Player] repeats re-fire responders and nothing else: Fresh Pre
 	player->resolve_event(key_event(42, false), warm);
 }
 
+// --- The value layer (S8a): the ledger stamps each contribution's value and
+// compose_action_value folds extremes. Helpers local to these cases.
+
+static Ref<KeshInputAction> make_axis_action(const String &p_name) {
+	Ref<KeshInputAction> asset;
+	asset.instantiate();
+	asset->set_action_name(p_name);
+	asset->set_type(KeshInputAction::Type::AXIS_2D);
+	asset->set_filter(KeshInputAction::Filter::BOTH);
+	return asset;
+}
+
+static Ref<InputEventJoypadMotion> motion_event(int p_axis, float p_value) {
+	Ref<InputEventJoypadMotion> motion;
+	motion.instantiate();
+	motion->set_axis(static_cast<JoyAxis>(p_axis));
+	motion->set_axis_value(p_value);
+	return motion;
+}
+
+static KeshBindingConfig stick_config(int p_axis, real_t p_deadzone, real_t p_sensitivity) {
+	KeshBindingConfig config;
+	config.set_source(KeshInputSource { KeshDeviceType::GAMEPAD, p_axis });
+	KeshBindingSettings settings;
+	settings.deadzone = p_deadzone;
+	settings.sensitivity = p_sensitivity;
+	config.set_settings(settings);
+	return config;
+}
+
+static KeshBindingConfig key_axis_config(int p_code, const Vector2 &p_vector) {
+	KeshBindingConfig config;
+	config.set_source(KeshInputSource { KeshDeviceType::KEYBOARD_MOUSE, p_code });
+	KeshLogicalAxis legs;
+	legs.add_input(KeshInputSource { KeshDeviceType::KEYBOARD_MOUSE, p_code }, p_vector);
+	config.set_axis(legs);
+	return config;
+}
+
+static Ref<InputEventMouseButton> mouse_button_event(int p_button, bool p_pressed) {
+	Ref<InputEventMouseButton> button;
+	button.instantiate();
+	button->set_button_index(static_cast<MouseButton>(p_button));
+	button->set_pressed(p_pressed);
+	return button;
+}
+
+TEST_CASE("[Kesh][Player] the ledger carries values and composes them by extremes") {
+	KeshActionRegistry registry;
+	registry.register_action(make_axis_action("kesh_pj_move"), "test");
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	String error;
+
+	Ref<KeshActionList> list;
+	list.instantiate();
+	list->add_entry("kesh_pj_move", Array {
+			KeshInputBindings::config_to_dict(stick_config(0, KeshBindingSettings::DEFAULT_DEADZONE, 1.0)), // left stick X, authored feel
+			KeshInputBindings::config_to_dict(key_axis_config(43, Vector2(-1.0, 0.0))), // A answers the Axis at -1
+			KeshInputBindings::config_to_dict(key_axis_config(44, Vector2(1.0, 0.0))), // D at +1
+	});
+	REQUIRE(bindings.register_list(list, error));
+
+	Ref<KeshGame> game;
+	game.instantiate();
+	game->set_input_bindings(&bindings);
+	game->set_action_registry(&registry);
+	Ref<KeshPlayer> player = game->create_player(0);
+	player->add_action_list(list, 0);
+	game->drain_pending_mutations();
+
+	KeshActionStateTransaction warm;
+	player->resolve_event(motion_event(0, 0.0f), warm); // the stick at rest reads as a release: the wait is spent
+
+	const Vector2 rest = player->compose_action_value("kesh_pj_move"); // nothing established: no answer, no value
+	CHECK(rest.x == doctest::Approx(0.0));
+	CHECK(rest.y == doctest::Approx(0.0));
+
+	KeshActionStateTransaction push;
+	Vector<Ref<KeshActionEvent>> answered = player->resolve_event(motion_event(0, 0.8f), push);
+	REQUIRE(answered.size() == 1);
+	push.commit(100);
+	CHECK(player->compose_action_value("kesh_pj_move").x == doctest::Approx(0.8)); // the analog answer rides the ledger
+
+	answered = player->resolve_event(key_event(44, true), push); // D joins, same sign
+	CHECK(answered.is_empty()); // already active: adopted in silence
+	CHECK(player->compose_action_value("kesh_pj_move").x == doctest::Approx(1.0)); // +1 represents the riding stick too - never 1.8
+
+	answered = player->resolve_event(key_event(43, true), push); // A joins, opposite sign: the press cancels the composition
+	REQUIRE(answered.size() == 1);
+	CHECK_FALSE(answered[0]->is_pressed()); // the cross-edge: deactivation ON press - licensed only because >= 2 contributions compose zero
+	CHECK(answered[0]->get_value().x == doctest::Approx(0.0));
+	CHECK_FALSE(player->is_state_pressed("kesh_pj_move")); // composed zero is inactive on a signed Axis (R23)
+
+	answered = player->resolve_event(key_event(43, false), push); // A out: the release un-cancels
+	REQUIRE(answered.size() == 1);
+	CHECK(answered[0]->is_pressed()); // the re-activation cross-edge...
+	CHECK_FALSE(player->is_state_pressed("kesh_pj_move")); // ...provisional until the commit boundary (D7 rules activations, however derived)
+	push.commit(101);
+	CHECK(player->is_state_pressed("kesh_pj_move"));
+	CHECK(player->compose_action_value("kesh_pj_move").x == doctest::Approx(1.0));
+
+	answered = player->resolve_event(key_event(44, false), push); // D out: the stick alone
+	CHECK(answered.is_empty());
+	CHECK(player->compose_action_value("kesh_pj_move").x == doctest::Approx(0.8));
+
+	answered = player->resolve_event(motion_event(0, 0.5f), push); // a moving delivery refreshes the stored value
+	CHECK(answered.is_empty()); // the same contribution with a new value says nothing new
+	CHECK(player->compose_action_value("kesh_pj_move").x == doctest::Approx(0.5));
+
+	// Crossing back inside the deadzone arrives as a release chord: the last
+	// contribution retires and the deactivation speaks (S7's presence law intact).
+	answered = player->resolve_event(motion_event(0, 0.1f), push);
+	REQUIRE(answered.size() == 1);
+	CHECK_FALSE(answered[0]->is_pressed());
+	CHECK_FALSE(player->is_state_pressed("kesh_pj_move"));
+	CHECK(player->compose_action_value("kesh_pj_move").x == doctest::Approx(0.0));
+}
+
+TEST_CASE("[Kesh][Player] each contributor row shapes its own value: walk stick and sneak stick") {
+	KeshActionRegistry registry;
+	registry.register_action(make_axis_action("kesh_pj_walk"), "test");
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	String error;
+
+	Ref<KeshActionList> list;
+	list.instantiate();
+	list->add_entry("kesh_pj_walk", Array {
+			KeshInputBindings::config_to_dict(stick_config(0, KeshBindingSettings::DEFAULT_DEADZONE, 1.0)), // walk: left stick at authored feel
+			KeshInputBindings::config_to_dict(stick_config(1, 0.5, 0.25)), // sneak: right stick, own tighter gate and quarter gain
+	});
+	REQUIRE(bindings.register_list(list, error));
+
+	Ref<KeshGame> game;
+	game.instantiate();
+	game->set_input_bindings(&bindings);
+	game->set_action_registry(&registry);
+	Ref<KeshPlayer> player = game->create_player(0);
+	player->add_action_list(list, 0);
+	game->drain_pending_mutations();
+
+	KeshActionStateTransaction warm;
+	player->resolve_event(motion_event(1, 0.0f), warm);
+
+	KeshActionStateTransaction push;
+	CHECK(player->resolve_event(motion_event(1, 0.4f), push).is_empty()); // the chord-level gate admits the press, but the
+	CHECK_FALSE(player->is_state_pressed("kesh_pj_walk")); // row's own deadzone 0.5 filters the answer: composed zero never activates
+	CHECK(player->compose_action_value("kesh_pj_walk").x == doctest::Approx(0.0));
+
+	REQUIRE(player->resolve_event(motion_event(0, 0.6f), push).size() == 1); // the walk stick's row answers: the activation edge is its own
+	push.commit(100);
+	CHECK(player->is_state_pressed("kesh_pj_walk"));
+	CHECK(player->compose_action_value("kesh_pj_walk").x == doctest::Approx(0.6));
+
+	player->resolve_event(motion_event(1, 0.8f), push); // the sneak stick crosses its own gate: 0.8 x 0.25 = 0.2
+	CHECK(player->compose_action_value("kesh_pj_walk").x == doctest::Approx(0.6)); // the quieter row never overrides the extreme
+
+	player->resolve_event(motion_event(0, 0.3f), push); // the walk stick softens to 0.3
+	CHECK(player->compose_action_value("kesh_pj_walk").x == doctest::Approx(0.3)); // still the furthest-positive live answer
+}
+
+TEST_CASE("[Kesh][Player] active_if_any_contribution keeps a summed-zero Action active") {
+	KeshActionRegistry registry;
+	Ref<KeshInputAction> hold_asset = make_axis_action("kesh_pj_hold");
+	hold_asset->set_active_if_any_contribution(true); // the opt-out: active if ANY contribution is active
+	registry.register_action(hold_asset, "test");
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	String error;
+
+	Ref<KeshActionList> list;
+	list.instantiate();
+	list->add_entry("kesh_pj_hold", Array {
+			KeshInputBindings::config_to_dict(key_axis_config(45, Vector2(1.0, 0.0))),
+			KeshInputBindings::config_to_dict(key_axis_config(46, Vector2(-1.0, 0.0))),
+	});
+	REQUIRE(bindings.register_list(list, error));
+
+	Ref<KeshGame> game;
+	game.instantiate();
+	game->set_input_bindings(&bindings);
+	game->set_action_registry(&registry);
+	Ref<KeshPlayer> player = game->create_player(0);
+	player->add_action_list(list, 0);
+	game->drain_pending_mutations();
+
+	KeshActionStateTransaction warm;
+	player->resolve_event(key_event(45, false), warm);
+
+	KeshActionStateTransaction push;
+	REQUIRE(player->resolve_event(key_event(45, true), push).size() == 1);
+	push.commit(100);
+	CHECK(player->is_state_pressed("kesh_pj_hold"));
+
+	CHECK(player->resolve_event(key_event(46, true), push).is_empty()); // composed zero, yet no deactivation edge: the flag holds it active
+	CHECK(player->is_state_pressed("kesh_pj_hold"));
+	CHECK(player->compose_action_value("kesh_pj_hold").x == doctest::Approx(0.0)); // the value still reads the truth: summed zero
+
+	CHECK(player->resolve_event(key_event(46, false), push).is_empty()); // one contribution left, still active, still silent
+
+	Vector<Ref<KeshActionEvent>> retired = player->resolve_event(key_event(45, false), push); // the last one out
+	REQUIRE(retired.size() == 1);
+	CHECK_FALSE(retired[0]->is_pressed());
+	CHECK_FALSE(player->is_state_pressed("kesh_pj_hold"));
+}
+
+TEST_CASE("[Kesh][Player] value motion is silent and never re-stamps the edge frame") {
+	KeshActionRegistry registry;
+	registry.register_action(make_axis_action("kesh_pj_steady"), "test");
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	String error;
+
+	Ref<KeshActionList> list;
+	list.instantiate();
+	list->add_entry("kesh_pj_steady", Array { KeshInputBindings::config_to_dict(stick_config(0, KeshBindingSettings::DEFAULT_DEADZONE, 1.0)) });
+	REQUIRE(bindings.register_list(list, error));
+
+	Ref<KeshGame> game;
+	game.instantiate();
+	game->set_input_bindings(&bindings);
+	game->set_action_registry(&registry);
+	Ref<KeshPlayer> player = game->create_player(0);
+	player->add_action_list(list, 0);
+	game->drain_pending_mutations();
+
+	KeshActionStateTransaction warm;
+	player->resolve_event(motion_event(0, 0.0f), warm);
+
+	KeshActionStateTransaction push;
+	REQUIRE(player->resolve_event(motion_event(0, 0.8f), push).size() == 1);
+	push.commit(1234);
+
+	const KeshActionState *state = player->find_action_state("kesh_pj_steady");
+	REQUIRE(state != nullptr);
+	CHECK(state->last_change_frame == 1234); // the activation edge owns the stamp
+	CHECK(state->value.x == doctest::Approx(0.8)); // commit re-read the fold
+
+	CHECK(player->resolve_event(motion_event(0, 0.5f), push).is_empty()); // a move: value motion stays silent (e6)
+	CHECK(state->value.x == doctest::Approx(0.5)); // yet the state carries the new answer
+	CHECK(state->last_change_frame == 1234); // and the edge stamp is untouched - motion is no edge
+	CHECK(player->is_state_pressed("kesh_pj_steady"));
+}
+
+TEST_CASE("[Kesh][Player] Bool Actions keep the presence law and carry no value") {
+	KeshActionRegistry registry;
+	registry.register_action(make_action("kesh_pj_bool"), "test"); // the plain Bool asset
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	String error;
+
+	Ref<KeshActionList> list;
+	list.instantiate();
+	list->add_entry("kesh_pj_bool", Array { KeshInputBindings::config_to_dict(stick_config(0, KeshBindingSettings::DEFAULT_DEADZONE, 1.0)) });
+	REQUIRE(bindings.register_list(list, error));
+
+	Ref<KeshGame> game;
+	game.instantiate();
+	game->set_input_bindings(&bindings);
+	game->set_action_registry(&registry);
+	Ref<KeshPlayer> player = game->create_player(0);
+	player->add_action_list(list, 0);
+	game->drain_pending_mutations();
+
+	KeshActionStateTransaction warm;
+	player->resolve_event(motion_event(0, 0.0f), warm);
+
+	KeshActionStateTransaction push;
+	REQUIRE(player->resolve_event(motion_event(0, 0.8f), push).size() == 1);
+	push.commit(1234);
+	const KeshActionState *state = player->find_action_state("kesh_pj_bool");
+	REQUIRE(state != nullptr);
+	CHECK(state->value == Vector2()); // presence carries no value
+
+	CHECK(player->resolve_event(motion_event(0, 0.5f), push).is_empty()); // presence: a held answer says nothing new
+
+	Vector<Ref<KeshActionEvent>> retired = player->resolve_event(motion_event(0, 0.1f), push); // back inside the deadzone reads as a release
+	REQUIRE(retired.size() == 1);
+	CHECK_FALSE(retired[0]->is_pressed());
+	CHECK_FALSE(player->is_state_pressed("kesh_pj_bool"));
+	CHECK(state->value == Vector2());
+}
+
+TEST_CASE("[Kesh][Player] unsigned Axis keeps the presence law and clamps the fold") {
+	KeshActionRegistry registry;
+	Ref<KeshInputAction> throttle = make_axis_action("kesh_pj_throttle");
+	throttle->set_axis_range(KeshInputAction::AxisRange::UNSIGNED); // the presence-law range (R24)
+	registry.register_action(throttle, "test");
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	String error;
+
+	Ref<KeshActionList> list;
+	list.instantiate();
+	list->add_entry("kesh_pj_throttle", Array {
+			KeshInputBindings::config_to_dict(stick_config(0, KeshBindingSettings::DEFAULT_DEADZONE, 1.0)),
+			KeshInputBindings::config_to_dict(key_axis_config(47, Vector2(1.0, 0.0))),
+	});
+	REQUIRE(bindings.register_list(list, error));
+
+	Ref<KeshGame> game;
+	game.instantiate();
+	game->set_input_bindings(&bindings);
+	game->set_action_registry(&registry);
+	Ref<KeshPlayer> player = game->create_player(0);
+	player->add_action_list(list, 0);
+	game->drain_pending_mutations();
+
+	KeshActionStateTransaction warm;
+	player->resolve_event(motion_event(0, 0.0f), warm);
+
+	KeshActionStateTransaction push;
+	REQUIRE(player->resolve_event(motion_event(0, -0.8f), push).size() == 1); // past the chord gate the press activates...
+	push.commit(100);
+	CHECK(player->is_state_pressed("kesh_pj_throttle"));
+	CHECK(player->compose_action_value("kesh_pj_throttle").x == doctest::Approx(0.0)); // ...while the UNSIGNED clamp floors the bipolar raw at zero
+
+	CHECK(player->resolve_event(key_event(47, true), push).is_empty()); // a second row joins in silence
+	CHECK(player->compose_action_value("kesh_pj_throttle").x == doctest::Approx(0.2)); // extremes: -0.8 + 1.0
+
+	CHECK(player->resolve_event(motion_event(0, 0.0f), push).is_empty()); // releasing a held row: presence law, never the reverse
+	CHECK(player->is_state_pressed("kesh_pj_throttle"));
+
+	Vector<Ref<KeshActionEvent>> retired = player->resolve_event(key_event(47, false), push); // the last row out deactivates
+	REQUIRE(retired.size() == 1);
+	CHECK_FALSE(retired[0]->is_pressed());
+	CHECK(retired[0]->get_value().x == doctest::Approx(1.0)); // e6: the deactivation carries the RETIRING contribution's value
+	CHECK_FALSE(player->is_state_pressed("kesh_pj_throttle"));
+}
+
+TEST_CASE("[Kesh][Player] the declared magnitude caps the composed answer") {
+	KeshActionRegistry registry;
+	Ref<KeshInputAction> capped = make_axis_action("kesh_pj_cap");
+	capped->set_axis_magnitude(2.0); // the Action declares its full-deflection amount
+	registry.register_action(capped, "test");
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	String error;
+
+	Ref<KeshActionList> list;
+	list.instantiate();
+	list->add_entry("kesh_pj_cap", Array { KeshInputBindings::config_to_dict(key_axis_config(48, Vector2(3.0, 0.0))) });
+	REQUIRE(bindings.register_list(list, error));
+
+	Ref<KeshGame> game;
+	game.instantiate();
+	game->set_input_bindings(&bindings);
+	game->set_action_registry(&registry);
+	Ref<KeshPlayer> player = game->create_player(0);
+	player->add_action_list(list, 0);
+	game->drain_pending_mutations();
+
+	KeshActionStateTransaction warm;
+	player->resolve_event(key_event(48, false), warm);
+
+	KeshActionStateTransaction push;
+	REQUIRE(player->resolve_event(key_event(48, true), push).size() == 1);
+	push.commit(100);
+	CHECK(player->compose_action_value("kesh_pj_cap").x == doctest::Approx(2.0)); // Multiplier 3.0 overshoots; the range caps it
+	const KeshActionState *state = player->find_action_state("kesh_pj_cap");
+	REQUIRE(state != nullptr);
+	CHECK(state->value.x == doctest::Approx(2.0)); // the state stores the capped answer too
+
+	Vector<Ref<KeshActionEvent>> retired = player->resolve_event(key_event(48, false), push);
+	REQUIRE(retired.size() == 1);
+	CHECK(retired[0]->get_value().x == doctest::Approx(2.0)); // event payloads live inside the declared range as well
+}
+
+TEST_CASE("[Kesh][Player] the wheel tick is a pulse: activated, never retained") {
+	KeshActionRegistry registry;
+	Ref<KeshInputAction> scroll;
+	scroll.instantiate();
+	scroll->set_action_name("kesh_pj_scroll");
+	scroll->set_type(KeshInputAction::Type::STATELESS); // the instantaneous shape (R18)
+	scroll->set_filter(KeshInputAction::Filter::BOTH);
+	registry.register_action(scroll, "test");
+	Ref<KeshInputAction> rate = make_axis_action("kesh_pj_scroll_rate");
+	registry.register_action(rate, "test");
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	String error;
+
+	Ref<KeshActionList> list;
+	list.instantiate();
+	list->add_entry("kesh_pj_scroll", Array { KeshInputBindings::config_to_dict(make_config((int)(int64_t)MouseButton::WHEEL_UP)) });
+	list->add_entry("kesh_pj_scroll_rate", Array { KeshInputBindings::config_to_dict(key_axis_config((int)(int64_t)MouseButton::WHEEL_DOWN, Vector2(1.0, 0.0))) });
+	REQUIRE(bindings.register_list(list, error)); // distinct wheel codes: Binding Uniqueness holds
+
+	Ref<KeshGame> game;
+	game.instantiate();
+	game->set_input_bindings(&bindings);
+	game->set_action_registry(&registry);
+	Ref<KeshPlayer> player = game->create_player(0);
+	player->add_action_list(list, 0);
+	game->drain_pending_mutations();
+
+	const int up = (int)(int64_t)MouseButton::WHEEL_UP;
+	const int down = (int)(int64_t)MouseButton::WHEEL_DOWN;
+
+	// A discarded pulse leaves literally nothing: no ledger row existed to undo.
+	KeshActionStateTransaction halted;
+	REQUIRE(player->resolve_event(mouse_button_event(up, true), halted).size() == 1);
+	halted.discard();
+	CHECK_FALSE(player->is_state_pressed("kesh_pj_scroll"));
+
+	KeshActionStateTransaction tick;
+	REQUIRE(player->resolve_event(mouse_button_event(up, true), tick).size() == 1);
+	CHECK(player->resolve_event(mouse_button_event(up, true), tick).is_empty()); // a second tick on an active Action is redelivered state: silent
+	tick.commit(100);
+	CHECK(player->is_state_pressed("kesh_pj_scroll"));
+
+	Vector<Ref<KeshActionEvent>> retired = player->resolve_event(mouse_button_event(up, false), tick); // the tail retires the pulse through the round-trip lane
+	REQUIRE(retired.size() == 1);
+	CHECK_FALSE(retired[0]->is_pressed());
+	CHECK_FALSE(player->is_state_pressed("kesh_pj_scroll"));
+
+	Vector<Ref<KeshActionEvent>> alone = player->resolve_event(mouse_button_event(up, false), tick); // a tail without a tick says nothing
+	CHECK(alone.is_empty());
+
+	// On an Axis Action the pulse carries its value, and the fold never holds it.
+	Vector<Ref<KeshActionEvent>> fired = player->resolve_event(mouse_button_event(down, true), tick);
+	REQUIRE(fired.size() == 1);
+	CHECK(fired[0]->get_value().x == doctest::Approx(1.0)); // the tick's own value
+	CHECK(player->compose_action_value("kesh_pj_scroll_rate").is_zero_approx()); // nothing was retained
+	tick.commit(100);
+
+	Vector<Ref<KeshActionEvent>> faded = player->resolve_event(mouse_button_event(down, false), tick);
+	REQUIRE(faded.size() == 1);
+	CHECK_FALSE(faded[0]->is_pressed());
+	CHECK(faded[0]->get_value().x == doctest::Approx(1.0)); // the tail says what the tick said (e6 over a contribution never kept)
+}
+
+// --- The poll mirrors (S8d). Mirrors are pure reads: a counting game seat makes
+// that an observable fact, and every illegal read is an error - never a lie.
+
+class CountingSeat : public KeshInputConsumer {
+public:
+	int notices = 0;
+	virtual bool consume_action(const Ref<KeshActionEvent> &p_action_event) override {
+		notices++;
+		return false;
+	}
+};
+
+TEST_CASE("[Kesh][Player] the Bool mirror answers the edge, two-phase") {
+	KeshActionRegistry registry;
+	registry.register_action(make_action("kesh_pj_mirror_bool"), "test");
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	String error;
+	Ref<KeshActionList> list = make_list("kesh_pj_mirror_bool", 48);
+	REQUIRE(bindings.register_list(list, error));
+
+	Ref<KeshGame> game;
+	game.instantiate();
+	game->set_input_bindings(&bindings);
+	game->set_action_registry(&registry);
+	Ref<KeshPlayer> player = game->create_player(0);
+	player->add_action_list(list, 0);
+	game->drain_pending_mutations();
+
+	KeshActionStateTransaction warm;
+	player->resolve_event(key_event(48, false), warm);
+
+	KeshActionStateTransaction pass;
+	player->resolve_event(key_event(48, true), pass);
+	CHECK(player->get_action_value("kesh_pj_mirror_bool") == doctest::Approx(0.0)); // committed mirror: the provisional edge is not yet the Answer
+	CHECK(player->get_pass_action_value("kesh_pj_mirror_bool", pass) == doctest::Approx(1.0)); // the D4 lane reads the provisional union
+	pass.commit(100);
+	CHECK(player->get_action_value("kesh_pj_mirror_bool") == doctest::Approx(1.0)); // Commit lands it
+	player->resolve_event(key_event(48, false), pass);
+	CHECK(player->get_action_value("kesh_pj_mirror_bool") == doctest::Approx(0.0)); // releases are immediate: no second transaction to wait on
+}
+
+TEST_CASE("[Kesh][Player] the Axis mirrors read the raw composed answer") {
+	KeshActionRegistry registry;
+	Ref<KeshInputAction> move = make_axis_action("kesh_pj_mirror_2d");
+	move->set_axis_magnitude(2.0); // room for the raw legs to stay raw
+	registry.register_action(move, "test");
+	Ref<KeshInputAction> throttle;
+	throttle.instantiate();
+	throttle->set_action_name("kesh_pj_mirror_1d");
+	throttle->set_type(KeshInputAction::Type::AXIS_1D);
+	throttle->set_filter(KeshInputAction::Filter::BOTH);
+	registry.register_action(throttle, "test");
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	String error;
+
+	Ref<KeshActionList> list;
+	list.instantiate();
+	list->add_entry("kesh_pj_mirror_2d", Array { KeshInputBindings::config_to_dict(key_axis_config(48, Vector2(0.6, 0.0))), KeshInputBindings::config_to_dict(key_axis_config(49, Vector2(0.0, 0.6))) });
+	list->add_entry("kesh_pj_mirror_1d", Array { KeshInputBindings::config_to_dict(key_axis_config(50, Vector2(0.5, 0.0))) });
+	REQUIRE(bindings.register_list(list, error));
+
+	Ref<KeshGame> game;
+	game.instantiate();
+	game->set_input_bindings(&bindings);
+	game->set_action_registry(&registry);
+	Ref<KeshPlayer> player = game->create_player(0);
+	player->add_action_list(list, 0);
+	game->drain_pending_mutations();
+
+	KeshActionStateTransaction warm;
+	player->resolve_event(key_event(48, false), warm);
+	player->resolve_event(key_event(49, false), warm);
+	player->resolve_event(key_event(50, false), warm);
+
+	KeshActionStateTransaction pass;
+	player->resolve_event(key_event(48, true), pass);
+	player->resolve_event(key_event(49, true), pass);
+	player->resolve_event(key_event(50, true), pass);
+	pass.commit(100);
+
+	const Vector2 composed = player->get_action_vector("kesh_pj_mirror_2d");
+	CHECK(composed.x == doctest::Approx(0.6)); // RAW: the extremes fold, nothing normalizes (R23)
+	CHECK(composed.y == doctest::Approx(0.6));
+	CHECK(player->get_action_axis_value("kesh_pj_mirror_2d", 0) == doctest::Approx(0.6));
+	CHECK(player->get_action_axis_value("kesh_pj_mirror_2d", 1) == doctest::Approx(0.6));
+	CHECK(std::isnan(player->get_action_value("kesh_pj_mirror_2d"))); // the scalar reader does not answer Axis2D (print expected)
+
+	CHECK(player->get_action_value("kesh_pj_mirror_1d") == doctest::Approx(0.5));
+	CHECK(player->get_action_axis_value("kesh_pj_mirror_1d", 0) == doctest::Approx(0.5));
+	CHECK(std::isnan(player->get_action_axis_value("kesh_pj_mirror_1d", 1))); // a one-component Action has no y (print expected)
+	CHECK(std::isnan(player->get_action_vector("kesh_pj_mirror_1d").x)); // the vector reader answers Axis2D only (print expected)
+}
+
+TEST_CASE("[Kesh][Player] the poll mirrors never broadcast") {
+	KeshActionRegistry registry;
+	registry.register_action(make_action("kesh_pj_mirror_seat"), "test");
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	String error;
+	Ref<KeshActionList> list = make_list("kesh_pj_mirror_seat", 48);
+	REQUIRE(bindings.register_list(list, error));
+
+	Ref<KeshGame> game;
+	game.instantiate();
+	game->set_input_bindings(&bindings);
+	game->set_action_registry(&registry);
+	Ref<KeshPlayer> player = game->create_player(0);
+	player->add_action_list(list, 0);
+	game->drain_pending_mutations();
+
+	Ref<CountingSeat> seat;
+	seat.instantiate();
+	Ref<KeshInputRegistration> handle = player->add_notify_consumer(seat, 0);
+
+	// Direct-at-Player passes: the activation notice IS resolve_event's return -
+	// the game broadcast is the Viewport's leg to run (the hosting suite drives
+	// that one). Either way the mirrors emit nothing: no seat ever hears.
+	KeshActionStateTransaction warm;
+	player->resolve_event(key_event(48, false), warm); // spend the fresh-build wait (R19)
+
+	KeshActionStateTransaction pass;
+	REQUIRE(player->resolve_event(key_event(48, true), pass).size() == 1); // the down edge, carried on the return
+	pass.commit(100);
+	CHECK(seat->notices == 0); // no player-level broadcast exists to count
+
+	const double before = player->get_action_value("kesh_pj_mirror_seat");
+	for (int i = 0; i < 8; i++) { // error-bearing reads included: an ERR_PRINT is not a broadcast either
+		player->get_action_value("kesh_pj_mirror_seat");
+		player->get_action_vector("kesh_pj_mirror_seat");      // wrong type (print expected)
+		player->get_action_axis_value("kesh_pj_mirror_seat", 0); // wrong type (print expected)
+		player->get_action_value("kesh_pj_mirror_absent");       // unregistered (print expected)
+	}
+	CHECK(seat->notices == 0); // pure reads: the seat heard nothing from any of them
+	CHECK(player->get_action_value("kesh_pj_mirror_seat") == before); // and the Answer itself is untouched
+	CHECK(player->is_state_pressed("kesh_pj_mirror_seat"));
+}
+
+TEST_CASE("[Kesh][Player] every illegal mirror read is an error, never a lie") {
+	KeshActionRegistry registry;
+	Ref<KeshInputAction> pulse;
+	pulse.instantiate();
+	pulse->set_action_name("kesh_pj_err_pulse");
+	pulse->set_type(KeshInputAction::Type::STATELESS);
+	pulse->set_filter(KeshInputAction::Filter::BOTH);
+	registry.register_action(pulse, "test");
+	registry.register_action(make_action("kesh_pj_err_bool"), "test");
+	registry.register_action(make_axis_action("kesh_pj_err_2d"), "test");
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+
+	Ref<KeshGame> game;
+	game.instantiate();
+	game->set_input_bindings(&bindings);
+	game->set_action_registry(&registry);
+	Ref<KeshPlayer> player = game->create_player(0);
+	game->drain_pending_mutations();
+
+	// A STATELESS Action retains nothing to poll (R20): every reader refuses it.
+	CHECK(std::isnan(player->get_action_value("kesh_pj_err_pulse")));
+	CHECK(std::isnan(player->get_action_vector("kesh_pj_err_pulse").x));
+	CHECK(std::isnan(player->get_action_axis_value("kesh_pj_err_pulse", 0)));
+
+	// An unregistered name is an error, never false (spec:109-110).
+	CHECK(std::isnan(player->get_action_value("kesh_pj_err_absent")));
+	CHECK(std::isnan(player->get_action_vector("kesh_pj_err_absent").y));
+	CHECK(std::isnan(player->get_action_axis_value("kesh_pj_err_absent", 0)));
+
+	// Axis bounds: Axis2D speaks 0 and 1 and nothing else.
+	CHECK(std::isnan(player->get_action_axis_value("kesh_pj_err_2d", 2)));
+	CHECK(std::isnan(player->get_action_axis_value("kesh_pj_err_2d", -1)));
+
+	// The law's truthful side: a registered name at rest answers rest - zero, not NAN.
+	CHECK(player->get_action_value("kesh_pj_err_bool") == doctest::Approx(0.0));
+	CHECK(player->get_action_vector("kesh_pj_err_2d").is_zero_approx());
+}
+
 } // namespace TestKeshPlayer

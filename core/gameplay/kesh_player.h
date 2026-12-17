@@ -3,7 +3,9 @@
 #pragma once
 
 #include "core/input/kesh_action_state.h"
+#include "core/input/kesh_axis_fold.h"
 #include "core/input/kesh_binding_resolution_table.h"
+#include "core/input/kesh_input_action.h"
 #include "core/input/kesh_input_registry.h"
 #include "core/input/kesh_input_stack.h"
 #include "core/object/ref_counted.h"
@@ -49,9 +51,29 @@ public:
 	// Engine-internal reads (the script mirrors land with the value layer):
 	bool is_state_pressed(const StringName &p_action) const;
 	const KeshActionState *find_action_state(const StringName &p_action) const;
+	Vector2 compose_action_value(const StringName &p_action) const; // extremes-fold of the ledger's live answers: raw value, no normalization
 	bool is_awaiting_fresh_press(const StringName &p_action) const; // S7 consumes this
 	const KeshBindingResolutionTable &get_binding_table() const { return binding_table; }
 	const KeshInputStack &get_stack() const { return stack; }
+
+	// Script poll mirrors (S8d): pure reads of the Answer, never an edge, never a
+	// broadcast. Each reader answers its own types only; an unregistered name, a
+	// STATELESS Action (instantaneous Sources pulse and retain nothing - R20), a
+	// wrong type and an out-of-range component are all errors: the read prints
+	// and returns NAN, never a lying 0 (polling an unregistered name is an
+	// error, never false). Composed values are RAW: normalization is the
+	// consumer's (R23). A registered name whose state no live Binding reaches
+	// answers rest - a known question at rest is truth, not a lie.
+	double get_action_value(const StringName &p_action) const;   // Bool: pressed 1/0; Axis1D: composed x
+	Vector2 get_action_vector(const StringName &p_action) const; // Axis2D: the composed answer
+	double get_action_axis_value(const StringName &p_action, int p_axis) const; // component read: Axis1D x; Axis2D x/y
+
+	// The D4 lane (S8d): the Input facade routes mid-pass polls here - the open
+	// pass's provisional activations read active until Commit (values are already
+	// immediate since S8b, so only the Bool edge needs the union).
+	double get_pass_action_value(const StringName &p_action, const KeshActionStateTransaction &p_pass) const;
+	Vector2 get_pass_action_vector(const StringName &p_action, const KeshActionStateTransaction &p_pass) const;
+	double get_pass_action_axis_value(const StringName &p_action, int p_axis, const KeshActionStateTransaction &p_pass) const;
 
 	// Wake-ups: entry enable/priority flips and pending structural changes
 	// mark this Player; the game's drain rebuilds the derived tables.
@@ -70,6 +92,9 @@ public:
 	Vector<Ref<KeshActionEvent>> resolve_event(const Ref<InputEvent> &p_event, KeshActionStateTransaction &p_transaction);
 	static bool carries_release(const Ref<InputEvent> &p_event); // the event's own chord reads as a release: the Releases law sweep position
 	bool release_committed(const StringName &p_action, uint64_t p_frame); // the deactivation lane: true only when committed state went pressed-to-released, and that transition is what broadcasts the deactivation - a row that never activated says nothing
+	bool edge_committed(const StringName &p_action, bool p_new_active, uint64_t p_frame); // either-direction edge: the value law's flip; release_committed is its false leg
+	void update_state_value(const StringName &p_action, const Vector2 &p_value); // silent information update of an existing state: value motion is never an edge
+	bool answers_value_domain(const StringName &p_action) const; // the Action's live asset is an Axis type: its states and edges read the fold
 	bool resolves_event_to(const Ref<InputEvent> &p_event, const StringName &p_action) const; // D4-minimal: does this Player's table answer this event with this Action
 
 	// Frame Refresh pump (R19, engine-internal): appends one synthetic tick per
@@ -91,6 +116,7 @@ private:
 	{
 		KeshInputChord chord; // the establishing InputChord, canonical form
 		KeshBinding binding;  // the winning row at establishment
+		KeshAxisContribution axis; // the answer's value: stamped at establishment, refreshed by fresh re-deliveries
 	};
 
 	int player_index = 0;
@@ -121,6 +147,16 @@ private:
 	bool is_ui_list(const Ref<KeshActionList> &p_list) const;
 	void reconcile();
 	bool contributions_hold_action(const StringName &p_action) const; // the last-contribution question: does any live ledger entry still answer this Action?
+	// Mirror core (shared by the six readers; a null pass answers committed state
+	// only). The name must be registered and its asset answer one of the two
+	// accepted types; on an illegal question ERR_PRINTs for p_reader and returns
+	// nullptr. r_active carries the Bool edge with the pass's provisional union
+	// folded in (value readers ignore it: their answer is the state's raw value).
+	const KeshInputAction *mirror_gate(const StringName &p_action, const char *p_reader, KeshInputAction::Type p_type_a, KeshInputAction::Type p_type_b, const KeshActionStateTransaction *p_pass, bool &r_active) const;
+	// Reader bodies behind the mirror pairs (a null pass answers committed state only).
+	double polled_action_value(const StringName &p_action, const KeshActionStateTransaction *p_pass) const;
+	Vector2 polled_action_vector(const StringName &p_action, const KeshActionStateTransaction *p_pass) const;
+	double polled_action_axis_value(const StringName &p_action, int p_axis, const KeshActionStateTransaction *p_pass) const;
 	bool index_exclusivity_conflict(Viewport *p_viewport, int p_player_index) const;
 
 	KeshPlayer() = default; // raw script ghosts stay inert: only a Game seats a Player

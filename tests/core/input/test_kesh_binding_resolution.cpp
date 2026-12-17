@@ -140,7 +140,9 @@ TEST_CASE("[Kesh][BindingResolution] a Filter NONE action is a blocker, not a wi
 
 TEST_CASE("[Kesh][BindingResolution] each Logical Axis leg counts as its own chord") {
 	KeshActionRegistry registry;
-	registry.register_action(make_action("kesh_br_axis"), "test");
+	Ref<KeshInputAction> axis_asset = make_action("kesh_br_axis");
+	axis_asset->set_type(KeshInputAction::Type::AXIS_1D); // R18 shape law (S8e door): Logical Axis rows bind only Axis-shaped Actions
+	registry.register_action(axis_asset, "test");
 	KeshInputBindings bindings;
 	bindings.set_registry(&registry);
 	String error;

@@ -9,7 +9,9 @@
 #include "core/input/kesh_action_event.h"
 #include "core/input/kesh_action_registry.h"
 #include "core/input/kesh_action_state_transaction.h"
+#include "core/input/kesh_axis_fold.h"
 #include "core/input/kesh_input_bindings.h"
+#include "core/input/kesh_input_rest.h"
 #include "core/object/class_db.h"
 #include "core/os/os.h"
 
@@ -99,6 +101,79 @@ bool event_reads_as_repeat(const Ref<InputEvent> &p_event) {
 		return true;
 	}
 	return p_event->is_kesh_pump_repeat();
+}
+
+// The contribution's value from the arriving event and the winning row: pad
+// Motion is the only analog answer in this system - every other event kind
+// presses with presence. The Binding shapes it - participation gates on raw,
+// sensitivity scales, and the key's own Multiplier aims it at its Axis
+// components.
+KeshAxisContribution contribution_axis_from_event(const Ref<InputEvent> &p_event, const KeshInputChord &p_chord, const KeshBinding &p_binding) {
+	KeshAxisContribution axis;
+	axis.raw = 1.0; // digital press: presence is the answer
+	Ref<InputEventJoypadMotion> motion = p_event;
+	if (motion.is_valid()) {
+		axis.raw = motion->get_axis_value();
+	}
+
+	const KeshBindingSettings &settings = p_binding.config.get_settings();
+	axis.deadzone = settings.deadzone;
+	axis.sensitivity = settings.sensitivity;
+
+	const KeshLogicalAxis &legs = p_binding.config.get_axis();
+	for (int i = 0; i < legs.get_input_count(); i++) {
+		if (legs.get_input(i).input == p_chord.source) {
+			axis.multiplier = legs.get_input(i).vector; // this key's own Multiplier
+			break;
+		}
+	}
+	return axis;
+}
+
+// The value domain: an Axis asset's answer is its composed value. Edge derivation
+// splits by declared range (R24): SIGNED Axes are value-derived (a composed zero
+// deactivates, a recomposed nonzero activates); UNSIGNED Axes keep the presence
+// law - press may activate, release may deactivate, never the reverse. Bool and
+// Stateless answers stay presence-driven, exactly as shipped.
+bool is_value_asset(const Ref<KeshInputAction> &p_action) {
+	if (!p_action.is_valid()) {
+		return false;
+	}
+	const KeshInputAction::Type type = p_action->get_type();
+	return type == KeshInputAction::Type::AXIS_1D || type == KeshInputAction::Type::AXIS_2D;
+}
+
+bool derives_edges_from_value(const Ref<KeshInputAction> &p_action) {
+	return is_value_asset(p_action) && p_action->get_axis_range() == KeshInputAction::AxisRange::SIGNED;
+}
+
+// The declared range at the fold's output: values inside the range stay raw, only
+// overshoot moves - a bipolar raw on an UNSIGNED row floors at zero, an over-driven
+// Multiplier caps at the magnitude. Composed answers and departing event payloads
+// both pass through here, so nothing on the wire exceeds the range the asset speaks.
+Vector2 clamp_to_range(const Vector2 &p_value, const Ref<KeshInputAction> &p_asset) {
+	if (!is_value_asset(p_asset)) {
+		return p_value;
+	}
+	const real_t magnitude = MAX(p_asset->get_axis_magnitude(), 0.0);
+	if (p_asset->get_axis_range() == KeshInputAction::AxisRange::UNSIGNED) {
+		return Vector2(CLAMP(p_value.x, 0.0, magnitude), CLAMP(p_value.y, 0.0, magnitude));
+	}
+	return Vector2(CLAMP(p_value.x, -magnitude, magnitude), CLAMP(p_value.y, -magnitude, magnitude));
+}
+
+const char *action_type_name(KeshInputAction::Type p_type) {
+	switch (p_type) {
+		case KeshInputAction::Type::STATELESS:
+			return "Stateless";
+		case KeshInputAction::Type::BOOL:
+			return "Bool";
+		case KeshInputAction::Type::AXIS_1D:
+			return "Axis1D";
+		case KeshInputAction::Type::AXIS_2D:
+			return "Axis2D";
+	}
+	return "Unknown";
 }
 
 } // namespace KeshPlayerPrivate
@@ -205,6 +280,104 @@ const KeshActionState *KeshPlayer::find_action_state(const StringName &p_action)
 	return action_states.getptr(p_action);
 }
 
+Vector2 KeshPlayer::compose_action_value(const StringName &p_action) const
+{
+	Vector<KeshAxisContribution> live;
+	Ref<KeshInputAction> asset;
+	for (const KeyValue<KeshInputChord, EstablishedContribution> &entry : contributions) {
+		if (entry.value.binding.action.is_valid() && entry.value.binding.action->get_action_name() == p_action) {
+			live.push_back(entry.value.axis);
+			if (asset.is_null()) {
+				asset = entry.value.binding.action; // R22: same name is the same asset - one row declares the range
+			}
+		}
+	}
+
+	// The clamp is derivation at the Action (R24): the composed value never
+	// exceeds the range the asset declares.
+	return KeshPlayerPrivate::clamp_to_range(kesh_fold_axis_values(live), asset);
+}
+
+const KeshInputAction *KeshPlayer::mirror_gate(const StringName &p_action, const char *p_reader, KeshInputAction::Type p_type_a, KeshInputAction::Type p_type_b, const KeshActionStateTransaction *p_pass, bool &r_active) const
+{
+	r_active = false;
+	KeshActionRegistry *registry = (game != nullptr) ? game->get_action_registry() : nullptr;
+	const Ref<KeshInputAction> asset = registry != nullptr ? registry->find_action(p_action) : Ref<KeshInputAction>();
+	if (!asset.is_valid()) {
+		ERR_PRINT(vformat("%s('%s'): the name is not in the Action Registry, so no answer exists to read; the read returns NAN and never fabricates a rest.", String(p_reader), String(p_action)));
+		return nullptr;
+	}
+	const KeshInputAction::Type type = asset->get_type();
+	if (type == KeshInputAction::Type::STATELESS) {
+		ERR_PRINT(vformat("%s('%s'): Stateless Actions answer with pulses and retain nothing - polling one is an error (R20); the read returns NAN.", String(p_reader), String(p_action)));
+		return nullptr;
+	}
+	if (type != p_type_a && type != p_type_b) {
+		ERR_PRINT(vformat("%s('%s'): the Action is %s, which this reader does not answer; the read returns NAN.", String(p_reader), String(p_action), String(KeshPlayerPrivate::action_type_name(type))));
+		return nullptr;
+	}
+	if (type == KeshInputAction::Type::BOOL) {
+		r_active = p_pass != nullptr ? p_pass->queries_activation(this, p_action) : is_state_pressed(p_action);
+	}
+	return asset.ptr();
+}
+
+double KeshPlayer::polled_action_value(const StringName &p_action, const KeshActionStateTransaction *p_pass) const
+{
+	bool active = false;
+	const KeshInputAction *asset = mirror_gate(p_action, "get_action_value", KeshInputAction::Type::BOOL, KeshInputAction::Type::AXIS_1D, p_pass, active);
+	if (asset == nullptr) {
+		return NAN;
+	}
+	if (asset->get_type() == KeshInputAction::Type::BOOL) {
+		return active ? 1.0 : 0.0; // the Bool mirror answers its edge: presence carries no value (S8b)
+	}
+	const KeshActionState *state = find_action_state(p_action);
+	return state != nullptr ? state->value.x : 0.0; // a registered question no live Binding reaches is at rest, and rest is truth
+}
+
+Vector2 KeshPlayer::polled_action_vector(const StringName &p_action, const KeshActionStateTransaction *p_pass) const
+{
+	bool active = false;
+	const KeshInputAction *asset = mirror_gate(p_action, "get_action_vector", KeshInputAction::Type::AXIS_2D, KeshInputAction::Type::AXIS_2D, p_pass, active);
+	if (asset == nullptr) {
+		return Vector2(NAN, NAN);
+	}
+	const KeshActionState *state = find_action_state(p_action);
+	return state != nullptr ? state->value : Vector2(); // RAW: the state holds the composed answer inside the declared range, unnormalized (R23)
+}
+
+double KeshPlayer::polled_action_axis_value(const StringName &p_action, int p_axis, const KeshActionStateTransaction *p_pass) const
+{
+	bool active = false;
+	const KeshInputAction *asset = mirror_gate(p_action, "get_action_axis_value", KeshInputAction::Type::AXIS_1D, KeshInputAction::Type::AXIS_2D, p_pass, active);
+	if (asset == nullptr) {
+		return NAN;
+	}
+	const int last_axis = asset->get_type() == KeshInputAction::Type::AXIS_2D ? 1 : 0; // the component question: Axis1D speaks only x
+	if (p_axis < 0 || p_axis > last_axis) {
+		ERR_PRINT(vformat("get_action_axis_value('%s', %d): the component does not exist on a %s Action; the read returns NAN.", String(p_action), p_axis, String(KeshPlayerPrivate::action_type_name(asset->get_type()))));
+		return NAN;
+	}
+	const KeshActionState *state = find_action_state(p_action);
+	if (state == nullptr) {
+		return 0.0;
+	}
+	return p_axis == 0 ? state->value.x : state->value.y;
+}
+
+double KeshPlayer::get_action_value(const StringName &p_action) const { return polled_action_value(p_action, nullptr); }
+
+Vector2 KeshPlayer::get_action_vector(const StringName &p_action) const { return polled_action_vector(p_action, nullptr); }
+
+double KeshPlayer::get_action_axis_value(const StringName &p_action, int p_axis) const { return polled_action_axis_value(p_action, p_axis, nullptr); }
+
+double KeshPlayer::get_pass_action_value(const StringName &p_action, const KeshActionStateTransaction &p_pass) const { return polled_action_value(p_action, &p_pass); }
+
+Vector2 KeshPlayer::get_pass_action_vector(const StringName &p_action, const KeshActionStateTransaction &p_pass) const { return polled_action_vector(p_action, &p_pass); }
+
+double KeshPlayer::get_pass_action_axis_value(const StringName &p_action, int p_axis, const KeshActionStateTransaction &p_pass) const { return polled_action_axis_value(p_action, p_axis, &p_pass); }
+
 bool KeshPlayer::is_awaiting_fresh_press(const StringName &p_action) const
 {
 	return fresh_press_actions.has(p_action);
@@ -285,12 +458,16 @@ Vector<Ref<KeshActionEvent>> KeshPlayer::resolve_event(const Ref<InputEvent> &p_
 		// never provisions. A responder already answering the Action re-fires - the
 		// notice touches no state; a non-responder never sees the repeat at all.
 		if (exact_winner && binding->action->is_responder() && is_state_pressed(action)) {
-			resolved.push_back(KeshActionEvent::create(action, Ref<KeshPlayer>(this), p_event, *binding, true, true));
+			const Vector2 fired_value = KeshPlayerPrivate::is_value_asset(binding->action) ? compose_action_value(action) : Vector2();
+			resolved.push_back(KeshActionEvent::create(action, Ref<KeshPlayer>(this), p_event, *binding, true, true, fired_value)); // a re-fire is not value-blind
 		}
 		return resolved;
 	}
 
 	if (!pressed) {
+		if (!kesh_retires_on(chord.source, pressed)) {
+			return resolved; // a Source with no rest: a value reading never speaks to the ledger, the state, or the wait (spec:351-353)
+		}
 		// The deactivation lane: release is information, never a contended
 		// resource, so it applies to the committed state right now and the
 		// retirement notifies exactly like the activation did. After establishment
@@ -318,19 +495,43 @@ Vector<Ref<KeshActionEvent>> KeshPlayer::resolve_event(const Ref<InputEvent> &p_
 			// same Action - a second chord still held - keeps the state active and
 			// silent, and a contribution that never activated retires in silence.
 			HashMap<StringName, KeshBinding> retiring_answered; // Action -> first retiring row: the notice carrier
+			HashMap<StringName, Vector2> retiring_value; // Action -> the retiring contribution's own folded value (e6)
 			for (const KeshInputChord &established : retiring) {
 				const EstablishedContribution contribution = contributions[established]; // copy: the entry goes away with the retirement
 				contributions.erase(established);
 				if (contribution.binding.action.is_valid() && !retiring_answered.has(contribution.binding.action->get_action_name())) {
 					retiring_answered.insert(contribution.binding.action->get_action_name(), contribution.binding);
+					Vector<KeshAxisContribution> single;
+					single.push_back(contribution.axis);
+					retiring_value.insert(contribution.binding.action->get_action_name(),
+							KeshPlayerPrivate::clamp_to_range(kesh_fold_axis_values(single), contribution.binding.action)); // what this contribution itself was saying, inside the declared range
 				}
 			}
 			for (const KeyValue<StringName, KeshBinding> &entry : retiring_answered) {
-				if (contributions_hold_action(entry.key)) {
-					continue; // another chord still holds this Action active
+				const bool value_domain = KeshPlayerPrivate::is_value_asset(entry.value.action);
+				if (!value_domain && contributions_hold_action(entry.key)) {
+					continue; // presence: another chord still holds this Action active
 				}
-				if (release_committed(entry.key, Engine::get_singleton()->get_frames_drawn())) {
-					resolved.push_back(KeshActionEvent::create(entry.key, Ref<KeshPlayer>(this), p_event, entry.value, false));
+
+				Vector2 composed;
+				bool new_active = contributions_hold_action(entry.key);
+				if (value_domain) {
+					composed = compose_action_value(entry.key);
+					if (KeshPlayerPrivate::derives_edges_from_value(entry.value.action)) {
+						new_active = composed != Vector2() || (new_active && entry.value.action->is_active_if_any_contribution());
+					} // else UNSIGNED: presence law - holding answers, release of a held row says nothing
+					update_state_value(entry.key, composed);
+				}
+
+				if (new_active && !p_transaction.queries_activation(this, entry.key)) {
+					// The release un-cancelled the composition: still an activation,
+					// so D7 rules it provisional like any other.
+					p_transaction.provision_activation(this, entry.key);
+					resolved.push_back(KeshActionEvent::create(entry.key, Ref<KeshPlayer>(this), p_event, entry.value, true, false, composed));
+				} else if (!new_active && edge_committed(entry.key, false, Engine::get_singleton()->get_frames_drawn())) {
+					// e6: the deactivation carries the RETIRING contribution's value, not the emptied fold.
+					const Vector2 *departing = value_domain ? retiring_value.getptr(entry.key) : nullptr;
+					resolved.push_back(KeshActionEvent::create(entry.key, Ref<KeshPlayer>(this), p_event, entry.value, false, false, departing != nullptr ? *departing : Vector2()));
 				}
 			}
 			return resolved;
@@ -346,7 +547,14 @@ Vector<Ref<KeshActionEvent>> KeshPlayer::resolve_event(const Ref<InputEvent> &p_
 		if (exact_winner && !KeshPlayerPrivate::event_reads_as_repeat(p_event)) {
 			fresh_press_actions.erase(action); // the chord made a full round trip: Fresh Press is satisfied
 			if (!contributions_hold_action(action) && release_committed(action, Engine::get_singleton()->get_frames_drawn())) {
-				resolved.push_back(KeshActionEvent::create(action, Ref<KeshPlayer>(this), p_event, *binding, false));
+				Vector2 retired_value;
+				if (kesh_activity_type_of(chord.source) == KeshInputActivityType::INSTANTANEOUS && KeshPlayerPrivate::is_value_asset(binding->action)) {
+					// e6 over a contribution that was never kept: the tail carries the tick's own value.
+					Vector<KeshAxisContribution> single;
+					single.push_back(KeshPlayerPrivate::contribution_axis_from_event(p_event, chord, *binding));
+					retired_value = KeshPlayerPrivate::clamp_to_range(kesh_fold_axis_values(single), binding->action);
+				}
+				resolved.push_back(KeshActionEvent::create(action, Ref<KeshPlayer>(this), p_event, *binding, false, false, retired_value));
 			}
 		}
 		return resolved;
@@ -356,19 +564,56 @@ Vector<Ref<KeshActionEvent>> KeshPlayer::resolve_event(const Ref<InputEvent> &p_
 		return resolved; // nothing answers the press, or the winning row's asset died mid-pass
 	}
 
+	if (kesh_activity_type_of(chord.source) == KeshInputActivityType::INSTANTANEOUS) {
+		// Each tick is an activation pulse (spec:354-355): the ledger never holds it,
+		// so a discarded pass leaves literally nothing behind, and the tail retires
+		// the edge through the round-trip lane above. The pulse precedes the Fresh
+		// Press guard because an instantaneous Source is never held across
+		// registration: every tick is fresh intent (R19 speaks to held chords).
+		if (!p_transaction.queries_activation(this, action)) {
+			p_transaction.provision_activation(this, action); // D7 rules the pulse like any other activation
+			Vector2 pulse_value;
+			if (KeshPlayerPrivate::is_value_asset(binding->action)) {
+				Vector<KeshAxisContribution> single;
+				single.push_back(KeshPlayerPrivate::contribution_axis_from_event(p_event, chord, *binding));
+				pulse_value = KeshPlayerPrivate::clamp_to_range(kesh_fold_axis_values(single), binding->action);
+			}
+			resolved.push_back(KeshActionEvent::create(action, Ref<KeshPlayer>(this), p_event, *binding, true, false, pulse_value));
+		}
+		return resolved; // a second tick on an active Action is redelivered state: silent
+	}
+
 	if (fresh_press_actions.has(action)) {
 		return resolved; // R19: a chord that came back while held stays mute until released and pressed again
 	}
 
-	const EstablishedContribution established { chord, *binding };
+	const EstablishedContribution established { chord, *binding, KeshPlayerPrivate::contribution_axis_from_event(p_event, chord, *binding) };
 	contributions.insert(chord, established); // establishment: the ledger decides membership release from here
-	if (!is_state_pressed(action) && !p_transaction.queries_activation(this, action)) {
-		p_transaction.provision_activation(this, action); // D7: provisional until the commit boundary
-		resolved.push_back(KeshActionEvent::create(action, Ref<KeshPlayer>(this), p_event, *binding, true)); // "down" rides the inactive-to-active edge
+
+	const bool value_domain = KeshPlayerPrivate::is_value_asset(binding->action);
+	Vector2 composed;
+	bool new_active = true; // the presence law: an establishing press answers - Bool, UNSIGNED and the flag home
+	if (value_domain) {
+		composed = compose_action_value(action);
+		if (KeshPlayerPrivate::derives_edges_from_value(binding->action)) {
+			new_active = composed != Vector2() || (binding->action->is_active_if_any_contribution() && contributions_hold_action(action));
+		} // else UNSIGNED: the press always answers (spec: never the reverse) and the value still rides along
+		update_state_value(action, composed); // value is information: it lands whether or not an edge follows
 	}
-	// A fresh press of an Action already active (or provisioning this pass) is a
-	// new contribution the ledger adopts in silence: the state machine has no
-	// activation edge to broadcast.
+
+	if (new_active && !p_transaction.queries_activation(this, action)) {
+		p_transaction.provision_activation(this, action); // D7: provisional until the commit boundary - value-derived edges included
+		resolved.push_back(KeshActionEvent::create(action, Ref<KeshPlayer>(this), p_event, *binding, true, false, composed)); // "down" rides the inactive-to-active edge
+	} else if (!new_active && p_transaction.queries_activation(this, action)) {
+		// The press cancelled the composition: a cross-edge licensed because at
+		// least two live contributions compose the zero - a lone contribution
+		// never does, exact zero is never live. Deactivation is immediate.
+		if (edge_committed(action, false, Engine::get_singleton()->get_frames_drawn())) {
+			resolved.push_back(KeshActionEvent::create(action, Ref<KeshPlayer>(this), p_event, *binding, false, false, composed));
+		}
+	}
+	// A fresh press with the answer unchanged (still active, composing the same
+	// as before) is a new contribution the ledger adopts in silence.
 	return resolved;
 }
 
@@ -379,7 +624,7 @@ bool KeshPlayer::carries_release(const Ref<InputEvent> &p_event)
 	if (p_event.is_null() || !KeshPlayerPrivate::chord_from_event(p_event, chord, pressed)) {
 		return false; // this event kind carries no chord to retire with
 	}
-	return !pressed;
+	return kesh_retires_on(chord.source, pressed); // one retirement law: kesh_input_rest (S8c)
 }
 
 void KeshPlayer::collect_pump_ticks(Vector<Ref<InputEvent>> &r_ticks)
@@ -440,12 +685,34 @@ void KeshPlayer::collect_pump_ticks(Vector<Ref<InputEvent>> &r_ticks)
 
 bool KeshPlayer::release_committed(const StringName &p_action, uint64_t p_frame)
 {
+	return edge_committed(p_action, false, p_frame);
+}
+
+bool KeshPlayer::edge_committed(const StringName &p_action, bool p_new_active, uint64_t p_frame)
+{
 	KeshActionState *state = action_states.getptr(p_action);
-	if (state != nullptr && state->pressed) {
-		state->set_pressed(false, p_frame);
-		return true; // active-to-inactive: the state machine's deactivation edge
+	if (state != nullptr && state->pressed != p_new_active) {
+		state->set_pressed(p_new_active, p_frame);
+		return true; // a real transition either way: the state machine speaks
 	}
-	return false; // nothing was active: the binding's release says nothing to broadcast
+	return false; // unchanged: this recomposition says nothing to broadcast
+}
+
+void KeshPlayer::update_state_value(const StringName &p_action, const Vector2 &p_value)
+{
+	if (KeshActionState *state = action_states.getptr(p_action)) {
+		state->set_value(p_value); // value is information: immediate, silent, and never a fabricated state
+	}
+}
+
+bool KeshPlayer::answers_value_domain(const StringName &p_action) const
+{
+	for (const KeyValue<KeshInputChord, EstablishedContribution> &entry : contributions) {
+		if (entry.value.binding.action.is_valid() && entry.value.binding.action->get_action_name() == p_action) {
+			return KeshPlayerPrivate::is_value_asset(entry.value.binding.action); // R22: same name is the same asset - any live row answers
+		}
+	}
+	return false; // no live row: the presence domain answers
 }
 
 bool KeshPlayer::contributions_hold_action(const StringName &p_action) const
@@ -471,13 +738,16 @@ bool KeshPlayer::resolves_event_to(const Ref<InputEvent> &p_event, const StringN
 
 void KeshPlayer::apply_committed_activation(const StringName &p_action, uint64_t p_frame)
 {
+	const Vector2 composed = answers_value_domain(p_action) ? compose_action_value(p_action) : Vector2(); // the fold re-read at the boundary: a move between provision and commit lands
 	KeshActionState *state = action_states.getptr(p_action);
 	if (state != nullptr) {
 		state->set_pressed(true, p_frame);
+		state->set_value(composed);
 		return;
 	}
 	KeshActionState fresh;
 	fresh.set_pressed(true, p_frame);
+	fresh.set_value(composed);
 	action_states.insert(p_action, fresh);
 }
 
@@ -581,8 +851,17 @@ void KeshPlayer::reconcile()
 	}
 	const uint64_t reconcile_frame = Engine::get_singleton()->get_frames_drawn();
 	for (const KeyValue<StringName, KeshBinding> &entry : dropped) {
-		if (!contributions_hold_action(entry.key) && release_committed(entry.key, reconcile_frame)) {
-			// Made inactive by the rebuild itself: the state machine announces its
+		const bool value_domain = KeshPlayerPrivate::is_value_asset(entry.value.action);
+		bool still_holds = contributions_hold_action(entry.key);
+		if (value_domain) {
+			const Vector2 composed = compose_action_value(entry.key);
+			update_state_value(entry.key, composed); // value is information: refreshed even while the Action stays held
+			if (KeshPlayerPrivate::derives_edges_from_value(entry.value.action)) {
+				still_holds = still_holds && (composed != Vector2() || entry.value.action->is_active_if_any_contribution());
+			} // UNSIGNED: presence law - a held row survives the rebuild whatever the fold says
+		}
+		if (!still_holds && release_committed(entry.key, reconcile_frame)) {
+			// Made inactive by the rebuild (or by the fold): the state machine announces its
 			// own deactivation. There is no source event - the structural change is
 			// the cause - so the notice carries the ledger's row and a null event.
 			broadcast_notify(KeshActionEvent::create(entry.key, Ref<KeshPlayer>(this), Ref<InputEvent>(), entry.value, false));
@@ -659,6 +938,9 @@ void KeshPlayer::_bind_methods()
 	ClassDB::bind_method(D_METHOD("remove_action_list", "action_list"), &KeshPlayer::remove_action_list);
 	ClassDB::bind_method(D_METHOD("has_action_list", "action_list"), &KeshPlayer::has_action_list);
 	ClassDB::bind_method(D_METHOD("get_stack_entries"), &KeshPlayer::get_stack_entries);
+	ClassDB::bind_method(D_METHOD("get_action_value", "action_name"), &KeshPlayer::get_action_value);
+	ClassDB::bind_method(D_METHOD("get_action_vector", "action_name"), &KeshPlayer::get_action_vector);
+	ClassDB::bind_method(D_METHOD("get_action_axis_value", "action_name", "axis"), &KeshPlayer::get_action_axis_value);
 	ClassDB::bind_method(D_METHOD("add_notify_consumer", "consumer", "priority"), &KeshPlayer::add_notify_consumer);
 	ClassDB::bind_method(D_METHOD("is_state_pressed", "action"), &KeshPlayer::is_state_pressed);
 }

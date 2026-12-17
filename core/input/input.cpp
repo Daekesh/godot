@@ -40,6 +40,10 @@
 #include "core/object/callable_mp.h"
 // @KESH_CHANGE - END
 #include "core/os/os.h"
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the script poll mirrors call the Player and the pass transaction (value layer S8d)
+#include "core/gameplay/kesh_player.h"
+#include "core/input/kesh_action_state_transaction.h"
+// @KESH_CHANGE - END
 
 #ifdef DEV_ENABLED
 #include "core/os/thread.h"
@@ -261,6 +265,9 @@ void Input::_bind_methods() {
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: action layer script-visible surface
 	ClassDB::bind_method(D_METHOD("get_action_instance", "action_name"), &Input::get_action_instance);
 	ClassDB::bind_method(D_METHOD("get_registered_action_names"), &Input::get_registered_action_names);
+	ClassDB::bind_method(D_METHOD("get_action_value", "action_name"), &Input::get_action_value);
+	ClassDB::bind_method(D_METHOD("get_action_vector", "action_name"), &Input::get_action_vector);
+	ClassDB::bind_method(D_METHOD("get_action_axis_value", "action_name", "axis"), &Input::get_action_axis_value);
 // @KESH_CHANGE - END
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: config layer script-visible surface
 	ClassDB::bind_method(D_METHOD("get_action_list", "list_name"), &Input::get_action_list);
@@ -926,6 +933,37 @@ void Input::restore_action_binding_defaults(const Ref<KeshActionList> &p_list, c
 void Input::restore_action_list_defaults(const Ref<KeshActionList> &p_list) {
 	input_bindings.restore_list_defaults(p_list);
 	emit_signal(SNAME("input_bindings_changed"));
+}
+// @KESH_CHANGE - END
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: script poll mirrors and the D4 query context (value layer S8d)
+void Input::set_kesh_query_context(KeshPlayer *p_player, KeshActionStateTransaction *p_transaction) {
+	kesh_query_player = p_player;
+	kesh_query_transaction = p_transaction;
+}
+
+double Input::get_action_value(const StringName &p_action) const {
+	if (kesh_query_player == nullptr) {
+		ERR_PRINT(vformat("Input::get_action_value('%s'): no routing pass is resolving a Player, so no context answers the poll; NAN is returned and never a lying 0. Poll the Action through its KeshPlayer mirror.", String(p_action)));
+		return NAN;
+	}
+	return kesh_query_player->get_pass_action_value(p_action, *kesh_query_transaction);
+}
+
+Vector2 Input::get_action_vector(const StringName &p_action) const {
+	if (kesh_query_player == nullptr) {
+		ERR_PRINT(vformat("Input::get_action_vector('%s'): no routing pass is resolving a Player, so no context answers the poll; NAN is returned and never a lying zero vector. Poll the Action through its KeshPlayer mirror.", String(p_action)));
+		return Vector2(NAN, NAN);
+	}
+	return kesh_query_player->get_pass_action_vector(p_action, *kesh_query_transaction);
+}
+
+double Input::get_action_axis_value(const StringName &p_action, int p_axis) const {
+	if (kesh_query_player == nullptr) {
+		ERR_PRINT(vformat("Input::get_action_axis_value('%s', %d): no routing pass is resolving a Player, so no context answers the poll; NAN is returned and never a lying 0. Poll the Action through its KeshPlayer mirror.", String(p_action), p_axis));
+		return NAN;
+	}
+	return kesh_query_player->get_pass_action_axis_value(p_action, p_axis, *kesh_query_transaction);
 }
 // @KESH_CHANGE - END
 

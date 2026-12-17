@@ -47,6 +47,11 @@
 
 class GamepadMotion;
 
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: forward declarations for the D4 query context the script poll mirrors route through (value layer S8d)
+class KeshPlayer;
+class KeshActionStateTransaction;
+// @KESH_CHANGE - END
+
 namespace InputClassEnums {
 // Keep synced with DisplayServerEnums::MouseMode enum.
 enum MouseMode : int {
@@ -255,6 +260,8 @@ private:
 	KeshDeviceRegistry device_registry;
 	KeshActionRegistry action_registry;
 	KeshInputBindings input_bindings;
+	KeshPlayer *kesh_query_player = nullptr;                      // D4 query context (S8d): set only while a consume pass resolves
+	KeshActionStateTransaction *kesh_query_transaction = nullptr; // the open pass's transaction: its provisional activations read active
 	void _kesh_on_joy_connection_changed(int p_idx, bool p_connected);
 // @KESH_CHANGE - END
 
@@ -440,6 +447,13 @@ public:
 	void remove_action_binding(const Ref<KeshActionList> &p_list, const StringName &p_action, const Dictionary &p_config);
 	void restore_action_binding_defaults(const Ref<KeshActionList> &p_list, const StringName &p_action, int p_player_index);
 	void restore_action_list_defaults(const Ref<KeshActionList> &p_list);
+// @KESH_CHANGE - END
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: script poll mirrors hosted here (value layer S8d): mid-pass polls route through the resolving Player; a context-less poll is a logged developer error (D4)
+	void set_kesh_query_context(KeshPlayer *p_player, KeshActionStateTransaction *p_transaction); // engine-internal: Viewport's routing pass only
+	double get_action_value(const StringName &p_action) const;   // the resolving Player's Bool 1/0 or Axis1D composed x
+	Vector2 get_action_vector(const StringName &p_action) const; // the resolving Player's Axis2D composed answer
+	double get_action_axis_value(const StringName &p_action, int p_axis) const; // component read
 // @KESH_CHANGE - END
 
 	Vector3 get_gravity() const;

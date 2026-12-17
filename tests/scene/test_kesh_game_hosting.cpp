@@ -50,10 +50,15 @@ public:
 	Vector<String> *log = nullptr;
 	Ref<KeshActionEvent> last_event; // the routing test inspects what the seat received
 	bool source_answers_action = false; // the D4-minimal in-pass answer, sampled during the broadcast
+	const char *facade_action = nullptr; // S8d: when set, the seat polls the Input facade mid-pass
+	double facade_value = NAN;
 
 	virtual bool consume_action(const Ref<KeshActionEvent> &p_action_event) override {
 		if (log != nullptr) {
 			log->push_back(vformat("action:%d", id));
+		}
+		if (facade_action != nullptr) {
+			facade_value = Input::get_singleton()->get_action_value(StringName(facade_action)); // the mid-pass facade sample (S8d)
 		}
 		last_event = p_action_event;
 		source_answers_action = p_action_event.is_valid() && p_action_event->get_source_event().is_valid() &&
@@ -71,6 +76,9 @@ public:
 	virtual bool consume_input(const Ref<InputEvent> &p_event) override {
 		if (log != nullptr) {
 			log->push_back(vformat("state:%d", id));
+		}
+		if (facade_action != nullptr) {
+			facade_value = Input::get_singleton()->get_action_value(StringName(facade_action)); // the mid-pass facade sample, Barrier leg (S8d)
 		}
 		return halt_state;
 	}
@@ -928,8 +936,11 @@ TEST_CASE("[SceneTree][KeshGame] the Frame Refresh pump ticks covered Axes, stil
 	KeshActionRegistry registry;
 	Ref<KeshInputAction> move = make_action("pump_move"); // the responder re-fires on still ticks
 	move->set_responder(true);
+	move->set_type(KeshInputAction::Type::AXIS_1D); // R18 shape law (S8e door): Logical Axis rows bind only Axis-shaped Actions
 	registry.register_action(move, "test");
-	registry.register_action(make_action("pump_slow"), "test"); // the non-responder never sees still ticks
+	Ref<KeshInputAction> slow = make_action("pump_slow"); // the non-responder never sees still ticks
+	slow->set_type(KeshInputAction::Type::AXIS_1D);
+	registry.register_action(slow, "test");
 	KeshInputBindings bindings;
 	bindings.set_registry(&registry);
 	String error;
@@ -1015,6 +1026,77 @@ TEST_CASE("[SceneTree][KeshGame] the Frame Refresh pump ticks covered Axes, stil
 	tree->set_current_game(Ref<KeshGame>());
 	tree->set_is_game_tree(false);
 	Input::get_singleton()->get_device_registry().disconnect_device(pad_id);
+}
+
+TEST_CASE("[SceneTree][KeshGame] the Input facade answers mid-pass polls through the resolving Player") {
+	SceneTree *tree = SceneTree::get_singleton();
+	Window *root = tree->get_root().ptr();
+	tree->set_is_game_tree(true);
+
+	// Both surfaces ship bound for script callers.
+	CHECK(Input::get_singleton()->has_method("get_action_value"));
+	CHECK(Input::get_singleton()->has_method("get_action_vector"));
+	CHECK(Input::get_singleton()->has_method("get_action_axis_value"));
+
+	KeshActionRegistry registry;
+	registry.register_action(make_action("jump"), "test");
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	String error;
+	Ref<KeshActionList> list = make_list("jump", 41);
+	REQUIRE(bindings.register_list(list, error));
+
+	Ref<KeshGame> game;
+	game.instantiate();
+	game->set_input_bindings(&bindings);
+	game->set_action_registry(&registry);
+	tree->set_current_game(game);
+
+	Ref<KeshPlayer> player = game->create_player(0);
+	Ref<KeshUser> user = Engine::get_singleton()->create_user();
+	user->set_input_device(Input::get_singleton()->get_keyboard_mouse_instance());
+	player->set_user(user);
+	player->add_action_list(list, 0);
+	tree->set_player_viewport(player, root);
+	game->drain_pending_mutations();
+	CHECK(player->has_method("get_action_value")); // the Player mirror is the context-less poll's legitimate home
+
+	// Outside any pass the facade has no Player to answer from: a logged
+	// developer error returning NAN, never a fabricated rest (D4).
+	CHECK(std::isnan(Input::get_singleton()->get_action_value("jump")));
+
+	root->push_input(key_event(41, false), true); // the R19 warm-up release
+
+	// The UI action loop runs inside the transaction: mid-pass, the facade reads
+	// the provisional union while Commit has not yet run.
+	Ref<SeatProbe> ui_seat = make_seat_probe(1, nullptr);
+	ui_seat->facade_action = "jump";
+	Ref<SeatProbe> barrier = make_seat_probe(2, nullptr);
+	barrier->facade_action = "jump";
+	Ref<KeshInputRegistration> h_ui = root->add_input_pre_hook(ui_seat, 0);
+	Ref<KeshInputRegistration> h_barrier = root->add_input_state_responder(barrier, 0);
+
+	root->push_input(key_event(41, true), true);
+	CHECK(ui_seat->facade_value == doctest::Approx(1.0)); // provisional, seen from inside the pass
+	CHECK(player->get_action_value("jump") == doctest::Approx(1.0)); // and committed at the boundary the pass still owns
+
+	// The pass's tail clears the context: the same poll is an error again.
+	CHECK(std::isnan(Input::get_singleton()->get_action_value("jump")));
+	root->push_input(key_event(41, false), true); // release
+
+	// The sole discard clears too: the Barrier halts after Resolution, reads the
+	// provisional activation through the facade, and the discard still lands -
+	// committed state never activated, context gone.
+	barrier->halt_state = true;
+	root->push_input(key_event(41, true), true);
+	CHECK(barrier->facade_value == doctest::Approx(1.0)); // sampled inside the doomed pass
+	CHECK_FALSE(player->is_state_pressed("jump")); // the provisional activation died uncommitted
+	CHECK(std::isnan(Input::get_singleton()->get_action_value("jump"))); // no halt path strands the context
+	barrier->halt_state = false;
+
+	tree->set_player_viewport(player, nullptr);
+	tree->set_current_game(Ref<KeshGame>());
+	tree->set_is_game_tree(false);
 }
 
 } // namespace TestKeshGameHosting
