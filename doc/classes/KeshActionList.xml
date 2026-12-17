@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="KeshActionList" inherits="Resource" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		A named set of Actions with their default bindings; the unit of registration and stacking.
+	</brief_description>
+	<description>
+		Build a list (script or resource), register it once with [method Input.register_action_list] - which defines its Action names process-wide - then stack it on each Player that should resolve it with [method KeshPlayer.add_action_list]. Registration alone makes nothing resolve: a Player without the list on its stack never hears the Actions.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="add_entry">
+			<return type="bool" />
+			<param index="0" name="action" type="StringName" />
+			<param index="1" name="default_bindings" type="Array" />
+			<description>
+				Adds an entry defining [param action] with [param default_bindings], one Dictionary per binding row: [code]source_type[/code], [code]source_code[/code], [code]modifiers[/code], [code]player_index[/code], and the row shape keys ([code]deadzone[/code], [code]sensitivity[/code], [code]axis[/code]). The name must not be registered to a different Action.
+			</description>
+		</method>
+		<method name="get_action_names" qualifiers="const">
+			<return type="PackedStringArray" />
+			<description>
+				Every Action name this list defines.
+			</description>
+		</method>
+		<method name="get_default_binding_count" qualifiers="const">
+			<return type="int" />
+			<param index="0" name="action" type="StringName" />
+			<description>
+				How many default binding rows [param action] has in this list.
+			</description>
+		</method>
+		<method name="has_action" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="action" type="StringName" />
+			<description>
+				[code]true[/code] if this list defines an entry for [param action].
+			</description>
+		</method>
+		<method name="remove_entry">
+			<return type="bool" />
+			<param index="0" name="action" type="StringName" />
+			<description>
+				Removes the entry for [param action] from this list's defaults. Registered names stay valid: there is no unregistration.
+			</description>
+		</method>
+		<method name="set_default_bindings">
+			<return type="bool" />
+			<param index="0" name="action" type="StringName" />
+			<param index="1" name="default_bindings" type="Array" />
+			<description>
+				Replaces the default binding rows for [param action] (same Dictionary form as [method add_entry]). Players holding this list re-reconcile at the next consume pass.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="entries" type="Array" setter="set_entries" getter="get_entries" default="[]">
+			The whole list content as an [Array] of entry Dictionaries, the canonical form shared with the config file. The getter returns a shallow copy: write through the setter, which rebuilds the internal cache.
+		</member>
+	</members>
+</class>

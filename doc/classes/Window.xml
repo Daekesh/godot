@@ -99,6 +99,13 @@
 				Requests an update of the [Window] size to fit underlying [Control] nodes.
 			</description>
 		</method>
+		<method name="dispatch_input">
+			<return type="bool" />
+			<param index="0" name="event" type="InputEvent" />
+			<description>
+				The scripted door into this game Window's consume path: runs one consume pass per member Viewport (this Window first), returning the OR - [code]false[/code] exactly when no member acted. Events entering here are stamped synthetic. Calling it on a Window that is not game-role is a developer error (error message and [code]false[/code]).
+			</description>
+		</method>
 		<method name="end_bulk_theme_override">
 			<return type="void" />
 			<description>
@@ -260,6 +267,12 @@
 			<description>
 				Returns a [StyleBox] from the first matching [Theme] in the tree if that [Theme] has a stylebox item with the specified [param name] and [param theme_type].
 				See [method Control.get_theme_color] for details.
+			</description>
+		</method>
+		<method name="get_viewports" qualifiers="const">
+			<return type="Array" />
+			<description>
+				The live member Viewports of this Window's dispatch surface, in order (see [method set_viewports]). Dead members report as absent.
 			</description>
 		</method>
 		<method name="get_window_id" qualifiers="const">
@@ -657,6 +670,13 @@
 			<param index="0" name="enable" type="bool" />
 			<description>
 				Enables font oversampling. This makes fonts look better when they are scaled up.
+			</description>
+		</method>
+		<method name="set_viewports">
+			<return type="void" />
+			<param index="0" name="viewports" type="Array" />
+			<description>
+				Replaces this Window's dispatch roster wholesale with [param viewports] (in-tree Viewports only, deduplicated). The default roster is just this Window. One invalid entry refuses the whole call with a naming error. OS input fans out over the roster too: this Window keeps its full arrival path, the extra members get the extra passes.
 			</description>
 		</method>
 		<method name="show">

@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="KeshPlayer" inherits="RefCounted" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		One input seat: stacks Action lists, hears its User's device, and owns its own Action states.
+	</brief_description>
+	<description>
+		Each Player links to one [Viewport] at a time and holds a Player Index on it; the occupant of Index [code]0[/code] is the game's implicit default Player (see [method Viewport.get_implicit_player]).
+		A Player hears only the device held by its current [KeshUser]: with no User it is silent - it resolves nothing and answers every query as if at rest. Structural changes (linking, Player Index, stack edits) queue and land at the head of the next consume pass, so a read taken right after a change still answers the old truth until a pass drains it.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="add_action_list">
+			<return type="KeshInputStackEntry" />
+			<param index="0" name="action_list" type="KeshActionList" />
+			<param index="1" name="priority" type="int" />
+			<description>
+				Stacks [param action_list] at [param priority] and returns the stack entry. The list must already be registered with [method Input.register_action_list]. Higher priority wins chord conflicts on this Player. Queued: applied at the head of the next consume pass.
+			</description>
+		</method>
+		<method name="add_notify_consumer">
+			<return type="KeshInputRegistration" />
+			<param index="0" name="consumer" type="KeshInputConsumer" />
+			<param index="1" name="priority" type="int" />
+			<description>
+				Registers [param consumer] for this Player's game-side Action Event notifications, delivered in priority order until one halts. Returns a [KeshInputRegistration]; dropping it unregisters.
+			</description>
+		</method>
+		<method name="get_action_axis_value" qualifiers="const">
+			<return type="float" />
+			<param index="0" name="action_name" type="StringName" />
+			<param index="1" name="axis" type="int" />
+			<description>
+				One component ([param axis] [code]0[/code] is X, [code]1[/code] is Y) of the composed value of [param action_name] at rest truth, or during an open pass the provisional value it is computing. Unregistered names and wrong-shape Actions return [code]NAN[/code] with an error - never a lying zero; registered Actions at rest return [code]0.0[/code].
+			</description>
+		</method>
+		<method name="get_action_value" qualifiers="const">
+			<return type="float" />
+			<param index="0" name="action_name" type="StringName" />
+			<description>
+				Scalar value of [param action_name] (Bool Actions carry [code]1.0[/code] while active). Same gate as [method get_action_axis_value]: unregistered or wrong-shape answers [code]NAN[/code] with an error. See [method get_action_vector] for AXIS_2D Actions.
+			</description>
+		</method>
+		<method name="get_action_vector" qualifiers="const">
+			<return type="Vector2" />
+			<param index="0" name="action_name" type="StringName" />
+			<description>
+				The whole composed [Vector2] of an AXIS_2D Action. Same gate as [method get_action_axis_value]: unregistered or wrong-shape answers with an error instead of a lying zero vector.
+			</description>
+		</method>
+		<method name="get_player_index" qualifiers="const">
+			<return type="int" />
+			<description>
+				The Player Index this Player holds on the Viewport it is linked to (or targets while a change is queued).
+			</description>
+		</method>
+		<method name="get_stack_entries" qualifiers="const">
+			<return type="Array" />
+			<description>
+				The applied [KeshInputStackEntry] rows, highest priority first. A queued add only appears once a consume pass has applied it.
+			</description>
+		</method>
+		<method name="get_user" qualifiers="const">
+			<return type="KeshUser" />
+			<description>
+				The seated [KeshUser], or [code]null[/code] while the Player holds none - and a Player with no User hears no device at all.
+			</description>
+		</method>
+		<method name="has_action_list" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="action_list" type="KeshActionList" />
+			<description>
+				[code]true[/code] while [param action_list] is on this Player's stack (a queued add counts once a pass has applied it).
+			</description>
+		</method>
+		<method name="inject_event">
+			<return type="void" />
+			<param index="0" name="event" type="InputEvent" />
+			<description>
+				Runs [param event] through this Player's resolution as the scripted injection door: the pass is stamped synthetic and every Action Event it produces carries the event as provenance (see [method KeshActionEvent.get_source_event]). Legacy input state is untouched. Returns whether the Player consumed the event.
+			</description>
+		</method>
+		<method name="is_action_just_pressed" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="action" type="StringName" />
+			<description>
+				[code]true[/code] for passes after [param action_name] crossed from inactive to active on the last committed pass. Unregistered names answer [code]false[/code] and never error.
+			</description>
+		</method>
+		<method name="is_action_just_released" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="action" type="StringName" />
+			<description>
+				[code]true[/code] for passes after [param action_name] crossed from active to inactive on the last committed pass. Unregistered names answer [code]false[/code] and never error.
+			</description>
+		</method>
+		<method name="is_action_pressed" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="action" type="StringName" />
+			<description>
+				Whether [param action_name] is active for this Player. Inside this Player's own consume pass (a consumer or door callback) this answers the provisional truth the pass is computing; otherwise the committed truth. Unregistered names answer [code]false[/code] and never error.
+			</description>
+		</method>
+		<method name="is_state_pressed" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="action" type="StringName" />
+			<description>
+				The committed state of [param action_name], exactly as the last pass left it - unlike [method is_action_pressed] it never answers mid-pass truth. Unregistered names answer [code]false[/code].
+			</description>
+		</method>
+		<method name="remove_action_list">
+			<return type="void" />
+			<param index="0" name="action_list" type="KeshActionList" />
+			<description>
+				Takes [param action_list] off the stack: contributions it established release with proper deactivations. Queued. The implicit UI entry is not removable.
+			</description>
+		</method>
+		<method name="set_player_index">
+			<return type="void" />
+			<param index="0" name="player_index" type="int" />
+			<description>
+				Targets [param player_index] on the linked Viewport. Queued: if another Player holds that index once the change lands, this one is dropped with an error. See [method Viewport.has_player_at_index].
+			</description>
+		</method>
+		<method name="set_user">
+			<return type="void" />
+			<param index="0" name="user" type="KeshUser" />
+			<description>
+				Seats [param user] (or unseats with [code]null[/code], which releases the device contributions). The change to who is heard applies immediately; reconciliation of states lands at the head of the next consume pass, which wakes every Player in the game.
+			</description>
+		</method>
+	</methods>
+</class>

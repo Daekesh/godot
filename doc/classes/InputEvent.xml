@@ -107,6 +107,18 @@
 				Returns [code]true[/code] if this input event is released. Not relevant for events of type [InputEventMouseMotion] or [InputEventScreenDrag].
 			</description>
 		</method>
+		<method name="is_repeat" qualifiers="const">
+			<return type="bool" />
+			<description>
+				[code]true[/code] when the event redelivers a chord that is already held - a key echo or a still-value refresh tick - rather than a new intent. Only Actions with [member KeshInputAction.responder] see repeats at all.
+			</description>
+		</method>
+		<method name="is_synthetic" qualifiers="const">
+			<return type="bool" />
+			<description>
+				[code]true[/code] when the pass carrying this event was made by an engine door - the repeat pump, [method Window.dispatch_input], or [method KeshPlayer.inject_event] - instead of arriving from the operating system.
+			</description>
+		</method>
 		<method name="xformed_by" qualifiers="const">
 			<return type="InputEvent" />
 			<param index="0" name="xform" type="Transform2D" />

@@ -193,8 +193,9 @@ StringName KeshInputBindings::ui_list_name() {
 	return name;
 }
 
-String KeshInputBindings::get_default_config_path() {
-	return "user://config/input_bindings.cfg";
+const String &KeshInputBindings::get_default_config_path() {
+	static const String path = "user://config/input_bindings.cfg";
+	return path;
 }
 
 KeshInputBindings::~KeshInputBindings() = default;
@@ -558,7 +559,7 @@ void KeshInputBindings::clear_rows() {
 }
 
 void KeshInputBindings::save(String &r_error) {
-	const String path = get_default_config_path();
+	const String &path = get_default_config_path();
 	const String dir = path.rsplit("/", true, 1)[0]; // "user://config"; ConfigFile::save creates no directories
 	const Error dir_error = DirAccess::make_dir_recursive_absolute(ProjectSettings::get_singleton()->globalize_path(dir));
 	ERR_FAIL_COND_MSG(dir_error != OK, vformat("Could not create the input config directory for '%s'.", path));

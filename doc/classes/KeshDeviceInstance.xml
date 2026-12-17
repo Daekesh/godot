@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="KeshDeviceInstance" inherits="RefCounted" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		A concrete device known to input: physical, or the composite keyboard-and-mouse.
+	</brief_description>
+	<description>
+		Instances are created and retired by the device registry; scripts never construct them. Each one carries the device id that arriving events match against, stable for the instance's whole life, across disconnects and replugs.
+		The composite keyboard-and-mouse instance is always present and covers every keyboard and mouse event as one source.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="get_description" qualifiers="const">
+			<return type="String" />
+			<description>
+				Human-readable device name (for example [code]"Keyboard and Mouse"[/code]) for remap screens.
+			</description>
+		</method>
+		<method name="get_device_type" qualifiers="const">
+			<return type="int" enum="KeshDeviceType" />
+			<description>
+				What kind of device this instance represents (keyboard-and-mouse composite, controller, touch, ...).
+			</description>
+		</method>
+		<method name="get_id" qualifiers="const">
+			<return type="int" />
+			<description>
+				The device id arriving events carry for this instance (see [method InputEvent.get_device]). The composite keyboard-and-mouse instance answers [code]48[/code]; the id stays stable across disconnects.
+			</description>
+		</method>
+		<method name="is_connected_to_host" qualifiers="const">
+			<return type="bool" />
+			<description>
+				[code]false[/code] while the physical device is unplugged. The instance survives the gap and keeps its id; on replug it is connected again, and contributions held across the gap release on the pass that notices.
+			</description>
+		</method>
+	</methods>
+</class>

@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="KeshActionEvent" inherits="RefCounted" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		One state crossing of an Action: an activation, a deactivation, or an instantaneous pulse.
+	</brief_description>
+	<description>
+		Action Events are produced while a Player resolves input and delivered to consumers afterwards. Each carries the value at the moment of the crossing; a deactivation carries the retiring contribution's own value, not the emptied composition.
+		Read the source [InputEvent] to see what drove the crossing.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="get_action_name" qualifiers="const">
+			<return type="StringName" />
+			<description>
+				The Action whose state crossed.
+			</description>
+		</method>
+		<method name="get_binding_dict" qualifiers="const">
+			<return type="Dictionary" />
+			<description>
+				The driving row's identity as a Dictionary: [code]action[/code], [code]source_type[/code], [code]source_code[/code], [code]player_index[/code].
+			</description>
+		</method>
+		<method name="get_player" qualifiers="const">
+			<return type="KeshPlayer" />
+			<description>
+				The [KeshPlayer] this crossing belongs to; its queries answer the same truth the event reports. A retired Player's reference stays inert.
+			</description>
+		</method>
+		<method name="get_source_event" qualifiers="const">
+			<return type="InputEvent" />
+			<description>
+				The [InputEvent] whose resolution drove this crossing. Use it for the exact physical detail ([method InputEvent.is_synthetic], [method InputEvent.is_repeat], position, pressure) - it is never null for engine-produced events.
+			</description>
+		</method>
+		<method name="get_value" qualifiers="const">
+			<return type="Vector2" />
+			<description>
+				The value carried at the crossing: the composed value at an activation, the retiring contribution's own value at a deactivation, and the tick's own value for an instantaneous pulse. Bool Actions carry [code]1.0[/code] in X for active.
+			</description>
+		</method>
+		<method name="is_pressed" qualifiers="const">
+			<return type="bool" />
+			<description>
+				[code]true[/code] when the crossing is an activation (including instantaneous pulses), [code]false[/code] for a deactivation.
+			</description>
+		</method>
+		<method name="is_processed" qualifiers="const">
+			<return type="bool" />
+			<description>
+				[code]true[/code] once a consumer halted this Action Event during delivery - a repeat of the crossing won't be offered again.
+			</description>
+		</method>
+		<method name="is_repeat" qualifiers="const">
+			<return type="bool" />
+			<description>
+				[code]true[/code] when the source event was a repeat: a redelivery of a still-held chord, not a new intent (see [member KeshInputAction.responder]).
+			</description>
+		</method>
+	</methods>
+</class>

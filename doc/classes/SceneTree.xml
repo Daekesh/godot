@@ -109,6 +109,12 @@
 				[b]Note:[/b] A [Tween] created using this method is not bound to any [Node]. It may keep working until there is nothing left to animate. If you want the [Tween] to be automatically killed when the [Node] is freed, use [method Node.create_tween] or [method Tween.bind_node].
 			</description>
 		</method>
+		<method name="get_current_game" qualifiers="const">
+			<return type="KeshGame" />
+			<description>
+				The [KeshGame] whose Players consume this tree's routed input. Stamped at startup, so it is never [code]null[/code] while a game runs.
+			</description>
+		</method>
 		<method name="get_first_node_in_group">
 			<return type="Node" />
 			<param index="0" name="group" type="StringName" />
@@ -147,6 +153,13 @@
 			<param index="0" name="group" type="StringName" />
 			<description>
 				Returns an [Array] containing all nodes inside this tree, that have been added to the given [param group], in scene hierarchy order.
+			</description>
+		</method>
+		<method name="get_player_viewport" qualifiers="const">
+			<return type="Viewport" />
+			<param index="0" name="player" type="KeshPlayer" />
+			<description>
+				The Viewport [param player] is linked to, or [code]null[/code].
 			</description>
 		</method>
 		<method name="get_processed_tweens">
@@ -215,6 +228,13 @@
 				Returns [constant OK] on success, [constant ERR_UNCONFIGURED] if no [member current_scene] is defined, [constant ERR_CANT_OPEN] if [member current_scene] cannot be loaded into a [PackedScene], or [constant ERR_CANT_CREATE] if the scene cannot be instantiated.
 			</description>
 		</method>
+		<method name="set_current_game">
+			<return type="void" />
+			<param index="0" name="game" type="KeshGame" />
+			<description>
+				Makes [param game] the game this tree routes for. The swap law retires the previous game's Players immediately (states, stacks and registrations die with the seats); [KeshUser]s are untouched.
+			</description>
+		</method>
 		<method name="set_group">
 			<return type="void" />
 			<param index="0" name="group" type="StringName" />
@@ -245,6 +265,14 @@
 				Sets a custom [MultiplayerAPI] with the given [param root_path] (controlling also the relative subpaths), or override the default one if [param root_path] is empty.
 				[b]Note:[/b] No [MultiplayerAPI] must be configured for the subpath containing [param root_path], nested custom multiplayers are not allowed. I.e. if one is configured for [code]"/root/Foo"[/code] setting one for [code]"/root/Foo/Bar"[/code] will cause an error.
 				[b]Note:[/b] [method set_multiplayer] should be called [i]before[/i] the child nodes are ready at the given [param root_path]. If multiplayer nodes like [MultiplayerSpawner] or [MultiplayerSynchronizer] are added to the tree before the custom multiplayer API is set, they will not work.
+			</description>
+		</method>
+		<method name="set_player_viewport">
+			<return type="void" />
+			<param index="0" name="player" type="KeshPlayer" />
+			<param index="1" name="viewport" type="Viewport" />
+			<description>
+				Seats [param player] on [param viewport] at its Player Index. Queued: the link surfaces at the head of the next consume pass (or an explicit drain), never before. Two Players cannot share one (Viewport, Player Index): the conflicting change is dropped with an error. See [method Viewport.get_implicit_player].
 			</description>
 		</method>
 		<method name="unload_current_scene">

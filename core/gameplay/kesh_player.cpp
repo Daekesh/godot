@@ -372,6 +372,37 @@ Vector2 KeshPlayer::get_action_vector(const StringName &p_action) const { return
 
 double KeshPlayer::get_action_axis_value(const StringName &p_action, int p_axis) const { return polled_action_axis_value(p_action, p_axis, nullptr); }
 
+bool KeshPlayer::is_action_pressed(const StringName &p_action) const
+{
+	const Input *input = Input::get_singleton();
+	const KeshActionStateTransaction *pass = (input != nullptr && input->get_kesh_query_player() == this) ? input->get_kesh_query_transaction() : nullptr;
+
+	if (pass != nullptr && pass->queries_activation(this, p_action)) {
+		return true; // provisional union: an activation committing later this pass reads pressed now
+	}
+
+	return is_state_pressed(p_action);
+}
+
+bool KeshPlayer::is_action_just_pressed(const StringName &p_action) const
+{
+	const Input *input = Input::get_singleton();
+	const KeshActionStateTransaction *pass = (input != nullptr && input->get_kesh_query_player() == this) ? input->get_kesh_query_transaction() : nullptr;
+
+	if (pass != nullptr && pass->queries_activation(this, p_action)) {
+		return true; // an activation provisioned this pass is by definition this frame's press
+	}
+
+	const KeshActionState *state = find_action_state(p_action);
+	return state != nullptr && state->is_just_pressed(Engine::get_singleton()->get_frames_drawn());
+}
+
+bool KeshPlayer::is_action_just_released(const StringName &p_action) const
+{
+	const KeshActionState *state = find_action_state(p_action);
+	return state != nullptr && state->is_just_released(Engine::get_singleton()->get_frames_drawn());
+}
+
 double KeshPlayer::get_pass_action_value(const StringName &p_action, const KeshActionStateTransaction &p_pass) const { return polled_action_value(p_action, &p_pass); }
 
 Vector2 KeshPlayer::get_pass_action_vector(const StringName &p_action, const KeshActionStateTransaction &p_pass) const { return polled_action_vector(p_action, &p_pass); }
@@ -1031,4 +1062,7 @@ void KeshPlayer::_bind_methods()
 	ClassDB::bind_method(D_METHOD("get_action_axis_value", "action_name", "axis"), &KeshPlayer::get_action_axis_value);
 	ClassDB::bind_method(D_METHOD("add_notify_consumer", "consumer", "priority"), &KeshPlayer::add_notify_consumer);
 	ClassDB::bind_method(D_METHOD("is_state_pressed", "action"), &KeshPlayer::is_state_pressed);
+	ClassDB::bind_method(D_METHOD("is_action_pressed", "action"), &KeshPlayer::is_action_pressed);
+	ClassDB::bind_method(D_METHOD("is_action_just_pressed", "action"), &KeshPlayer::is_action_just_pressed);
+	ClassDB::bind_method(D_METHOD("is_action_just_released", "action"), &KeshPlayer::is_action_just_released);
 }

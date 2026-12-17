@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="KeshUser" inherits="RefCounted" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		A person input is heard from: holds at most one device instance at a time.
+	</brief_description>
+	<description>
+		Users are process-wide and outlive games, scene trees and Players. Players hear exactly the device their seated User holds, so a User is what ties a physical device to a seat.
+		Users are created through [method Engine.create_user]; [code]KeshUser.new()[/code] instances are never consulted.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="input_device" type="KeshDeviceInstance" setter="set_input_device" getter="get_input_device">
+			The [KeshDeviceInstance] this User currently holds; Players seated to this User hear exactly that device, and nothing else. [code]null[/code] hears nothing. Assigning a different instance releases contributions the old device established, and the new instance's held chords must be released before they answer again.
+		</member>
+	</members>
+</class>

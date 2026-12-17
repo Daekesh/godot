@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="KeshInputAction" inherits="Resource" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		One registered Action: what its name means - shape, lanes and repeat policy.
+	</brief_description>
+	<description>
+		Actions are defined as entries of a [KeshActionList] and registered once through [method Input.register_action_list]; the same name always resolves to the same Action across the process.
+		An Action is only ever resolved through a Player that stacks the list containing it - the registry alone routes nothing.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="action_name" type="StringName" setter="set_action_name" getter="get_action_name" default="&amp;&quot;&quot;">
+			The name this Action is registered under - the shared truth every query and binding uses.
+		</member>
+		<member name="active_if_any_contribution" type="bool" setter="set_active_if_any_contribution" getter="is_active_if_any_contribution" default="false">
+			For value-shaped Actions: the default crossing is value-driven (active when the composed value leaves zero). When [code]true[/code], any live contribution also keeps the Action active, even while the composed value is exactly zero.
+		</member>
+		<member name="axis_magnitude" type="float" setter="set_axis_magnitude" getter="get_axis_magnitude" default="1.0">
+			Scale applied to raw axis deflections before they are composed.
+		</member>
+		<member name="axis_range" type="int" setter="set_axis_range" getter="get_axis_range" enum="KeshInputAction.AxisRange" default="0">
+			The range the composed value is clamped to. Signed by default: a negative composition stays negative.
+		</member>
+		<member name="filter" type="int" setter="set_filter" getter="get_filter" enum="KeshInputAction.Filter" default="2">
+			Which notification lanes this Action's events reach: [code]GAME[/code] only, [code]UI[/code] only, both, or [code]NONE[/code] which blocks Action Events for it entirely.
+		</member>
+		<member name="responder" type="bool" setter="set_responder" getter="is_responder" default="false">
+			The repeat policy: a responder re-fires while held (key echoes and still-value refresh ticks arrive as repeats and re-deliver its rest). A non-responder never sees repeats at all.
+		</member>
+		<member name="type" type="int" setter="set_type" getter="get_type" enum="KeshInputAction.Type" default="1">
+			The value shape the Action carries: stateless, Bool, 1D axis, or 2D axis.
+		</member>
+	</members>
+</class>

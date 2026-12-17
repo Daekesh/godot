@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="KeshGame" inherits="RefCounted" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		Owns a game's Players and seats them at the current game of a SceneTree.
+	</brief_description>
+	<description>
+		A game is the unit input routing resolves through: the SceneTree's current game is the one whose Players consume input. Create one with [code]new()[/code] and make it live with [method SceneTree.set_current_game].
+		Swapping the current game retires the previous game's Players immediately: their states, stacks and registrations die with the seats. [KeshUser]s are process-wide people and survive every swap.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="create_player">
+			<return type="KeshPlayer" />
+			<param index="0" name="player_index" type="int" />
+			<description>
+				Creates a Player seated at [param player_index] in this game and returns it. The Player has no User yet, so it hears nothing until one is set. The index must not already be occupied on the Viewport the Player ends up linked to; a conflict discovered at the drain drops the link with an error.
+			</description>
+		</method>
+		<method name="get_players" qualifiers="const">
+			<return type="KeshPlayer[]" />
+			<description>
+				The live Players of this game, in creation order.
+			</description>
+		</method>
+		<method name="retire_player">
+			<return type="void" />
+			<param index="0" name="player" type="KeshPlayer" />
+			<description>
+				Retires [param player] immediately: its states, stack and consumer registrations die with the seat and its Player Index frees up. Held references to a retired Player stay inert.
+			</description>
+		</method>
+	</methods>
+</class>

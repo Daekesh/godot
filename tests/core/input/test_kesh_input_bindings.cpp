@@ -170,7 +170,7 @@ TEST_CASE("[Kesh][InputBindings] the config file round-trips stored pairs only")
 	const String list_dir = "user://kesh_bindings_test";
 	DirAccess::make_dir_recursive_absolute(ProjectSettings::get_singleton()->globalize_path(list_dir));
 	const String list_path = list_dir.path_join("fight.tres");
-	const String cfg_path = KeshInputBindings::get_default_config_path();
+	const String &cfg_path = KeshInputBindings::get_default_config_path();
 
 	Ref<KeshActionList> saved_list = make_list("kesh_ib_fire", { make_config(1, 0), make_config(2, 1) });
 	REQUIRE(ResourceSaver::save(saved_list, list_path) == OK);

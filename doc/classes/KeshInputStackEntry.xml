@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="KeshInputStackEntry" inherits="RefCounted" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		One entry of a Player's stack: an Action list at a priority, with an enabled flag.
+	</brief_description>
+	<description>
+		Higher-priority entries win chord conflicts on the same Player. Every Player carries one implicit UI entry that is always present and never removable.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="get_action_list" qualifiers="const">
+			<return type="KeshActionList" />
+			<description>
+				The [KeshActionList] this row stacks.
+			</description>
+		</method>
+		<method name="get_priority" qualifiers="const">
+			<return type="int" />
+			<description>
+				The applied priority: higher wins chord conflicts on this Player.
+			</description>
+		</method>
+		<method name="is_enabled" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Whether this row currently participates in resolution.
+			</description>
+		</method>
+		<method name="is_implicit_ui" qualifiers="const">
+			<return type="bool" />
+			<description>
+				[code]true[/code] for the implicit UI entry every Player carries. It is always present and never removable.
+			</description>
+		</method>
+		<method name="set_enabled">
+			<return type="void" />
+			<param index="0" name="enabled" type="bool" />
+			<description>
+				Enables or disables the row. Queued: applied at the head of the next consume pass, with state effects reconciled then.
+			</description>
+		</method>
+		<method name="set_priority">
+			<return type="void" />
+			<param index="0" name="priority" type="int" />
+			<description>
+				Re-prioritizes the row. Queued: applied at the head of the next consume pass.
+			</description>
+		</method>
+	</methods>
+</class>

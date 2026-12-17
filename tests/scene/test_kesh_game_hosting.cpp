@@ -75,6 +75,8 @@ public:
 	bool d4_clone_had_member = false;
 	bool d4_clone_member_null = true;
 	bool d4_clone_answers = false;
+	bool d4_trio_pressed = false; // S13a: the scripted presence trio sampled mid-pass, same breath as the singleton poll
+	bool d4_trio_just = false;
 
 	virtual bool consume_action(const Ref<KeshActionEvent> &p_action_event) override {
 		if (log != nullptr) {
@@ -92,6 +94,11 @@ public:
 			d4_song_raw = input->get_action_raw_strength(StringName(d4_song), false);
 			d4_temp_tap_pressed = key_event(d4_tap_code, true)->is_action_pressed(StringName(d4_tap)); // memberless copy: the open pass answers
 			d4_temp_song_pressed = key_event(d4_song_code, true)->is_action_pressed(StringName(d4_song)); // R5: the GAME filter never answers the GUI path
+			if (p_action_event.is_valid() && p_action_event->get_player().is_valid()) {
+				const Ref<KeshPlayer> announcer = p_action_event->get_player();
+				d4_trio_pressed = announcer->is_action_pressed(p_action_event->get_action_name()); // S13a: the trio is the same read at the same breath
+				d4_trio_just = announcer->is_action_just_pressed(p_action_event->get_action_name());
+			}
 			input->action_press(StringName(d4_tap)); // the mid-pass write must drop; the test reads the untouched global map after the pass
 			if (d4_clone_leg && p_action_event.is_valid() && p_action_event->get_source_event().is_valid()) {
 				const Ref<InputEvent> routed = p_action_event->get_source_event();
@@ -1205,6 +1212,9 @@ TEST_CASE("[SceneTree][KeshGame] the D4 pass context answers the legacy action q
 	CHECK(seat->d4_clone_had_member); // the pass had stamped the live event's routing member
 	CHECK(seat->d4_clone_member_null); // duplicate() sheds it: the stamps survive no clone
 	CHECK(seat->d4_clone_answers); // and the open pass still answers for the clone (D4 context lane)
+	CHECK(seat->d4_trio_pressed); // the scripted trio answers mid-pass like the singleton poll (scoped-query law)
+	CHECK(seat->d4_trio_just); // the trio's "just" reads the same frame stamp
+	CHECK(seat->d4_trio_pressed == seat->d4_song_pressed); // one truth: Player-scoped and singleton reads never diverge
 
 	// Past the pass tail the context is gone: the game process answers its default
 	// (a logged developer error), never the global map.
@@ -1273,6 +1283,39 @@ TEST_CASE("[SceneTree][KeshGame] clones shed every Kesh stamp") {
 	// Only the clone sheds: the stamped original keeps its provenance until it dies.
 	CHECK(key->is_kesh_synthetic());
 
+	tree->set_current_game(Ref<KeshGame>());
+	tree->set_is_game_tree(false);
+}
+
+TEST_CASE("[SceneTree][KeshGame] the implicit Player query finds the seat, never makes one") {
+	SceneTree *tree = SceneTree::get_singleton();
+	tree->set_is_game_tree(true);
+
+	KeshActionRegistry registry;
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	Ref<KeshGame> game;
+	game.instantiate();
+	game->set_input_bindings(&bindings);
+	game->set_action_registry(&registry);
+	tree->set_current_game(game);
+	Viewport *root = tree->get_root().ptr();
+
+	CHECK(root->get_implicit_player().is_null()); // a bare game Window holds silence: the query never creates a Player
+
+	Ref<KeshPlayer> second = game->create_player(1); // Index 1 seats, but the default seat stays empty
+	tree->set_player_viewport(second, root);
+	game->drain_pending_mutations();
+	CHECK(root->get_implicit_player().is_null()); // the Index-0 seat has no occupant yet
+
+	Ref<KeshPlayer> solo = game->create_player(0);
+	tree->set_player_viewport(solo, root);
+	game->drain_pending_mutations();
+	CHECK(root->get_implicit_player() == solo); // whoever fills Index 0 IS the implicit Player: the same object, never a copy
+
+	tree->set_player_viewport(second, nullptr);
+	tree->set_player_viewport(solo, nullptr);
+	game->drain_pending_mutations();
 	tree->set_current_game(Ref<KeshGame>());
 	tree->set_is_game_tree(false);
 }

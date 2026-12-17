@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="KeshInputRegistration" inherits="RefCounted" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		Handle for one consumer registration; drop the reference and the seat retires.
+	</brief_description>
+	<description>
+		Registrations are returned by the [Viewport] and [KeshPlayer] registrar methods. The consumer stays registered while a live [Ref] to the handle exists; the last reference going away retires the seat. Registrations are also inert once their owner is gone - [method is_active] answers the current truth.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="get_consumer" qualifiers="const">
+			<return type="KeshInputConsumer" />
+			<description>
+				The registered [KeshInputConsumer].
+			</description>
+		</method>
+		<method name="get_priority" qualifiers="const">
+			<return type="int" />
+			<description>
+				The priority it was registered at; higher is offered first at its seat.
+			</description>
+		</method>
+		<method name="get_seat" qualifiers="const">
+			<return type="int" enum="KeshInputSeat" />
+			<description>
+				Which seat the consumer was registered for (pre-hook, post-hook, focus chain, state responder, or a Player's broadcast).
+			</description>
+		</method>
+		<method name="is_active" qualifiers="const">
+			<return type="bool" />
+			<description>
+				[code]false[/code] once the registration is retired - after the last reference was dropped, or once its owner is gone.
+			</description>
+		</method>
+		<method name="set_priority">
+			<return type="void" />
+			<param index="0" name="priority" type="int" />
+			<description>
+				Changes the priority in place. Queued: a mid-pass change lands with the next drain.
+			</description>
+		</method>
+	</methods>
+</class>

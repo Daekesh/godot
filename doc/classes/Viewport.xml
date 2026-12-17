@@ -21,6 +21,38 @@
 		<link title="3D Resolution Scaling Demo">https://store.godotengine.org/asset/godot-foundation/viewport-3d-resolution-scaling-demo/</link>
 	</tutorials>
 	<methods>
+		<method name="add_input_focus_chain_consumer">
+			<return type="KeshInputRegistration" />
+			<param index="0" name="consumer" type="KeshInputConsumer" />
+			<param index="1" name="priority" type="int" />
+			<description>
+				Registers [param consumer] at this Viewport's focus-chain seat: offered every UI-lane event in priority order; [method KeshInputConsumer.propagate_input] returning [code]true[/code] consumes the event instead of the focused Control. The first consumer to halt wins; unconsumed events keep traveling to controls.
+			</description>
+		</method>
+		<method name="add_input_post_hook">
+			<return type="KeshInputRegistration" />
+			<param index="0" name="consumer" type="KeshInputConsumer" />
+			<param index="1" name="priority" type="int" />
+			<description>
+				Registers [param consumer] as a raw post-hook: offered events after the focus-chain and resolution steps, before legacy fallthrough. Same halt contract and handle law as [method add_input_pre_hook].
+			</description>
+		</method>
+		<method name="add_input_pre_hook">
+			<return type="KeshInputRegistration" />
+			<param index="0" name="consumer" type="KeshInputConsumer" />
+			<param index="1" name="priority" type="int" />
+			<description>
+				Registers [param consumer] as a raw pre-hook of this Viewport: offered every event before the focus-chain and resolution steps; [method KeshInputConsumer._consume_raw] returning [code]true[/code] halts the event there. Returns a [KeshInputRegistration] - drop it to unregister.
+			</description>
+		</method>
+		<method name="add_input_state_responder">
+			<return type="KeshInputRegistration" />
+			<param index="0" name="consumer" type="KeshInputConsumer" />
+			<param index="1" name="priority" type="int" />
+			<description>
+				Registers [param consumer] as a state responder: consulted while state is being applied for this Viewport; [method KeshInputConsumer._consume_input] returning [code]true[/code] vetoes the event's state effects - the only place committed state can be discarded.
+			</description>
+		</method>
 		<method name="find_world_2d" qualifiers="const">
 			<return type="World2D" />
 			<description>
@@ -77,6 +109,17 @@
 			<return type="Transform2D" />
 			<description>
 				Returns the transform from the viewport's coordinate system to the embedder's coordinate system.
+			</description>
+		</method>
+		<method name="get_implicit_player" qualifiers="const">
+			<return type="KeshPlayer" />
+			<description>
+				The Player occupying Player Index [code]0[/code] - the game's implicit default seat - or [code]null[/code] while no occupant is linked. The query never creates a Player, and a just-linked occupant only surfaces once the link has drained (the head of the next consume pass). The solo-game device grant, after a Player has been seated at startup:
+				[codeblock]
+				var user := Engine.create_user()
+				user.input_device = Input.get_keyboard_mouse_instance()
+				get_viewport().get_implicit_player().set_user(user)
+				[/codeblock]
 			</description>
 		</method>
 		<method name="get_mouse_position" qualifiers="const">
@@ -209,6 +252,26 @@
 			<param index="0" name="description" type="String" />
 			<description>
 				Sets the human-readable description of the drag data to [param description], used for assistive apps.
+			</description>
+		</method>
+		<method name="has_device" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="device_instance_id" type="int" />
+			<description>
+				[code]true[/code] when any Player seated here hears the device id [param device_instance_id] (its User holds that device). Events from an unheard id are not consumed by this Viewport at all.
+			</description>
+		</method>
+		<method name="has_player_at_index" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="player_index" type="int" />
+			<description>
+				[code]true[/code] while a Player occupies [param player_index] on this Viewport.
+			</description>
+		</method>
+		<method name="is_game_viewport" qualifiers="const">
+			<return type="bool" />
+			<description>
+				[code]true[/code] when this Viewport consumes input through the Player routing path instead of the legacy dispatch chain. Game roots are game-role; a child Viewport joins routing once a Player seats on it.
 			</description>
 		</method>
 		<method name="is_input_handled" qualifiers="const">
@@ -348,6 +411,9 @@
 			Determines how sharp the upscaled image will be when using the FSR upscaling mode. Sharpness halves with every whole number. Values go from 0.0 (sharpest) to 2.0. Values above 2.0 won't make a visible difference.
 			To control this property on the root viewport, set the [member ProjectSettings.rendering/scaling_3d/fsr_sharpness] project setting.
 		</member>
+		<member name="game_input_mode" type="int" setter="set_game_input_mode" getter="get_game_input_mode" enum="Viewport.GameInputMode" default="1">
+			Whether this game-role Viewport consumes input at all. [code]GAME_INPUT_MODE_DISABLED[/code] silences the routing path: events pass through as though no Player were seated. Players stay linked while disabled; the Window simply hears nothing.
+		</member>
 		<member name="global_canvas_transform" type="Transform2D" setter="set_global_canvas_transform" getter="get_global_canvas_transform">
 			The global canvas transform of the viewport. The canvas transform is relative to this.
 		</member>
@@ -462,6 +528,9 @@
 			If [code]true[/code], the viewport should render its background as transparent.
 			[b]Note:[/b] Due to technical limitations, certain rendering features are disabled when a viewport has a transparent background. This currently applies to screen-space reflections, subsurface scattering, and depth of field.
 		</member>
+		<member name="ui_input_mode" type="int" setter="set_ui_input_mode" getter="get_ui_input_mode" enum="Viewport.UIInputMode" default="1">
+			Controls this Viewport's UI (Control) lane within routing. [code]UI_INPUT_MODE_DISABLED[/code]: the UI lane sleeps and the chain below it stops too. [code]UI_INPUT_MODE_PASSTHROUGH[/code]: this Viewport's own UI lane sleeps while the focus chain stays live. [code]UI_INPUT_MODE_ENABLED[/code]: normal.
+		</member>
 		<member name="use_debanding" type="bool" setter="set_use_debanding" getter="is_using_debanding" default="false">
 			When using the Mobile or Forward+ renderers, set [member use_debanding] to enable or disable the debanding feature of this [Viewport]. If [member use_hdr_2d] is [code]false[/code], 2D rendering is [i]not[/i] affected by debanding unless the [member Environment.background_mode] is [constant Environment.BG_CANVAS]. If [member use_hdr_2d] is [code]true[/code], debanding will only be applied if this is the root [Viewport] and will affect all 2D and 3D rendering, including canvas items.
 			[member use_debanding] has no effect when using the Compatibility rendering method. The Mobile renderer can also use material debanding, which can be set with [method RenderingServer.material_set_use_debanding] or configured with [member ProjectSettings.rendering/anti_aliasing/quality/use_debanding].
@@ -528,6 +597,21 @@
 		</signal>
 	</signals>
 	<constants>
+		<constant name="GAME_INPUT_MODE_DISABLED" value="0" enum="GameInputMode">
+			This Viewport consumes no input; events pass through.
+		</constant>
+		<constant name="GAME_INPUT_MODE_ENABLED" value="1" enum="GameInputMode">
+			This Viewport consumes input through its Players (the default).
+		</constant>
+		<constant name="UI_INPUT_MODE_DISABLED" value="0" enum="UIInputMode">
+			The UI lane and the focus chain below it sleep.
+		</constant>
+		<constant name="UI_INPUT_MODE_ENABLED" value="1" enum="UIInputMode">
+			UI routing runs normally (the default).
+		</constant>
+		<constant name="UI_INPUT_MODE_PASSTHROUGH" value="2" enum="UIInputMode">
+			This Viewport's UI lane sleeps while the focus chain stays live.
+		</constant>
 		<constant name="SHADOW_ATLAS_QUADRANT_SUBDIV_DISABLED" value="0" enum="PositionalShadowAtlasQuadrantSubdiv">
 			This quadrant will not be used.
 		</constant>

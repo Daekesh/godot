@@ -1562,4 +1562,46 @@ TEST_CASE("[Kesh][Player] the inject door runs the identical pipeline (R38, R21)
 	CHECK(log.is_empty());
 }
 
+TEST_CASE("[Kesh][Player] The scripted presence trio reads the Player's own truth") {
+	KeshActionRegistry registry;
+	registry.register_action(make_action("kesh_pj_trio"), "test");
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	String error;
+	Ref<KeshActionList> list = make_list("kesh_pj_trio", 57);
+	REQUIRE(bindings.register_list(list, error));
+
+	Ref<KeshGame> game;
+	game.instantiate();
+	game->set_input_bindings(&bindings);
+	game->set_action_registry(&registry);
+	Ref<KeshPlayer> player = game->create_player(0);
+	player->add_action_list(list, 0);
+	game->drain_pending_mutations();
+
+	CHECK(player->has_method("is_action_pressed")); // the scripted door: bound, callable, never an error
+	CHECK_FALSE(player->is_action_pressed("kesh_pj_never")); // an unregistered name is silence, never a NAN
+	CHECK_FALSE(player->is_action_pressed("kesh_pj_trio"));
+	CHECK_FALSE(player->is_action_just_pressed("kesh_pj_trio"));
+	CHECK_FALSE(player->is_action_just_released("kesh_pj_trio"));
+
+	KeshActionStateTransaction warm_up; // R19: the fresh tower waits for one seen release
+	player->resolve_event(key_event(57, false), warm_up);
+
+	const uint64_t frame = Engine::get_singleton()->get_frames_drawn();
+	KeshActionStateTransaction txn;
+	Vector<Ref<KeshActionEvent>> pressed = player->resolve_event(key_event(57, true), txn);
+	REQUIRE(!pressed.is_empty());
+	txn.commit(frame);
+	CHECK(player->is_action_pressed("kesh_pj_trio"));
+	CHECK(player->is_action_just_pressed("kesh_pj_trio")); // the commit frame IS this frame
+	CHECK_FALSE(player->is_action_just_released("kesh_pj_trio"));
+
+	KeshActionStateTransaction released;
+	player->resolve_event(key_event(57, false), released); // releases apply at once, no commit to wait for
+	CHECK_FALSE(player->is_action_pressed("kesh_pj_trio"));
+	CHECK(player->is_action_just_released("kesh_pj_trio"));
+	CHECK_FALSE(player->is_action_just_pressed("kesh_pj_trio")); // the pressed edge left with the state
+}
+
 } // namespace TestKeshPlayer

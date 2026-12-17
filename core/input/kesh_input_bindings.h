@@ -34,7 +34,7 @@ public:
 	static bool config_from_dict(const Dictionary &p_dict, KeshBindingConfig &r_config); // false = malformed
 
 	static StringName ui_list_name();           // the implicit "ui" list's config name
-	static String get_default_config_path();    // user://config/input_bindings.cfg
+	static const String &get_default_config_path(); // user://config/input_bindings.cfg
 
 	// Declared here, defined in the cpp: completes the list Ref members here.
 	~KeshInputBindings();

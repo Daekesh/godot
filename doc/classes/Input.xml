@@ -13,21 +13,13 @@
 		<link title="Voxel Game Demo">https://store.godotengine.org/asset/godot-foundation/voxel-game-demo/</link>
 	</tutorials>
 	<methods>
-		<method name="action_press">
+		<method name="add_action_binding">
 			<return type="void" />
-			<param index="0" name="action" type="StringName" />
-			<param index="1" name="strength" type="float" default="1.0" />
+			<param index="0" name="list" type="KeshActionList" />
+			<param index="1" name="action" type="StringName" />
+			<param index="2" name="config" type="Dictionary" />
 			<description>
-				Simulates pressing the specified input action.
-				The [param strength] can be used for non-boolean actions, it's ranged between [code]0.0[/code] and [code]1.0[/code] representing the intensity of the given action.
-				[b]Note:[/b] This method will not cause any [method Node._input] calls. It is intended to be used with [method is_action_pressed] and [method is_action_just_pressed]. If you want to simulate [code]_input[/code], use [method parse_input_event] instead.
-			</description>
-		</method>
-		<method name="action_release">
-			<return type="void" />
-			<param index="0" name="action" type="StringName" />
-			<description>
-				Releases the specified input action, if the action is currently pressed.
+				Adds one binding row for [param action] in [param list]. The row is checked like at load and refused with an error when invalid or clashing. Applied at the head of the next consume pass; emits [signal Input.input_bindings_changed].
 			</description>
 		</method>
 		<method name="add_joy_mapping">
@@ -64,31 +56,56 @@
 				[b]Note:[/b] For Android, [member ProjectSettings.input_devices/sensors/enable_accelerometer] must be enabled.
 			</description>
 		</method>
-		<method name="get_action_raw_strength" qualifiers="const">
+		<method name="get_action_axis_value" qualifiers="const">
 			<return type="float" />
-			<param index="0" name="action" type="StringName" />
-			<param index="1" name="exact_match" type="bool" default="false" />
+			<param index="0" name="action_name" type="StringName" />
+			<param index="1" name="axis" type="int" />
 			<description>
-				Returns a value between [code]0.0[/code] and [code]1.0[/code] representing the raw intensity of the given action, ignoring the action's deadzone. In most cases, you should use [method get_action_strength] instead.
-				If [param exact_match] is [code]false[/code], it ignores additional input modifiers for [InputEventKey] and [InputEventMouseButton] events, and the direction for [InputEventJoypadMotion] events.
+				Event-side single-component query ([param axis] [code]0[/code] is X, [code]1[/code] is Y); same rules and developer error as [method get_action_value].
 			</description>
 		</method>
-		<method name="get_action_strength" qualifiers="const">
-			<return type="float" />
-			<param index="0" name="action" type="StringName" />
-			<param index="1" name="exact_match" type="bool" default="false" />
+		<method name="get_action_bindings" qualifiers="const">
+			<return type="Dictionary[]" />
+			<param index="0" name="list" type="KeshActionList" />
+			<param index="1" name="action" type="StringName" />
+			<param index="2" name="player_index" type="int" />
 			<description>
-				Returns a value between [code]0.0[/code] and [code]1.0[/code] representing the intensity of the given action. In a joypad, for example, the further away the axis (analog sticks or L2, R2 triggers) is from the dead zone, the closer the value will be to [code]1.0[/code]. If the action is mapped to a control that has no axis such as the keyboard, the value returned will be [code]0.0[/code] or [code]1.0[/code].
-				If [param exact_match] is [code]false[/code], it ignores additional input modifiers for [InputEventKey] and [InputEventMouseButton] events, and the direction for [InputEventJoypadMotion] events.
+				The binding rows currently in effect for [param action] in [param list] at [param player_index], in the entry Dictionary form.
 			</description>
 		</method>
-		<method name="get_axis" qualifiers="const">
-			<return type="float" />
-			<param index="0" name="negative_action" type="StringName" />
-			<param index="1" name="positive_action" type="StringName" />
+		<method name="get_action_instance" qualifiers="const">
+			<return type="KeshInputAction" />
+			<param index="0" name="action_name" type="StringName" />
 			<description>
-				Returns axis input value by specifying two actions, one negative and one positive.
-				This is a shorthand for writing [code]Input.get_action_strength("positive_action") - Input.get_action_strength("negative_action")[/code].
+				The registered [KeshInputAction] for [param action_name], or [code]null[/code] when the name is unregistered.
+			</description>
+		</method>
+		<method name="get_action_list" qualifiers="const">
+			<return type="KeshActionList" />
+			<param index="0" name="list_name" type="StringName" />
+			<description>
+				The registered list named [param list_name], or [code]null[/code].
+			</description>
+		</method>
+		<method name="get_action_value" qualifiers="const">
+			<return type="float" />
+			<param index="0" name="action_name" type="StringName" />
+			<description>
+				Event-side query: answers the Player the routing pass is currently resolving, including provisional truth for the open pass. Called outside an open routing pass this is a developer error: returns [code]NAN[/code] with an error and never a lying zero. For game code, poll [method KeshPlayer.get_action_value] instead.
+			</description>
+		</method>
+		<method name="get_action_vector" qualifiers="const">
+			<return type="Vector2" />
+			<param index="0" name="action_name" type="StringName" />
+			<description>
+				Event-side [Vector2] query for AXIS_2D Actions; same rules and same developer error as [method get_action_value].
+			</description>
+		</method>
+		<method name="get_connected_device_instances" qualifiers="const">
+			<return type="KeshDeviceInstance[]" />
+			<param index="0" name="device_type" type="int" enum="KeshDeviceType" />
+			<description>
+				The currently connected instances of [param device_type]; pass [code]NONE[/code] for every connected device.
 			</description>
 		</method>
 		<method name="get_connected_joypads">
@@ -102,6 +119,13 @@
 			<return type="int" enum="Input.CursorShape" />
 			<description>
 				Returns the currently assigned cursor shape.
+			</description>
+		</method>
+		<method name="get_device_instance" qualifiers="const">
+			<return type="KeshDeviceInstance" />
+			<param index="0" name="id" type="int" />
+			<description>
+				The [KeshDeviceInstance] carrying device id [param id], or [code]null[/code].
 			</description>
 		</method>
 		<method name="get_device_orientation" qualifiers="const" experimental="">
@@ -296,6 +320,12 @@
 				If you want to check if a joypad is still vibrating, use [method is_joy_vibrating] instead.
 			</description>
 		</method>
+		<method name="get_keyboard_mouse_instance" qualifiers="const">
+			<return type="KeshDeviceInstance" />
+			<description>
+				The composite keyboard-and-mouse [KeshDeviceInstance] (device id [code]48[/code]), which covers all keyboard and mouse events as one source. Hand it to [member KeshUser.input_device] to let a Player hear keyboard and mouse.
+			</description>
+		</method>
 		<method name="get_last_mouse_screen_velocity">
 			<return type="Vector2" />
 			<description>
@@ -322,17 +352,16 @@
 				Returns mouse buttons as a bitmask. If multiple mouse buttons are pressed at the same time, the bits are added together. Equivalent to [method DisplayServer.mouse_get_button_state].
 			</description>
 		</method>
-		<method name="get_vector" qualifiers="const">
-			<return type="Vector2" />
-			<param index="0" name="negative_x" type="StringName" />
-			<param index="1" name="positive_x" type="StringName" />
-			<param index="2" name="negative_y" type="StringName" />
-			<param index="3" name="positive_y" type="StringName" />
-			<param index="4" name="deadzone" type="float" default="-1.0" />
+		<method name="get_registered_action_lists" qualifiers="const">
+			<return type="KeshActionList[]" />
 			<description>
-				Returns an input vector by specifying four actions for the positive and negative X and Y axes.
-				This method is useful when getting vector input, such as from a joystick, directional pad, arrows, or WASD. The vector has its length limited to [code]1.0[/code] and has a circular deadzone, which is useful for using vector input as movement.
-				By default, the deadzone is automatically calculated from the average of the action deadzones. However, you can override the deadzone to be whatever you want (on the range of [code]0.0[/code] to [code]1.0[/code]).
+				Every registered [KeshActionList].
+			</description>
+		</method>
+		<method name="get_registered_action_names" qualifiers="const">
+			<return type="StringName[]" />
+			<description>
+				Every Action name registered process-wide, in alphabetical order.
 			</description>
 		</method>
 		<method name="has_joy_light" qualifiers="const">
@@ -359,63 +388,13 @@
 				[b]Note:[/b] For macOS, vibration is only supported in macOS 11 and later. When connected via USB, vibration is only supported for major brand controllers (except Xbox One and Xbox Series X/S controllers) due to macOS limitations.
 			</description>
 		</method>
-		<method name="is_action_just_pressed" qualifiers="const">
+		<method name="is_action_binding_available" qualifiers="const">
 			<return type="bool" />
-			<param index="0" name="action" type="StringName" />
-			<param index="1" name="exact_match" type="bool" default="false" />
+			<param index="0" name="list" type="KeshActionList" />
+			<param index="1" name="action" type="StringName" />
+			<param index="2" name="config" type="Dictionary" />
 			<description>
-				Returns [code]true[/code] when the user has [i]started[/i] pressing the action event in the current frame or physics tick. It will only return [code]true[/code] on the frame or tick that the user pressed down the button.
-				This is useful for code that needs to run only once when an action is pressed, instead of every frame while it's pressed.
-				If [param exact_match] is [code]false[/code], it ignores additional input modifiers for [InputEventKey] and [InputEventMouseButton] events, and the direction for [InputEventJoypadMotion] events.
-				[b]Note:[/b] Returning [code]true[/code] does not imply that the action is [i]still[/i] pressed. An action can be pressed and released again rapidly, and [code]true[/code] will still be returned so as not to miss input.
-				[b]Note:[/b] Due to keyboard ghosting, [method is_action_just_pressed] may return [code]false[/code] even if one of the action's keys is pressed. See [url=$DOCS_URL/tutorials/inputs/input_examples.html#keyboard-events]Input examples[/url] in the documentation for more information.
-				[b]Note:[/b] During input handling (e.g. [method Node._input]), use [method InputEvent.is_action_pressed] instead to query the action state of the current event. See also [method is_action_just_pressed_by_event].
-			</description>
-		</method>
-		<method name="is_action_just_pressed_by_event" qualifiers="const">
-			<return type="bool" />
-			<param index="0" name="action" type="StringName" />
-			<param index="1" name="event" type="InputEvent" />
-			<param index="2" name="exact_match" type="bool" default="false" />
-			<description>
-				Returns [code]true[/code] when the user has [i]started[/i] pressing the action event in the current frame or physics tick, and the first event that triggered action press in the current frame/physics tick was [param event]. It will only return [code]true[/code] on the frame or tick that the user pressed down the button.
-				This is useful for code that needs to run only once when an action is pressed, and the action is processed during input handling (e.g. [method Node._input]).
-				If [param exact_match] is [code]false[/code], it ignores additional input modifiers for [InputEventKey] and [InputEventMouseButton] events, and the direction for [InputEventJoypadMotion] events.
-				[b]Note:[/b] Returning [code]true[/code] does not imply that the action is [i]still[/i] pressed. An action can be pressed and released again rapidly, and [code]true[/code] will still be returned so as not to miss input.
-				[b]Note:[/b] Due to keyboard ghosting, [method is_action_just_pressed] may return [code]false[/code] even if one of the action's keys is pressed. See [url=$DOCS_URL/tutorials/inputs/input_examples.html#keyboard-events]Input examples[/url] in the documentation for more information.
-			</description>
-		</method>
-		<method name="is_action_just_released" qualifiers="const">
-			<return type="bool" />
-			<param index="0" name="action" type="StringName" />
-			<param index="1" name="exact_match" type="bool" default="false" />
-			<description>
-				Returns [code]true[/code] when the user [i]stops[/i] pressing the action event in the current frame or physics tick. It will only return [code]true[/code] on the frame or tick that the user releases the button.
-				[b]Note:[/b] Returning [code]true[/code] does not imply that the action is [i]still[/i] not pressed. An action can be released and pressed again rapidly, and [code]true[/code] will still be returned so as not to miss input.
-				If [param exact_match] is [code]false[/code], it ignores additional input modifiers for [InputEventKey] and [InputEventMouseButton] events, and the direction for [InputEventJoypadMotion] events.
-				[b]Note:[/b] During input handling (e.g. [method Node._input]), use [method InputEvent.is_action_released] instead to query the action state of the current event. See also [method is_action_just_released_by_event].
-			</description>
-		</method>
-		<method name="is_action_just_released_by_event" qualifiers="const">
-			<return type="bool" />
-			<param index="0" name="action" type="StringName" />
-			<param index="1" name="event" type="InputEvent" />
-			<param index="2" name="exact_match" type="bool" default="false" />
-			<description>
-				Returns [code]true[/code] when the user [i]stops[/i] pressing the action event in the current frame or physics tick, and the first event that triggered action release in the current frame/physics tick was [param event]. It will only return [code]true[/code] on the frame or tick that the user releases the button.
-				This is useful when an action is processed during input handling (e.g. [method Node._input]).
-				[b]Note:[/b] Returning [code]true[/code] does not imply that the action is [i]still[/i] not pressed. An action can be released and pressed again rapidly, and [code]true[/code] will still be returned so as not to miss input.
-				If [param exact_match] is [code]false[/code], it ignores additional input modifiers for [InputEventKey] and [InputEventMouseButton] events, and the direction for [InputEventJoypadMotion] events.
-			</description>
-		</method>
-		<method name="is_action_pressed" qualifiers="const">
-			<return type="bool" />
-			<param index="0" name="action" type="StringName" />
-			<param index="1" name="exact_match" type="bool" default="false" />
-			<description>
-				Returns [code]true[/code] if you are pressing the action event.
-				If [param exact_match] is [code]false[/code], it ignores additional input modifiers for [InputEventKey] and [InputEventMouseButton] events, and the direction for [InputEventJoypadMotion] events.
-				[b]Note:[/b] Due to keyboard ghosting, [method is_action_pressed] may return [code]false[/code] even if one of the action's keys is pressed. See [url=$DOCS_URL/tutorials/inputs/input_examples.html#keyboard-events]Input examples[/url] in the documentation for more information.
+				[code]true[/code] when [param config]'s chord can bind to [param action] at its Player Index: false when another row already owns the chord, or the row would be refused (wrong shape for the Action, or could drive an unsigned axis negative).
 			</description>
 		</method>
 		<method name="is_anything_pressed" qualifiers="const">
@@ -621,12 +600,44 @@
 				[b]Note:[/b] Calling this function has no influence on the operating system. So for example sending an [InputEventMouseMotion] will not move the OS mouse cursor to the specified position (use [method warp_mouse] instead) and sending [kbd]Alt/Cmd + Tab[/kbd] as [InputEventKey] won't toggle between active windows.
 			</description>
 		</method>
+		<method name="register_action_list">
+			<return type="bool" />
+			<param index="0" name="list" type="KeshActionList" />
+			<description>
+				Registers [param list]'s Action names and default bindings with the process. A duplicate name registered to the same content is a no-op; a name already registered to a different Action is a fatal developer error, and no unregistration exists. Players resolve nothing until the list is also stacked with [method KeshPlayer.add_action_list].
+			</description>
+		</method>
+		<method name="remove_action_binding">
+			<return type="void" />
+			<param index="0" name="list" type="KeshActionList" />
+			<param index="1" name="action" type="StringName" />
+			<param index="2" name="config" type="Dictionary" />
+			<description>
+				Removes the [param config] binding row of [param action]. Contributions it established release with deactivations at the next pass; emits [signal Input.input_bindings_changed].
+			</description>
+		</method>
 		<method name="remove_joy_mapping">
 			<return type="void" />
 			<param index="0" name="guid" type="String" />
 			<description>
 				Removes all mappings from the internal database that match the given GUID. All currently connected joypads that use this GUID will become unmapped.
 				On Android, Godot will map to an internal fallback mapping.
+			</description>
+		</method>
+		<method name="restore_action_binding_defaults">
+			<return type="void" />
+			<param index="0" name="list" type="KeshActionList" />
+			<param index="1" name="action" type="StringName" />
+			<param index="2" name="player_index" type="int" />
+			<description>
+				Restores the default rows of [param action] at [param player_index], undoing add/remove edits for it; emits [signal Input.input_bindings_changed].
+			</description>
+		</method>
+		<method name="restore_action_list_defaults">
+			<return type="void" />
+			<param index="0" name="list" type="KeshActionList" />
+			<description>
+				Restores every Action of [param list] to its defaults; emits [signal Input.input_bindings_changed].
 			</description>
 		</method>
 		<method name="set_accelerometer">
@@ -931,6 +942,23 @@
 		</member>
 	</members>
 	<signals>
+		<signal name="device_connected">
+			<param index="0" name="device" type="KeshDeviceInstance" />
+			<description>
+				Emitted when [param device_instance] becomes connected, including replugs of a known instance.
+			</description>
+		</signal>
+		<signal name="device_disconnected">
+			<param index="0" name="device" type="KeshDeviceInstance" />
+			<description>
+				Emitted when the device behind [param device_instance] unplugs. The instance survives with its id so replug returns to the same identity; contributions it held release as part of the same pass.
+			</description>
+		</signal>
+		<signal name="input_bindings_changed">
+			<description>
+				Emitted when default bindings change ([method add_action_binding] and friends, or a config reload). The hosted game wakes its Players so the next consume pass re-reconciles them.
+			</description>
+		</signal>
 		<signal name="joy_connection_changed">
 			<param index="0" name="device" type="int" />
 			<param index="1" name="connected" type="bool" />

@@ -68,6 +68,14 @@ public:
 	Vector2 get_action_vector(const StringName &p_action) const; // Axis2D: the composed answer
 	double get_action_axis_value(const StringName &p_action, int p_axis) const; // component read: Axis1D x; Axis2D x/y
 
+	// Scripted presence trio (the scoped-query law): the Player's own answer,
+	// never an error - an unregistered or resting name is simply false (the
+	// NAN law belongs to value reads). While a pass is sweeping THIS Player,
+	// an activation provisioning toward Commit reads pressed.
+	bool is_action_pressed(const StringName &p_action) const;
+	bool is_action_just_pressed(const StringName &p_action) const;
+	bool is_action_just_released(const StringName &p_action) const;
+
 	// The D4 lane (S8d): the Input facade routes mid-pass polls here - the open
 	// pass's provisional activations read active until Commit (values are already
 	// immediate since S8b, so only the Bool edge needs the union).
