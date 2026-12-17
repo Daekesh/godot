@@ -4281,9 +4281,28 @@ bool Viewport::route_game_input(const Ref<InputEvent> &p_event) {
 		// it may consume the raw event itself (the typing lane). Its halt is the
 		// SOLE discard - the provisional activations die here, never applied;
 		// committed retirements survive because releases are always immediate.
-		if (!ui_responded && input_registrations.dispatch_state(KeshInputSeat::INPUT_STATE_RESPONSE, p_event)) {
-			p_event->set_routing_player(nullptr); // the D4-minimal context belongs to this pass only
-			return true; // consumed; the transaction's unwinding is its discard
+		if (!ui_responded) {
+			if (input_registrations.dispatch_state(KeshInputSeat::INPUT_STATE_RESPONSE, p_event)) {
+				p_event->set_routing_player(nullptr); // the D4-minimal context belongs to this pass only
+				return true; // consumed; the transaction's unwinding is its discard
+			}
+
+			// The focus path is the seat's default occupant (R2, S10a): whatever the authored
+			// Consumers leave is offered to this Viewport's keyboard focus owner - keyboard
+			// only, the mouse lane deferred by ruling. The Control's acceptance IS sovereignty:
+			// its halt is the same sole discard, so a bound key that types cannot also press
+			// (split-brain impossible). A Control that does not accept leaks the key onward -
+			// the receiver's choice, never the pipeline's.
+			Control *focus_owner = gui_get_focus_owner();
+			Ref<InputEventKey> key = p_event;
+			if (focus_owner != nullptr && key.is_valid() && focus_owner->is_visible_in_tree() && focus_owner->can_process()) {
+				local_input_handled = false; // a script dispatch carries no pass-head reset
+				focus_owner->_call_gui_input(p_event);
+				if (is_input_handled()) {
+					p_event->set_routing_player(nullptr);
+					return true; // the key typed: the provisional activations die uncommitted
+				}
+			}
 		}
 	}
 

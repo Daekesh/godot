@@ -15,6 +15,7 @@ TEST_FORCE_LINK(test_kesh_game_hosting)
 #include "core/input/kesh_input_bindings.h"
 #include "core/input/kesh_input_consumer.h"
 #include "core/user/kesh_user.h"
+#include "scene/gui/line_edit.h"
 #include "scene/main/scene_tree.h"
 #include "scene/main/viewport.h"
 #include "scene/main/window.h"
@@ -1307,6 +1308,100 @@ TEST_CASE("[SceneTree][KeshGame] focus-out hands the game pipeline its held inpu
 	root->push_input(key_event(41, true), true); // the key that never lifted speaks on return, and is not heard
 	CHECK_FALSE(player->is_state_pressed("focus_jump"));
 
+	tree->set_player_viewport(player, nullptr);
+	tree->set_current_game(Ref<KeshGame>());
+	tree->set_is_game_tree(false);
+}
+
+TEST_CASE("[SceneTree][KeshGame] the focus path is the Barrier's default occupant") {
+	SceneTree *tree = SceneTree::get_singleton();
+	Window *root = tree->get_root().ptr();
+	tree->set_is_game_tree(true);
+
+	KeshActionRegistry registry;
+	registry.register_action(make_action("type_song"), "test"); // BOTH: the UI loop offers it, so the lockout leg can speak
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	String error;
+	Ref<KeshActionList> list = make_list("type_song", 65); // 'A': printable and bound - the R2 collision
+	REQUIRE(bindings.register_list(list, error));
+
+	Ref<KeshGame> game;
+	game.instantiate();
+	game->set_input_bindings(&bindings);
+	game->set_action_registry(&registry);
+	tree->set_current_game(game);
+
+	Ref<KeshPlayer> player = game->create_player(0);
+	Ref<KeshUser> user = Engine::get_singleton()->create_user();
+	user->set_input_device(Input::get_singleton()->get_keyboard_mouse_instance());
+	player->set_user(user);
+	player->add_action_list(list, 0);
+	tree->set_player_viewport(player, root);
+	game->drain_pending_mutations();
+
+	LineEdit *edit = memnew(LineEdit);
+	root->add_child(edit);
+	edit->grab_focus();
+
+	Vector<String> log;
+	Ref<SeatProbe> ui_seat = make_seat_probe(1, &log);      // a PRE hook: raw first verb, Action Events at the UI loop
+	Ref<SeatProbe> barrier_seat = make_seat_probe(2, &log); // authored Consumer on the Barrier's own seat
+	Ref<KeshInputRegistration> h_ui = root->add_input_pre_hook(ui_seat, 0);
+	Ref<KeshInputRegistration> h_barrier = root->add_input_state_responder(barrier_seat, 0);
+
+	Ref<InputEventKey> typed = key_event(65, true);
+	typed->set_unicode('a'); // LineEdit reads text from the payload the OS carries
+
+	root->push_input(key_event(65, false), true); // the warm-up release: unaccepted, silent
+	log.clear();
+
+	// The default occupant: the key types, and the same halt discards its provisional
+	// activation - a key that types cannot also press (R2, split-brain impossible).
+	root->push_input(typed, true);
+	CHECK(edit->get_text() == String("a"));
+	CHECK_FALSE(player->is_state_pressed("type_song"));
+	CHECK(log == Vector<String>({ "raw:1", "action:1", "state:2" })); // every seat spoke and claimed nothing; the focus owner took
+	log.clear();
+	root->push_input(key_event(65, false), true); // a release retires nothing that never committed
+	CHECK_FALSE(player->is_state_pressed("type_song"));
+	log.clear();
+
+	// An authored Consumer claims what its seat is offered, before the default is reached.
+	barrier_seat->halt_state = true;
+	root->push_input(typed, true);
+	CHECK(edit->get_text() == String("a"));           // the claim came before the offer
+	CHECK_FALSE(player->is_state_pressed("type_song")); // and it is the same sole discard
+	log.clear();
+	root->push_input(key_event(65, false), true);
+	log.clear();
+	barrier_seat->halt_state = false;
+
+	// A processed UI response locks the Barrier out (R37 tail): the key reaches neither
+	// the LineEdit nor the seat - and the commit still runs; a UI answer is not a discard.
+	ui_seat->halt_action = true;
+	root->push_input(typed, true);
+	CHECK(edit->get_text() == String("a"));
+	CHECK(player->is_state_pressed("type_song"));
+	CHECK(log == Vector<String>({ "raw:1", "action:1" })); // the Barrier seat was never consulted
+	log.clear();
+	root->push_input(key_event(65, false), true); // the release retires at once (releases law)
+	CHECK_FALSE(player->is_state_pressed("type_song"));
+	log.clear();
+	ui_seat->halt_action = false;
+
+	// An unclaimed key is a game key: with no focus owner, the same press commits.
+	edit->release_focus();
+	root->push_input(typed, true);
+	CHECK(edit->get_text() == String("a"));
+	CHECK(player->is_state_pressed("type_song"));
+	CHECK(log == Vector<String>({ "raw:1", "action:1", "state:2" })); // every seat still spoke - sovereignty covers the owned key only
+	log.clear();
+	root->push_input(key_event(65, false), true);
+	CHECK_FALSE(player->is_state_pressed("type_song"));
+
+	root->remove_child(edit);
+	memdelete(edit);
 	tree->set_player_viewport(player, nullptr);
 	tree->set_current_game(Ref<KeshGame>());
 	tree->set_is_game_tree(false);
