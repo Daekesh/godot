@@ -2172,7 +2172,12 @@ Array Window::get_viewports() const {
 
 bool Window::dispatch_input(const Ref<InputEvent> &p_event) {
 	ERR_MAIN_THREAD_GUARD_V(false);
-	return _dispatch_fan_out(p_event, /* p_include_self = */ true); // script dispatch is the pure Fan-Out law
+	Ref<InputEvent> injected = p_event;
+	if (injected.is_valid()) {
+		injected = p_event->duplicate(); // R21: the script door stamps its OWN pass; the caller's object - possibly a captured OS event - stays unstamped
+		injected->set_kesh_synthetic(true);
+	}
+	return _dispatch_fan_out(injected, /* p_include_self = */ true); // script dispatch is the pure Fan-Out law
 }
 // @KESH_CHANGE - END
 

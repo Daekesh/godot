@@ -60,8 +60,11 @@ class InputEvent : public Resource {
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: D4-minimal routing context seat (weak: the consume pass borrows the resolving Player, never keeps it alive)
 	ObjectID kesh_routing_player;
 // @KESH_CHANGE - END
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Frame Refresh pump tick carries its stillness verdict (R19); S11 generalizes this to the Synthetic provenance stamp
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Frame Refresh pump tick carries its stillness verdict (R19)
 	bool kesh_pump_repeat = false;
+// @KESH_CHANGE - END
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Synthetic provenance stamp (R21) - born only at the Injection doors (pump, dispatch, inject); OS arrival never bears it and scripts cannot forge it; grants no routing privilege - resolve, commit and Fresh Press are identical to hardware
+	bool kesh_synthetic = false;
 // @KESH_CHANGE - END
 
 protected:
@@ -86,9 +89,13 @@ public:
 	void set_routing_player(const KeshPlayer *p_player); // engine-internal: stamped only while a consume pass resolves through that Player
 	KeshPlayer *get_routing_player() const;              // null outside the new consume path; the full routing context arrives with the action-state layer
 // @KESH_CHANGE - END
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: pump repeat-marker - the Frame Refresh pump's own lane stamps it (engine-internal, unbound: scripts can neither read a forged tick nor forge the stamp); survives no clone - the clone audit is S12's
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: pump repeat-marker - the Frame Refresh pump's own lane stamps it (engine-internal setter; the script eye is read-only, bound as is_repeat); survives no clone - the clone audit is S12's
 	void set_kesh_pump_repeat(bool p_repeat) { kesh_pump_repeat = p_repeat; }
 	bool is_kesh_pump_repeat() const { return kesh_pump_repeat; }
+// @KESH_CHANGE - END
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Synthetic eye - engine-internal setter (the doors stamp), the script eye bound read-only as is_synthetic; a clone never carries the stamp - the door restamps what it routes, so handing an OS event to a door cannot smuggle provenance into the hardware lanes
+	void set_kesh_synthetic(bool p_synthetic) { kesh_synthetic = p_synthetic; }
+	bool is_kesh_synthetic() const { return kesh_synthetic; }
 // @KESH_CHANGE - END
 
 	bool is_action(const StringName &p_action, bool p_exact_match = false) const;

@@ -148,6 +148,11 @@ void InputEvent::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("is_released"), &InputEvent::is_released);
 	ClassDB::bind_method(D_METHOD("is_echo"), &InputEvent::is_echo);
 
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: R21 provenance eye and the pump's repeat eye - read-only from scripts by design: no setter is ever bound
+	ClassDB::bind_method(D_METHOD("is_synthetic"), &InputEvent::is_kesh_synthetic);
+	ClassDB::bind_method(D_METHOD("is_repeat"), &InputEvent::is_kesh_pump_repeat);
+// @KESH_CHANGE - END
+
 	ClassDB::bind_method(D_METHOD("as_text"), &InputEvent::as_text);
 
 	ClassDB::bind_method(D_METHOD("is_match", "event", "exact_match"), &InputEvent::is_match, DEFVAL(true));

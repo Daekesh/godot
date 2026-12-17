@@ -53,6 +53,7 @@ public:
 	bool source_answers_action = false; // the D4-minimal in-pass answer, sampled during the broadcast
 	const char *facade_action = nullptr; // S8d: when set, the seat polls the Input facade mid-pass
 	double facade_value = NAN;
+	bool raw_synthetic = false; // S11: the raw step samples the Injection provenance of the event it answered
 
 	virtual bool consume_action(const Ref<KeshActionEvent> &p_action_event) override {
 		if (log != nullptr) {
@@ -71,6 +72,7 @@ public:
 		if (log != nullptr) {
 			log->push_back(vformat("raw:%d", id));
 		}
+		raw_synthetic = p_event.is_valid() && p_event->is_kesh_synthetic(); // the provenance sample (S11)
 		return halt_raw;
 	}
 
@@ -1402,6 +1404,67 @@ TEST_CASE("[SceneTree][KeshGame] the focus path is the Barrier's default occupan
 
 	root->remove_child(edit);
 	memdelete(edit);
+	tree->set_player_viewport(player, nullptr);
+	tree->set_current_game(Ref<KeshGame>());
+	tree->set_is_game_tree(false);
+}
+
+TEST_CASE("[SceneTree][KeshGame] the Injection doors stamp and the hardware lanes never do") {
+	SceneTree *tree = SceneTree::get_singleton();
+	Window *root = tree->get_root().ptr();
+	tree->set_is_game_tree(true);
+
+	KeshActionRegistry registry;
+	registry.register_action(make_action("stamp_song"), "test");
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	String error;
+	Ref<KeshActionList> list = make_list("stamp_song", 65);
+	REQUIRE(bindings.register_list(list, error));
+
+	Ref<KeshGame> game;
+	game.instantiate();
+	game->set_input_bindings(&bindings);
+	game->set_action_registry(&registry);
+	tree->set_current_game(game);
+
+	Ref<KeshPlayer> player = game->create_player(0);
+	Ref<KeshUser> user = Engine::get_singleton()->create_user();
+	user->set_input_device(Input::get_singleton()->get_keyboard_mouse_instance());
+	player->set_user(user);
+	player->add_action_list(list, 0);
+	tree->set_player_viewport(player, root);
+	game->drain_pending_mutations();
+
+	Vector<String> log;
+	Ref<SeatProbe> hook = make_seat_probe(1, &log);
+	Ref<KeshInputRegistration> h_hook = root->add_input_pre_hook(hook, 0);
+
+	root->push_input(key_event(65, false), true); // the warm-up release: spent, silent
+	log.clear();
+
+	// push_input is the transport OS arrival rides: through the same route, unstamped (R21).
+	root->push_input(key_event(65, true), true);
+	CHECK(player->is_state_pressed("stamp_song"));
+	CHECK_FALSE(hook->raw_synthetic);
+	root->push_input(key_event(65, false), true);
+	CHECK_FALSE(player->is_state_pressed("stamp_song"));
+
+	// dispatch_input is the script's door: the pass carries the stamp, the caller's object never does.
+	Ref<InputEventKey> mine = key_event(65, true);
+	root->dispatch_input(mine);
+	CHECK(player->is_state_pressed("stamp_song")); // the stamp changed nothing: resolution is identical to hardware (R21)
+	CHECK(hook->raw_synthetic);
+	CHECK_FALSE(mine->is_kesh_synthetic());
+	root->dispatch_input(key_event(65, false));
+	CHECK_FALSE(player->is_state_pressed("stamp_song"));
+
+	// The stamp has no script-side setter to forge it (R21; the inject door's own
+	// stamped-notice leg lives in the player suite, beside the door itself).
+	CHECK_FALSE(mine->has_method("set_kesh_synthetic"));
+	CHECK_FALSE(mine->has_method("set_synthetic"));
+
+	h_hook = Ref<KeshInputRegistration>();
 	tree->set_player_viewport(player, nullptr);
 	tree->set_current_game(Ref<KeshGame>());
 	tree->set_is_game_tree(false);

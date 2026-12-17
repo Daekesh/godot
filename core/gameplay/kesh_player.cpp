@@ -679,7 +679,57 @@ void KeshPlayer::collect_pump_ticks(Vector<Ref<InputEvent>> &r_ticks)
 
 		Ref<InputEventJoypadMotion> tick = InputEventJoypadMotion::create_reference(axis, value, pad);
 		tick->set_kesh_pump_repeat(still); // the pump lane's own stamp: first sighting and any moved value stay fresh
+		tick->set_kesh_synthetic(true); // R21: the engine pump is an Injection too - ticks are born stamped
 		r_ticks.push_back(tick);
+	}
+}
+
+void KeshPlayer::inject_event(const Ref<InputEvent> &p_event) {
+	ERR_FAIL_COND_MSG(p_event.is_null(), "Cannot inject: the event is null; nothing was routed.");
+	if (game == nullptr) {
+		return; // a detached ghost injects nothing (the swap's retirement rule)
+	}
+
+	game->drain_pending_mutations(); // an inject pass is a consume pass: the drain-at-head law rides unchanged
+
+	Ref<InputEvent> injected = p_event->duplicate();
+	injected->set_kesh_synthetic(true); // R21: the door stamps its own pass, never the caller's object
+
+	Input *input = Input::get_singleton(); // the D4 facade lane rides only when Input exists (the core test context runs without it)
+	struct QueryContextScope { // the D4 lane's discipline mirrors the route's: every exit clears it
+		Input *input = nullptr;
+		~QueryContextScope() {
+			if (input != nullptr) {
+				input->set_kesh_query_context(nullptr, nullptr);
+			}
+		}
+	} query_context_scope{ input };
+
+	KeshActionStateTransaction transaction;
+	if (input != nullptr) {
+		input->set_kesh_query_context(this, &transaction); // provisional reads answer at this door too (S8d lane)
+	}
+	injected->set_routing_player(this); // the copy dies with the pass: the stamped context never outlives it
+
+	const Vector<Ref<KeshActionEvent>> action_events = resolve_event(injected, transaction);
+	transaction.commit(Engine::get_singleton()->get_frames_drawn()); // D7's one boundary, unconditional here as well
+
+	// The game broadcast exactly as the route tails it - Filter gates
+	// eligibility, never a halt. No GameInputMode gate: that is a Viewport law
+	// and no Viewport is involved (R38).
+	for (const Ref<KeshActionEvent> &action_event : action_events) {
+		if (action_event->is_processed()) {
+			continue; // mirrors the route; no seat answers at this door yet
+		}
+		const Ref<KeshInputAction> action = action_event->get_binding().action;
+		if (action.is_null()) {
+			continue;
+		}
+		const KeshInputAction::Filter filter = action->get_filter();
+		if (filter != KeshInputAction::Filter::GAME && filter != KeshInputAction::Filter::BOTH) {
+			continue; // Filter is notification eligibility, never a halt
+		}
+		broadcast_notify(action_event);
 	}
 }
 
@@ -975,6 +1025,7 @@ void KeshPlayer::_bind_methods()
 	ClassDB::bind_method(D_METHOD("remove_action_list", "action_list"), &KeshPlayer::remove_action_list);
 	ClassDB::bind_method(D_METHOD("has_action_list", "action_list"), &KeshPlayer::has_action_list);
 	ClassDB::bind_method(D_METHOD("get_stack_entries"), &KeshPlayer::get_stack_entries);
+	ClassDB::bind_method(D_METHOD("inject_event", "event"), &KeshPlayer::inject_event);
 	ClassDB::bind_method(D_METHOD("get_action_value", "action_name"), &KeshPlayer::get_action_value);
 	ClassDB::bind_method(D_METHOD("get_action_vector", "action_name"), &KeshPlayer::get_action_vector);
 	ClassDB::bind_method(D_METHOD("get_action_axis_value", "action_name", "axis"), &KeshPlayer::get_action_axis_value);

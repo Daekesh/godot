@@ -1505,4 +1505,61 @@ TEST_CASE("[Kesh][Player] focus-out with nothing held is a quiet no-op") {
 	CHECK_FALSE(player->is_awaiting_fresh_press("kesh_pj_focus_rest")); // no phantom wait arms
 }
 
+TEST_CASE("[Kesh][Player] the inject door runs the identical pipeline (R38, R21)") {
+	Ref<KeshGame> game;
+	game.instantiate();
+	KeshActionRegistry registry;
+	registry.register_action(make_action("inj_song"), "test");
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	String error;
+	Ref<KeshActionList> list = make_list("inj_song", 65);
+	REQUIRE(bindings.register_list(list, error));
+	game->set_action_registry(&registry);
+	game->set_input_bindings(&bindings);
+
+	Ref<KeshPlayer> player = game->create_player(0); // no User, no Viewport: the remote/AI door needs neither (R38)
+	player->add_action_list(list, 0);
+	game->drain_pending_mutations();
+
+	Vector<String> log;
+	Ref<RoutingProbe> seat = make_probe(1, &log);
+	Ref<KeshInputRegistration> h_seat = player->add_notify_consumer(seat, 0);
+
+	player->inject_event(key_event(65, false)); // the freshly built tower's Fresh Press wait (R19): one seen release, spent in silence
+	player->inject_event(key_event(65, true)); // the door is no special case: the press establishes like hardware's
+	CHECK(player->is_state_pressed("inj_song"));
+	CHECK(log == Vector<String>({ "action:1" }));
+	REQUIRE(seat->last_event.is_valid());
+	CHECK(seat->last_event->get_source_event().is_valid()); // the notice carries the injected event - the provenance window (owner ruling S11)
+	CHECK(seat->last_event->get_source_event()->is_kesh_synthetic());
+
+	player->inject_event(key_event(65, true)); // a second press on an active state is no edge: identical to hardware
+	CHECK(log == Vector<String>({ "action:1" }));
+	CHECK(player->is_state_pressed("inj_song"));
+
+	log.clear();
+	player->inject_event(key_event(65, false)); // the release retires through the same door
+	CHECK_FALSE(player->is_state_pressed("inj_song"));
+	CHECK(log == Vector<String>({ "action:1" }));
+	CHECK(seat->last_event->get_source_event()->is_kesh_synthetic());
+
+	// The negative law (R38): Action Events and Action State are no door's fare,
+	// and the Synthetic stamp has no script-side forgery path (R21).
+	CHECK_FALSE(player->has_method("inject_action_event"));
+	CHECK_FALSE(player->has_method("inject_action"));
+	CHECK_FALSE(player->has_method("set_state_pressed"));
+	CHECK_FALSE(player->has_method("set_action_value"));
+	Ref<InputEventKey> bare = key_event(65, true);
+	CHECK_FALSE(bare->has_method("set_kesh_synthetic"));
+	CHECK_FALSE(bare->has_method("set_synthetic"));
+
+	h_seat = Ref<KeshInputRegistration>();
+	game->retire_player(player);
+	log.clear(); // the ghost's silence must be measurable: start from a quiet lane
+	player->inject_event(key_event(65, true)); // the ghost is silent: nothing resolves, nothing notifies
+	CHECK_FALSE(player->is_state_pressed("inj_song"));
+	CHECK(log.is_empty());
+}
+
 } // namespace TestKeshPlayer

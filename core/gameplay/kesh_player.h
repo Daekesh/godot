@@ -104,6 +104,13 @@ public:
 	// pushing each tick through the Player's seat, the normal consume path.
 	void collect_pump_ticks(Vector<Ref<InputEvent>> &r_ticks);
 
+	// The Player-targeted Injection door (R38, the remote/AI lane): duplicates,
+	// stamps and runs this Player's Resolution -> commit -> broadcast with no
+	// Viewport and no User required - device hearing is a routing law, and here
+	// the target IS the authority. Device-level events only: Action Events and
+	// Action State are neither injectable nor writable, the split-brain door.
+	void inject_event(const Ref<InputEvent> &p_event);
+
 protected:
 	static void _bind_methods();
 
