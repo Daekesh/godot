@@ -34,10 +34,10 @@ protected:
 enum class KeshInputSeat : uint8_t
 {
 	GAME_BROADCAST,       // Player: the game notification loop
-	PRE_HOOK,             // Viewport: hooks_pre
-	POST_HOOK,            // Viewport: hooks_post
-	INPUT_STATE_RESPONSE, // Viewport: the Input State Response seat
-	FOCUS_CHAIN,          // Viewport: the focus path list for propagate_input
+	PRE_UI_HOOK,          // Viewport: hooks_pre
+	POST_UI_HOOK,         // Viewport: hooks_post
+	POST_GAME_HOOK,       // Viewport: the raw barrier after resolution (the sole discard)
+	UI_FOCUS_CHAIN,       // Viewport: the focus path list for propagate_input
 	COUNT,
 };
 

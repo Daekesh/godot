@@ -5,7 +5,7 @@
 	</brief_description>
 	<description>
 		Inherit and override the [code]_*[/code] virtuals; return [code]true[/code] to halt the event or Action Event at this seat. The public verbs are the engine's dispatch - calling one just invokes its [code]_*[/code] virtual.
-		Each seat family is offered one verb: raw hooks get [method _consume_raw], the state responder seat gets [method _consume_input], the focus chain gets [method _propagate_input], and Action Event deliveries (the UI notification loop and each Player's broadcast) get [method _consume_action].
+		Each seat family is offered one verb: raw hooks get [method _consume_raw], the post-game hook seat gets [method _consume_input], the UI focus chain gets [method _propagate_input], and Action Event deliveries (the UI notification loop and each Player's broadcast) get [method _consume_action].
 	</description>
 	<tutorials>
 	</tutorials>
@@ -21,21 +21,21 @@
 			<return type="bool" />
 			<param index="0" name="event" type="InputEvent" />
 			<description>
-				Override to handle a raw event at the state responder seat: the last gate before state is committed for this Viewport. Return [code]true[/code] to veto it.
+				Override to handle a raw event at the post-game hook seat: the last gate before state is committed for this Viewport. Return [code]true[/code] to veto it.
 			</description>
 		</method>
 		<method name="_consume_raw" qualifiers="virtual const">
 			<return type="bool" />
 			<param index="0" name="event" type="InputEvent" />
 			<description>
-				Override to handle a raw event at a pre-hook or post-hook seat of a Viewport, before/after the focus-chain and resolution steps. Return [code]true[/code] to halt the event there.
+				Override to handle a raw event at a pre-UI or post-UI hook seat of a Viewport, before/after the focus chain and resolution steps. Return [code]true[/code] to halt the event there.
 			</description>
 		</method>
 		<method name="_propagate_input" qualifiers="virtual const">
 			<return type="bool" />
 			<param index="0" name="event" type="InputEvent" />
 			<description>
-				Override to handle an event offered through the focus-chain seat. Return [code]true[/code] to consume it and stop it reaching the focused Control.
+				Override to handle an event offered through the UI focus chain seat. Return [code]true[/code] to consume it and stop it reaching the focused Control.
 			</description>
 		</method>
 		<method name="consume_action">
@@ -49,7 +49,7 @@
 			<return type="bool" />
 			<param index="0" name="event" type="InputEvent" />
 			<description>
-				Engine dispatch for the state responder seat; invokes [method _consume_input].
+				Engine dispatch for the post-game hook seat; invokes [method _consume_input].
 			</description>
 		</method>
 		<method name="consume_raw">

@@ -15,7 +15,7 @@ class Dictionary; // get_binding_dict's return: declared here, built in the sour
 // nothing else - Action Events are never injected, stored, or written from
 // script. The processed flag records that some Consumer answered it; the
 // game notification loop skips answered events, and the UI answer locks out
-// the Input State Response seat for the source event. The repeat flag is the
+// the post-game hook for the source event. The repeat flag is the
 // delivery classification (R19): unchanged state redelivered, never fresh.
 // An Action Event carries the composed value its edge produced: Axis answers
 // ride the fold's raw composition, Bool answers carry the zero vector.

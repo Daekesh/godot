@@ -240,8 +240,8 @@ public:
 		GAME_INPUT_MODE_ENABLED,
 	};
 
-	// UIInputMode gates this Viewport's hooks, UI notification loops and Input
-	// State Response; Enabled || PassThrough gates descent into child chains.
+	// UIInputMode gates this Viewport's hooks, UI notification loops and the
+	// post-game hook; Enabled || PassThrough gates descent into child chains.
 	enum UIInputMode {
 		UI_INPUT_MODE_DISABLED,
 		UI_INPUT_MODE_ENABLED,
@@ -323,7 +323,7 @@ private:
 	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: per-Viewport input-mode gates and the Routing Sequence registration table
 	GameInputMode game_input_mode = GAME_INPUT_MODE_ENABLED;
 	UIInputMode ui_input_mode = UI_INPUT_MODE_ENABLED;
-	KeshInputBindingHolder input_registrations; // hooks, Input State Response, and focus chain seats (R15/R30)
+	KeshInputBindingHolder input_registrations; // hook, post-game, and UI focus chain seats (R15/R30)
 	// @KESH_CHANGE - END
 
 	Ref<World2D> world_2d;
@@ -736,10 +736,10 @@ public:
 	bool has_player_at_index(int p_player_index) const; // the Index Exclusivity query: which Indices hold a seat here (siblings across Windows may share one)
 	Ref<KeshPlayer> get_implicit_player() const; // the implicit default seat: the Index-0 Player linked here, or null - the query never creates one (R34: the solo game's door)
 
-	Ref<KeshInputRegistration> add_input_pre_hook(const Ref<KeshInputConsumer> &p_consumer, int p_priority);
-	Ref<KeshInputRegistration> add_input_post_hook(const Ref<KeshInputConsumer> &p_consumer, int p_priority);
-	Ref<KeshInputRegistration> add_input_state_responder(const Ref<KeshInputConsumer> &p_consumer, int p_priority);
-	Ref<KeshInputRegistration> add_input_focus_chain_consumer(const Ref<KeshInputConsumer> &p_consumer, int p_priority);
+	Ref<KeshInputRegistration> add_pre_ui_hook(const Ref<KeshInputConsumer> &p_consumer, int p_priority);
+	Ref<KeshInputRegistration> add_post_ui_hook(const Ref<KeshInputConsumer> &p_consumer, int p_priority);
+	Ref<KeshInputRegistration> add_post_game_hook(const Ref<KeshInputConsumer> &p_consumer, int p_priority);
+	Ref<KeshInputRegistration> add_ui_focus_chain_consumer(const Ref<KeshInputConsumer> &p_consumer, int p_priority);
 
 	KeshInputBindingHolder &get_input_registrations(); // engine-internal routing surface: seats, drain, dispatch
 	bool route_game_input(const Ref<InputEvent> &p_event); // engine-internal: this Window's consume path (Routing Sequence) once game-role

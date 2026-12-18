@@ -103,7 +103,7 @@
 			<return type="bool" />
 			<param index="0" name="event" type="InputEvent" />
 			<description>
-				The scripted door into this game Window's consume path: runs one consume pass per member Viewport (this Window first), returning the OR - [code]false[/code] exactly when no member acted. Events entering here are stamped synthetic. Calling it on a Window that is not game-role is a developer error (error message and [code]false[/code]).
+				The scripted door into this game Window's consume path: runs one consume pass per member Viewport, returning the OR - [code]false[/code] exactly when no member acted. With a configured roster the members run in reverse of the order given to [method set_viewports], so this Window runs wherever its own entry sits; with no roster configured only this Window runs. Events entering here are stamped synthetic. Calling it on a Window that is not game-role is a developer error (error message and [code]false[/code]).
 			</description>
 		</method>
 		<method name="end_bulk_theme_override">

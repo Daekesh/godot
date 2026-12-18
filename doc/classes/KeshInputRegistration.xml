@@ -24,7 +24,7 @@
 		<method name="get_seat" qualifiers="const">
 			<return type="int" enum="KeshInputSeat" />
 			<description>
-				Which seat the consumer was registered for (pre-hook, post-hook, focus chain, state responder, or a Player's broadcast).
+				Which seat the consumer was registered for (pre-UI hook, post-UI hook, UI focus chain, post-game hook, or a Player's broadcast).
 			</description>
 		</method>
 		<method name="is_active" qualifiers="const">

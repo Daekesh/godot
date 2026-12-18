@@ -21,36 +21,36 @@
 		<link title="3D Resolution Scaling Demo">https://store.godotengine.org/asset/godot-foundation/viewport-3d-resolution-scaling-demo/</link>
 	</tutorials>
 	<methods>
-		<method name="add_input_focus_chain_consumer">
+		<method name="add_post_game_hook">
 			<return type="KeshInputRegistration" />
 			<param index="0" name="consumer" type="KeshInputConsumer" />
 			<param index="1" name="priority" type="int" />
 			<description>
-				Registers [param consumer] at this Viewport's focus-chain seat: offered every UI-lane event in priority order; [method KeshInputConsumer.propagate_input] returning [code]true[/code] consumes the event instead of the focused Control. The first consumer to halt wins; unconsumed events keep traveling to controls.
+				Registers [param consumer] at this Viewport's post-game hook seat: consulted with the raw event only when no UI consumer answered its Actions; [method KeshInputConsumer._consume_input] returning [code]true[/code] consumes the event - the sole halt that discards resolved-but-uncommitted state. The focused Control's input handling is this seat's default occupant.
 			</description>
 		</method>
-		<method name="add_input_post_hook">
+		<method name="add_post_ui_hook">
 			<return type="KeshInputRegistration" />
 			<param index="0" name="consumer" type="KeshInputConsumer" />
 			<param index="1" name="priority" type="int" />
 			<description>
-				Registers [param consumer] as a raw post-hook: offered events after the focus-chain and resolution steps, before legacy fallthrough. Same halt contract and handle law as [method add_input_pre_hook].
+				Registers [param consumer] as a post-UI hook of this Viewport: raw events are offered after the focus chain and resolution steps, before legacy fallthrough. Same halt contract and handle law as [method add_pre_ui_hook].
 			</description>
 		</method>
-		<method name="add_input_pre_hook">
+		<method name="add_pre_ui_hook">
 			<return type="KeshInputRegistration" />
 			<param index="0" name="consumer" type="KeshInputConsumer" />
 			<param index="1" name="priority" type="int" />
 			<description>
-				Registers [param consumer] as a raw pre-hook of this Viewport: offered every event before the focus-chain and resolution steps; [method KeshInputConsumer._consume_raw] returning [code]true[/code] halts the event there. Returns a [KeshInputRegistration] - drop it to unregister.
+				Registers [param consumer] as a pre-UI hook of this Viewport: offered every event before the focus chain and resolution steps; [method KeshInputConsumer._consume_raw] returning [code]true[/code] halts the event there. Returns a [KeshInputRegistration] - drop it to unregister.
 			</description>
 		</method>
-		<method name="add_input_state_responder">
+		<method name="add_ui_focus_chain_consumer">
 			<return type="KeshInputRegistration" />
 			<param index="0" name="consumer" type="KeshInputConsumer" />
 			<param index="1" name="priority" type="int" />
 			<description>
-				Registers [param consumer] as a state responder: consulted while state is being applied for this Viewport; [method KeshInputConsumer._consume_input] returning [code]true[/code] vetoes the event's state effects - the only place committed state can be discarded.
+				Registers [param consumer] at this Viewport's UI focus chain seat: offered every UI-lane event in priority order; [method KeshInputConsumer.propagate_input] returning [code]true[/code] consumes the event instead of the focused Control. The first consumer to halt wins; unconsumed events keep traveling to controls.
 			</description>
 		</method>
 		<method name="find_world_2d" qualifiers="const">
@@ -412,7 +412,7 @@
 			To control this property on the root viewport, set the [member ProjectSettings.rendering/scaling_3d/fsr_sharpness] project setting.
 		</member>
 		<member name="game_input_mode" type="int" setter="set_game_input_mode" getter="get_game_input_mode" enum="Viewport.GameInputMode" default="1">
-			Whether this game-role Viewport consumes input at all. [code]GAME_INPUT_MODE_DISABLED[/code] silences the routing path: events pass through as though no Player were seated. Players stay linked while disabled; the Window simply hears nothing.
+			Gates this game-role Viewport's game notification loop. [code]GAME_INPUT_MODE_DISABLED[/code] mutes the broadcast of Action Events to the Players' notify seats only: Binding resolution, Player state commits and this Viewport's UI lanes still run, and resolved events still consume. Players stay linked while disabled.
 		</member>
 		<member name="global_canvas_transform" type="Transform2D" setter="set_global_canvas_transform" getter="get_global_canvas_transform">
 			The global canvas transform of the viewport. The canvas transform is relative to this.
@@ -598,10 +598,10 @@
 	</signals>
 	<constants>
 		<constant name="GAME_INPUT_MODE_DISABLED" value="0" enum="GameInputMode">
-			This Viewport consumes no input; events pass through.
+			The game notification loop is silent: Action Events resolved here are not broadcast. Resolution, state commits and the UI lanes are unaffected.
 		</constant>
 		<constant name="GAME_INPUT_MODE_ENABLED" value="1" enum="GameInputMode">
-			This Viewport consumes input through its Players (the default).
+			The game notification loop is live: Action Events resolved here reach the Players' notify seats (the default).
 		</constant>
 		<constant name="UI_INPUT_MODE_DISABLED" value="0" enum="UIInputMode">
 			The UI lane and the focus chain below it sleep.

@@ -4169,24 +4169,24 @@ bool Viewport::has_device(int p_device_instance) const {
 	return false;
 }
 
-Ref<KeshInputRegistration> Viewport::add_input_pre_hook(const Ref<KeshInputConsumer> &p_consumer, int p_priority) {
+Ref<KeshInputRegistration> Viewport::add_pre_ui_hook(const Ref<KeshInputConsumer> &p_consumer, int p_priority) {
 	ERR_MAIN_THREAD_GUARD_V(Ref<KeshInputRegistration>());
-	return input_registrations.register_consumer(p_consumer, KeshInputSeat::PRE_HOOK, p_priority);
+	return input_registrations.register_consumer(p_consumer, KeshInputSeat::PRE_UI_HOOK, p_priority);
 }
 
-Ref<KeshInputRegistration> Viewport::add_input_post_hook(const Ref<KeshInputConsumer> &p_consumer, int p_priority) {
+Ref<KeshInputRegistration> Viewport::add_post_ui_hook(const Ref<KeshInputConsumer> &p_consumer, int p_priority) {
 	ERR_MAIN_THREAD_GUARD_V(Ref<KeshInputRegistration>());
-	return input_registrations.register_consumer(p_consumer, KeshInputSeat::POST_HOOK, p_priority);
+	return input_registrations.register_consumer(p_consumer, KeshInputSeat::POST_UI_HOOK, p_priority);
 }
 
-Ref<KeshInputRegistration> Viewport::add_input_state_responder(const Ref<KeshInputConsumer> &p_consumer, int p_priority) {
+Ref<KeshInputRegistration> Viewport::add_post_game_hook(const Ref<KeshInputConsumer> &p_consumer, int p_priority) {
 	ERR_MAIN_THREAD_GUARD_V(Ref<KeshInputRegistration>());
-	return input_registrations.register_consumer(p_consumer, KeshInputSeat::INPUT_STATE_RESPONSE, p_priority);
+	return input_registrations.register_consumer(p_consumer, KeshInputSeat::POST_GAME_HOOK, p_priority);
 }
 
-Ref<KeshInputRegistration> Viewport::add_input_focus_chain_consumer(const Ref<KeshInputConsumer> &p_consumer, int p_priority) {
+Ref<KeshInputRegistration> Viewport::add_ui_focus_chain_consumer(const Ref<KeshInputConsumer> &p_consumer, int p_priority) {
 	ERR_MAIN_THREAD_GUARD_V(Ref<KeshInputRegistration>());
-	return input_registrations.register_consumer(p_consumer, KeshInputSeat::FOCUS_CHAIN, p_priority);
+	return input_registrations.register_consumer(p_consumer, KeshInputSeat::UI_FOCUS_CHAIN, p_priority);
 }
 
 KeshInputBindingHolder &Viewport::get_input_registrations() {
@@ -4255,17 +4255,17 @@ bool Viewport::route_game_input(const Ref<InputEvent> &p_event) {
 		resolve_chords();
 	}
 
-	if (ui_enabled && input_registrations.dispatch_raw(KeshInputSeat::PRE_HOOK, p_event)) {
+	if (ui_enabled && input_registrations.dispatch_raw(KeshInputSeat::PRE_UI_HOOK, p_event)) {
 		p_event->set_routing_player(nullptr);
 		return true; // a pre hook halted the event here
 	}
 
-	if (descent_open && input_registrations.dispatch_propagation(KeshInputSeat::FOCUS_CHAIN, p_event)) {
+	if (descent_open && input_registrations.dispatch_propagation(KeshInputSeat::UI_FOCUS_CHAIN, p_event)) {
 		p_event->set_routing_player(nullptr);
 		return true; // the focus path consumed the event; child towers are entered through this step's Consumers, per the child-chain law
 	}
 
-	if (ui_enabled && input_registrations.dispatch_raw(KeshInputSeat::POST_HOOK, p_event)) {
+	if (ui_enabled && input_registrations.dispatch_raw(KeshInputSeat::POST_UI_HOOK, p_event)) {
 		p_event->set_routing_player(nullptr);
 		return true; // a post hook halted the event here
 	}
@@ -4291,20 +4291,20 @@ bool Viewport::route_game_input(const Ref<InputEvent> &p_event) {
 			if (!ui_eligible) {
 				continue; // Filter is notification eligibility, never a halt
 			}
-			const bool hook_answer = input_registrations.dispatch_action(KeshInputSeat::PRE_HOOK, action_event);
-			const bool focus_answer = hook_answer ? false : input_registrations.dispatch_action(KeshInputSeat::FOCUS_CHAIN, action_event);
-			const bool post_answer = (hook_answer || focus_answer) ? false : input_registrations.dispatch_action(KeshInputSeat::POST_HOOK, action_event);
+			const bool hook_answer = input_registrations.dispatch_action(KeshInputSeat::PRE_UI_HOOK, action_event);
+			const bool focus_answer = hook_answer ? false : input_registrations.dispatch_action(KeshInputSeat::UI_FOCUS_CHAIN, action_event);
+			const bool post_answer = (hook_answer || focus_answer) ? false : input_registrations.dispatch_action(KeshInputSeat::POST_UI_HOOK, action_event);
 			if (hook_answer || focus_answer || post_answer) {
 				ui_responded = true;
 			}
 		}
 
-		// The Input State Response Barrier: only when no UI Consumer responded,
+		// The post-game hook barrier: only when no UI Consumer responded,
 		// it may consume the raw event itself (the typing lane). Its halt is the
 		// SOLE discard - the provisional activations die here, never applied;
 		// committed retirements survive because releases are always immediate.
 		if (!ui_responded) {
-			if (input_registrations.dispatch_state(KeshInputSeat::INPUT_STATE_RESPONSE, p_event)) {
+			if (input_registrations.dispatch_state(KeshInputSeat::POST_GAME_HOOK, p_event)) {
 				p_event->set_routing_player(nullptr); // the D4-minimal context belongs to this pass only
 				return true; // consumed; the transaction's unwinding is its discard
 			}
@@ -5626,10 +5626,10 @@ void Viewport::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("has_player_at_index", "player_index"), &Viewport::has_player_at_index);
 	ClassDB::bind_method(D_METHOD("get_implicit_player"), &Viewport::get_implicit_player);
 
-	ClassDB::bind_method(D_METHOD("add_input_pre_hook", "consumer", "priority"), &Viewport::add_input_pre_hook);
-	ClassDB::bind_method(D_METHOD("add_input_post_hook", "consumer", "priority"), &Viewport::add_input_post_hook);
-	ClassDB::bind_method(D_METHOD("add_input_state_responder", "consumer", "priority"), &Viewport::add_input_state_responder);
-	ClassDB::bind_method(D_METHOD("add_input_focus_chain_consumer", "consumer", "priority"), &Viewport::add_input_focus_chain_consumer);
+	ClassDB::bind_method(D_METHOD("add_pre_ui_hook", "consumer", "priority"), &Viewport::add_pre_ui_hook);
+	ClassDB::bind_method(D_METHOD("add_post_ui_hook", "consumer", "priority"), &Viewport::add_post_ui_hook);
+	ClassDB::bind_method(D_METHOD("add_post_game_hook", "consumer", "priority"), &Viewport::add_post_game_hook);
+	ClassDB::bind_method(D_METHOD("add_ui_focus_chain_consumer", "consumer", "priority"), &Viewport::add_ui_focus_chain_consumer);
 
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "game_input_mode", PROPERTY_HINT_ENUM, "Disabled,Enabled"), "set_game_input_mode", "get_game_input_mode");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "ui_input_mode", PROPERTY_HINT_ENUM, "Disabled,Enabled,PassThrough"), "set_ui_input_mode", "get_ui_input_mode");

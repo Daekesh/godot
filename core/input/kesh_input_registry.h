@@ -11,7 +11,7 @@
 // ever changing. Registrations made mid-pass join at the next apply_pending();
 // dead entries are skipped during a pass and compacted only after it.
 // Players own one holder (the game broadcast seat); Viewports own one (hooks,
-// Input State Response, focus chain).
+// the post-game hook, the UI focus chain).
 class KeshInputBindingHolder
 {
 public:

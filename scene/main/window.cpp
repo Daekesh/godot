@@ -2090,8 +2090,8 @@ void Window::_window_input(const Ref<InputEvent> &p_ev) {
 	_input_from_window(p_ev);
 
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the roster's extra surfaces hear the same OS event, fully parallel (R35)
-	// This Window's own pass rode the flow above (with its window bookkeeping);
-	// every other member now gets its one consume pass. A halt is local; the OR
+	// Every roster member except this Window gets its consume pass here, ahead of
+	// this Window's own pass at the foot of this function. A halt is local; the OR
 	// is Window bookkeeping, and OS arrival ends at this call site.
 	if (is_game_viewport() && p_ev->get_device() != InputEvent::DEVICE_ID_INTERNAL && is_inside_tree()) {
 		_dispatch_fan_out(p_ev, /* p_include_self = */ false);
@@ -2136,7 +2136,7 @@ bool Window::_dispatch_fan_out(const Ref<InputEvent> &p_event, bool p_include_se
 			continue;
 		}
 		if (!p_include_self && member == this) {
-			continue; // the OS path ran this Window's own pass above
+			continue; // OS arrival passes to this Window directly, after the fan-out loop
 		}
 		consumed = member->route_game_input(p_event) || consumed; // full roster: no early exit, a halt is local
 	}
