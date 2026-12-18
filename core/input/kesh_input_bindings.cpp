@@ -27,10 +27,18 @@ Vector<KeshInputChord> chords_of(const KeshBindingConfig &p_config) {
 	return p_config.compute_chords();
 }
 
+String describe_source(const KeshInputSource &p_source) {
+	if (p_source.type == KeshDeviceType::GAMEPAD) {
+		const bool button = kesh_decode_source_set(p_source.code) == KeshInputDeviceSet::BUTTON;
+		return vformat("gamepad %s %d", button ? "button" : "axis", kesh_decode_source_index(p_source.code));
+	}
+	return vformat("type %d code %d", static_cast<int>(p_source.type), p_source.code);
+}
+
 String describe_chord(const KeshInputChord &p_chord) {
-	String text = vformat("type %d code %d", static_cast<int>(p_chord.source.type), p_chord.source.code);
+	String text = describe_source(p_chord.source);
 	for (const KeshInputSource &mod : p_chord.required_modifiers) {
-		text += vformat(" + type %d code %d", static_cast<int>(mod.type), mod.code);
+		text += vformat(" + %s", describe_source(mod));
 	}
 	return text;
 }
@@ -139,8 +147,16 @@ bool KeshInputBindings::config_from_dict(const Dictionary &p_dict, KeshBindingCo
 				sensitivity.get_type() != Variant::FLOAT || axis.get_type() != Variant::ARRAY,
 			false, "Binding config fields have the wrong types.");
 
+	const KeshDeviceType source_device = static_cast<KeshDeviceType>(static_cast<int>(source_type));
+	const int64_t source_code_int = static_cast<int64_t>(source_code);
+	const KeshInputDeviceSet source_set = kesh_decode_source_set(source_code_int);
+	const bool gamepad_set_known = source_device != KeshDeviceType::GAMEPAD ||
+			source_set == KeshInputDeviceSet::AXIS || source_set == KeshInputDeviceSet::BUTTON;
+	ERR_FAIL_COND_V_MSG(!gamepad_set_known, false,
+			vformat("Binding config gamepad source code %d names no known Index Set.", source_code_int));
+
 	KeshBindingConfig config;
-	config.set_source(KeshInputSource { static_cast<KeshDeviceType>(static_cast<int>(source_type)), static_cast<int64_t>(source_code) });
+	config.set_source(KeshInputSource { source_device, source_code_int });
 	config.set_player_index(static_cast<int>(player_index));
 
 	KeshBindingSettings settings;
@@ -180,7 +196,16 @@ bool KeshInputBindings::config_from_dict(const Dictionary &p_dict, KeshBindingCo
 		if (type.get_type() != Variant::INT || code.get_type() != Variant::INT || x.get_type() != Variant::FLOAT || y.get_type() != Variant::FLOAT) {
 			ERR_FAIL_V_MSG(false, "Binding config logical axis entry has wrongly typed fields.");
 		}
-		logical_axis.add_input(KeshInputSource { static_cast<KeshDeviceType>(static_cast<int>(type)), static_cast<int64_t>(code) },
+		const KeshDeviceType entry_device = static_cast<KeshDeviceType>(static_cast<int>(type));
+		const int64_t entry_code = static_cast<int64_t>(code);
+		// A gamepad button in an Axis slot would pump a value that never moves -
+		// authoring refuses it here rather than the pump silently polling nothing.
+		const bool button_in_axis = entry_device == KeshDeviceType::GAMEPAD &&
+				kesh_decode_source_set(entry_code) != KeshInputDeviceSet::AXIS;
+		if (button_in_axis) {
+			ERR_FAIL_V_MSG(false, "Binding config logical axis entry claims a gamepad button; only Axes compose an Axis.");
+		}
+		logical_axis.add_input(KeshInputSource { entry_device, entry_code },
 				Vector2(static_cast<real_t>(static_cast<double>(x)), static_cast<real_t>(static_cast<double>(y))));
 	}
 	config.set_axis(logical_axis);
@@ -267,7 +292,8 @@ void KeshInputBindings::load_builtin() {
 				add_modifier(key->is_meta_pressed(), Key::META);
 				config.set_required_modifiers(parsed_modifiers);
 			} else if (pad_button.is_valid()) {
-				config.set_source(KeshInputSource { KeshDeviceType::GAMEPAD, static_cast<int64_t>(pad_button->get_button_index()) });
+				const int64_t button_index = static_cast<int64_t>(pad_button->get_button_index());
+				config.set_source(KeshInputSource { KeshDeviceType::GAMEPAD, kesh_encode_source_code(KeshInputDeviceSet::BUTTON, button_index) });
 			} else {
 				if (!unsupported_kinds.has(builtin_name)) {
 					unsupported_kinds.push_back(builtin_name); // every analog leg of this action is skipped

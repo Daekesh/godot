@@ -5,6 +5,7 @@
 TEST_FORCE_LINK(test_kesh_input_bindings)
 
 #include "core/config/project_settings.h"
+#include "core/input/input_enums.h" // JoyButton::A for the Index Set door
 #include "core/input/kesh_action_list.h"
 #include "core/input/kesh_action_registry.h"
 #include "core/input/kesh_input_bindings.h"
@@ -509,6 +510,59 @@ TEST_CASE("[Kesh][InputBindings] R18: a Logical Axis row never meets a presence-
 	const Vector<KeshBindingConfig> rows = materialized.get_bindings(defaulted, "kesh_ib_press", 0);
 	REQUIRE(rows.size() == 1);
 	CHECK(source_code_at(rows, 0) == 71);
+}
+
+TEST_CASE("[Kesh][InputBindings] the dict door refuses half-spoken gamepad codes") {
+	auto pad_row = [](int64_t p_source_code, Array p_axis) {
+		Dictionary row;
+		row["source_type"] = static_cast<int>(KeshDeviceType::GAMEPAD);
+		row["source_code"] = p_source_code;
+		row["modifiers"] = Array();
+		row["player_index"] = 0;
+		row["deadzone"] = 0.2;
+		row["sensitivity"] = 1.0;
+		row["axis"] = p_axis;
+		return row;
+	};
+	KeshBindingConfig config;
+
+	// A Set number no device answers to (2) is malformed, not silently an axis.
+	CHECK_FALSE(KeshInputBindings::config_from_dict(pad_row(2 << KESH_SOURCE_SET_SHIFT, Array()), config));
+
+	Dictionary button_entry;
+	button_entry["type"] = static_cast<int>(KeshDeviceType::GAMEPAD);
+	button_entry["code"] = kesh_encode_source_code(KeshInputDeviceSet::BUTTON, static_cast<int64_t>(JoyButton::A));
+	button_entry["x"] = 1.0;
+	button_entry["y"] = 0.0;
+	Array axis_entries;
+	axis_entries.push_back(button_entry);
+
+	// The pump could never poll a button: the Axis map refuses it at the door.
+	CHECK_FALSE(KeshInputBindings::config_from_dict(pad_row(0, axis_entries), config));
+
+	const int64_t jump_code = kesh_encode_source_code(KeshInputDeviceSet::BUTTON, static_cast<int64_t>(JoyButton::A));
+	CHECK(KeshInputBindings::config_from_dict(pad_row(jump_code, Array()), config));
+
+	// The guard's own edge: a lawful keyboard Axis row still passes the door
+	// (the refusal is gamepad-shaped, not every axis map).
+	Dictionary leg_entry;
+	leg_entry["type"] = static_cast<int>(KeshDeviceType::KEYBOARD_MOUSE);
+	leg_entry["code"] = 68; // D
+	leg_entry["x"] = 1.0;
+	leg_entry["y"] = 0.0;
+	Array leg_entries;
+	leg_entries.push_back(leg_entry);
+
+	Dictionary leg_row;
+	leg_row["source_type"] = static_cast<int>(KeshDeviceType::KEYBOARD_MOUSE);
+	leg_row["source_code"] = 68;
+	leg_row["modifiers"] = Array();
+	leg_row["player_index"] = 0;
+	leg_row["deadzone"] = 0.2;
+	leg_row["sensitivity"] = 1.0;
+	leg_row["axis"] = leg_entries;
+	CHECK(KeshInputBindings::config_from_dict(leg_row, config));
+	CHECK(config.is_axis());
 }
 
 } // namespace TestKeshInputBindings

@@ -12,8 +12,35 @@
 
 class KeshInputAction; // the action asset; lives outside the value primitives
 
-// The Input Source noun: physical identity only (keycode, axis index, button
-// index). NEVER a DeviceInstance id - sources outlive devices.
+// The device-side index space a Source code numbers: the gamepad answers from
+// two spaces at once, so an index alone is not an identity. Single-space
+// devices (keyboard+mouse, touch) carry upstream's own codes directly; the
+// encoding belongs to multi-space devices (gamepad now, joystick when it lands).
+enum class KeshInputDeviceSet : int64_t
+{
+	AXIS   = 0, // pollable; keeps upstream numbering so authored Axes never move
+	BUTTON = 1,
+};
+
+// The encoding's one home: the Set owns the code's high byte, the index its low
+// byte. Producers encode, the pumps decode - nothing else does bit arithmetic.
+constexpr int64_t KESH_SOURCE_SET_SHIFT = 8;
+constexpr int64_t KESH_SOURCE_INDEX_MASK = 0xFF;
+
+static _FORCE_INLINE_ int64_t kesh_encode_source_code(KeshInputDeviceSet p_set, int64_t p_index) {
+	return (static_cast<int64_t>(p_set) << KESH_SOURCE_SET_SHIFT) | (p_index & KESH_SOURCE_INDEX_MASK);
+}
+
+static _FORCE_INLINE_ KeshInputDeviceSet kesh_decode_source_set(int64_t p_code) {
+	return static_cast<KeshInputDeviceSet>((p_code >> KESH_SOURCE_SET_SHIFT) & KESH_SOURCE_INDEX_MASK);
+}
+
+static _FORCE_INLINE_ int64_t kesh_decode_source_index(int64_t p_code) {
+	return p_code & KESH_SOURCE_INDEX_MASK;
+}
+
+// The Input Source noun: physical identity only (keycode, mouse button, encoded
+// gamepad Set+index). NEVER a DeviceInstance id - sources outlive devices.
 struct KeshInputSource
 {
 	KeshDeviceType type = KeshDeviceType::NONE;

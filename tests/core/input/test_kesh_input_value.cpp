@@ -4,6 +4,7 @@
 
 TEST_FORCE_LINK(test_kesh_input_value)
 
+#include "core/input/input_enums.h"
 #include "core/input/input_map.h"
 #include "core/input/kesh_input_value.h"
 #include "core/templates/hash_map.h"
@@ -291,6 +292,22 @@ TEST_CASE("[Kesh][BindingConfig] setters/getters round-trip and is_axis tracks t
 	KeshLogicalAxis emptied;
 	config.set_axis(emptied);
 	CHECK_FALSE(config.is_axis());
+}
+
+TEST_CASE("[Kesh][InputValue] gamepad Index Sets keep buttons and axes apart") {
+	const int64_t button_code = kesh_encode_source_code(KeshInputDeviceSet::BUTTON, static_cast<int64_t>(JoyButton::A));
+	const int64_t axis_code = kesh_encode_source_code(KeshInputDeviceSet::AXIS, static_cast<int64_t>(JoyAxis::LEFT_X));
+
+	CHECK(button_code != axis_code);
+	CHECK(kesh_decode_source_set(button_code) == KeshInputDeviceSet::BUTTON);
+	CHECK(kesh_decode_source_index(button_code) == static_cast<int64_t>(JoyButton::A));
+	CHECK(axis_code == static_cast<int64_t>(JoyAxis::LEFT_X)); // authored Axes keep upstream numbers
+
+	KeshInputChord button_chord;
+	button_chord.source = KeshInputSource { KeshDeviceType::GAMEPAD, button_code };
+	KeshInputChord axis_chord;
+	axis_chord.source = KeshInputSource { KeshDeviceType::GAMEPAD, axis_code };
+	CHECK_FALSE(button_chord == axis_chord); // A and left-stick X are no longer the same input
 }
 
 } // namespace TestKeshInputValue

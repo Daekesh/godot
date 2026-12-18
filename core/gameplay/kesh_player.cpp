@@ -78,14 +78,18 @@ bool chord_from_event(const Ref<InputEvent> &p_event, KeshInputChord &r_chord, b
 	}
 	Ref<InputEventJoypadButton> pad_button = p_event;
 	if (pad_button.is_valid()) {
-		config.set_source(KeshInputSource { KeshDeviceType::GAMEPAD, static_cast<int64_t>(pad_button->get_button_index()) });
+		const int64_t button_index = static_cast<int64_t>(pad_button->get_button_index());
+		config.set_source(KeshInputSource { KeshDeviceType::GAMEPAD, kesh_encode_source_code(KeshInputDeviceSet::BUTTON, button_index) });
 		r_chord = config.compute_chord();
 		r_pressed = pad_button->is_pressed();
 		return true;
 	}
 	Ref<InputEventJoypadMotion> motion = p_event;
 	if (motion.is_valid()) {
-		config.set_source(KeshInputSource { KeshDeviceType::GAMEPAD, static_cast<int64_t>(motion->get_axis()) });
+		// AXIS encodes to the upstream number (a no-op by value) - spoken so
+		// every producer of pad codes goes through the same law.
+		const int64_t axis_index = static_cast<int64_t>(motion->get_axis());
+		config.set_source(KeshInputSource { KeshDeviceType::GAMEPAD, kesh_encode_source_code(KeshInputDeviceSet::AXIS, axis_index) });
 		r_chord = config.compute_chord();
 		// The authored default; per-binding deadzones speak at the value layer (S8)
 		r_pressed = Math::abs(motion->get_axis_value()) >= KeshBindingSettings::DEFAULT_DEADZONE;
@@ -725,7 +729,8 @@ void KeshPlayer::collect_pump_ticks(Vector<Ref<InputEvent>> &r_ticks)
 
 	Input *input = Input::get_singleton();
 	for (const KeshInputSource &source : covered) {
-		const JoyAxis axis = static_cast<JoyAxis>(static_cast<int>(source.code));
+		// The dict door (config_from_dict) keeps these AXIS-set; decode, never re-read bits.
+		const JoyAxis axis = static_cast<JoyAxis>(static_cast<int>(kesh_decode_source_index(source.code)));
 		const float value = input->get_joy_axis(pad, axis);
 		// The stillness verdict is exact bit identity: "still" means this very value
 		// was the last pumped one, and an approximate-equal test would call a
