@@ -69,6 +69,12 @@ void KeshInputConsumer::_bind_methods()
 	GDVIRTUAL_BIND(_propagate_input, "event");
 	GDVIRTUAL_BIND(_consume_input, "event");
 	GDVIRTUAL_BIND(_consume_action, "action_event");
+
+	BIND_ENUM_CONSTANT_EXT(KeshInputSeat::GAME_BROADCAST, GAME_BROADCAST);
+	BIND_ENUM_CONSTANT_EXT(KeshInputSeat::PRE_UI_HOOK, PRE_UI_HOOK);
+	BIND_ENUM_CONSTANT_EXT(KeshInputSeat::POST_UI_HOOK, POST_UI_HOOK);
+	BIND_ENUM_CONSTANT_EXT(KeshInputSeat::POST_GAME_HOOK, POST_GAME_HOOK);
+	BIND_ENUM_CONSTANT_EXT(KeshInputSeat::UI_FOCUS_CHAIN, UI_FOCUS_CHAIN);
 }
 
 void KeshInputRegistration::_bind_methods()
@@ -78,6 +84,4 @@ void KeshInputRegistration::_bind_methods()
 	ClassDB::bind_method(D_METHOD("get_priority"), &KeshInputRegistration::get_priority);
 	ClassDB::bind_method(D_METHOD("set_priority", "priority"), &KeshInputRegistration::set_priority);
 	ClassDB::bind_method(D_METHOD("is_active"), &KeshInputRegistration::is_active);
-	// KeshInputSeat follows the KeshDeviceType precedent: Variant-cast, scripts
-	// speak it as ints; named script constants are not bound yet.
 }

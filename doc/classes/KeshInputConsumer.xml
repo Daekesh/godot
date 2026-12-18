@@ -67,4 +67,21 @@
 			</description>
 		</method>
 	</methods>
+	<constants>
+		<constant name="GAME_BROADCAST" value="0" enum="KeshInputSeat">
+			The Player's notification seat: receives this Viewport's game-lane Action Events ([method KeshPlayer.add_notify_consumer]).
+		</constant>
+		<constant name="PRE_UI_HOOK" value="1" enum="KeshInputSeat">
+			A Viewport raw hook offered events before the focus chain and resolution steps ([method Viewport.add_pre_ui_hook]). Also answers the UI notification loop.
+		</constant>
+		<constant name="POST_UI_HOOK" value="2" enum="KeshInputSeat">
+			A Viewport raw hook offered events after the focus chain and resolution steps ([method Viewport.add_post_ui_hook]). Also answers the UI notification loop.
+		</constant>
+		<constant name="POST_GAME_HOOK" value="3" enum="KeshInputSeat">
+			The Viewport raw barrier, consulted only when no UI consumer answered the event's Actions ([method Viewport.add_post_game_hook]). Its halt is the sole discard: resolved state dies uncommitted.
+		</constant>
+		<constant name="UI_FOCUS_CHAIN" value="4" enum="KeshInputSeat">
+			The Viewport's focus path seat: hears UI-lane events ahead of the focused Control ([method Viewport.add_ui_focus_chain_consumer]). Also answers the UI notification loop.
+		</constant>
+	</constants>
 </class>

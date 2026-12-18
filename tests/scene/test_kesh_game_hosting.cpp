@@ -15,6 +15,7 @@ TEST_FORCE_LINK(test_kesh_game_hosting)
 #include "core/input/kesh_device_registry.h"
 #include "core/input/kesh_input_bindings.h"
 #include "core/input/kesh_input_consumer.h"
+#include "core/object/class_db.h"
 #include "core/user/kesh_user.h"
 #include "scene/gui/line_edit.h"
 #include "scene/main/scene_tree.h"
@@ -447,6 +448,22 @@ TEST_CASE("[SceneTree][KeshGame] Viewport seats hold hooks, the post-game hook, 
 	CHECK_FALSE(seats.dispatch_raw(KeshInputSeat::PRE_UI_HOOK, event));
 
 	memdelete(viewport);
+}
+
+TEST_CASE("[KeshGame] Seat constants are script-visible words pinned to their values") {
+	struct Pin { const char *name; int64_t value; };
+	const Pin expected[] = {
+		{ "GAME_BROADCAST", 0 }, { "PRE_UI_HOOK", 1 }, { "POST_UI_HOOK", 2 },
+		{ "POST_GAME_HOOK", 3 }, { "UI_FOCUS_CHAIN", 4 },
+	};
+	for (const Pin &pin : expected) {
+		bool ok = false;
+		const int64_t bound = ClassDB::get_integer_constant("KeshInputConsumer", pin.name, &ok);
+		CHECK(ok);
+		CHECK(bound == pin.value); // the wire ints behind get_seat(): stable across the rename
+		CHECK(ClassDB::get_integer_constant_enum("KeshInputConsumer", pin.name) == "KeshInputSeat");
+	}
+	CHECK_FALSE(ClassDB::has_integer_constant("KeshInputConsumer", "COUNT")); // the sentinel stays C++-only
 }
 
 TEST_CASE("[SceneTree][KeshGame] the game Window's consume path: hooks, Resolution, commit, broadcast, no-op rule") {
