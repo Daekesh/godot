@@ -34,8 +34,10 @@ class String;
 
 #include <cstdint>
 
-// Keep the values in this enum in sync with `_keycodes` in `keyboard.cpp`,
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the sync target moved with the table - the key names now live in kesh_keyboard_keys.cpp, registered into KeshKeys
+// Keep the values in this enum in sync with the key table in `kesh_keyboard_keys.cpp`,
 // and the bindings in `core_constants.cpp`.
+// @KESH_CHANGE - END
 enum class Key {
 	NONE = 0,
 	// Special key: The strategy here is similar to the one used by toolkits,

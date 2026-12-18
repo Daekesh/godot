@@ -35,6 +35,9 @@
 // @KESH_CHANGE - END
 #include "core/input/input.h"
 #include "core/input/input_map.h"
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the pad as_text strings come from the KeshKeys registry, the engine's one key-info table
+#include "core/input/kesh_keys.h"
+// @KESH_CHANGE - END
 #include "core/input/shortcut.h"
 #include "core/math/transform_2d.h"
 #include "core/object/class_db.h"
@@ -1259,24 +1262,17 @@ bool InputEventJoypadMotion::is_match(const Ref<InputEvent> &p_event, bool p_exa
 			(!p_exact_match || ((axis_value < 0) == (jm->axis_value < 0)));
 }
 
-static const char *_joy_axis_descriptions[(size_t)JoyAxis::MAX] = {
-	TTRC("Left Stick X-Axis, Joystick 0 X-Axis"),
-	TTRC("Left Stick Y-Axis, Joystick 0 Y-Axis"),
-	TTRC("Right Stick X-Axis, Joystick 1 X-Axis"),
-	TTRC("Right Stick Y-Axis, Joystick 1 Y-Axis"),
-	TTRC("Joystick 2 X-Axis, Left Trigger, Sony L2, Xbox LT"),
-	TTRC("Joystick 2 Y-Axis, Right Trigger, Sony R2, Xbox RT"),
-	TTRC("Joystick 3 X-Axis"),
-	TTRC("Joystick 3 Y-Axis"),
-	TTRC("Joystick 4 X-Axis"),
-	TTRC("Joystick 4 Y-Axis"),
-};
+// CODE REMOVED: the axis description table - KeshGamepadKeys registers it into KeshKeys; unregistered axes fall back exactly as unlisted indices did before
 
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the registry's description answers where the removed table did; translation stays at read time
 String InputEventJoypadMotion::as_text() const {
-	String desc = axis < JoyAxis::MAX ? RTR(_joy_axis_descriptions[(size_t)axis]) : RTR("Unknown Joypad Axis");
+	const KeshKeyData *key = KeshKeys::get_singleton()->find(KeshKeyDevice::GAMEPAD,
+			kesh_encode_source_code(KeshInputDeviceSet::AXIS, (int64_t)axis));
+	String desc = key != nullptr ? RTR(key->description) : RTR("Unknown Joypad Axis");
 
 	return vformat(RTR("Joypad Motion on Axis %d (%s) with Value %.2f"), axis, desc, axis_value);
 }
+// @KESH_CHANGE - END
 
 String InputEventJoypadMotion::_to_string() {
 	return vformat("InputEventJoypadMotion: axis=%d, axis_value=%.2f", axis, axis_value);
@@ -1359,35 +1355,16 @@ bool InputEventJoypadButton::is_match(const Ref<InputEvent> &p_event, bool p_exa
 	return button_index == button->button_index;
 }
 
-static const char *_joy_button_descriptions[(size_t)JoyButton::SDL_MAX] = {
-	TTRC("Bottom Action, Sony Cross, Xbox A, Nintendo B"),
-	TTRC("Right Action, Sony Circle, Xbox B, Nintendo A"),
-	TTRC("Left Action, Sony Square, Xbox X, Nintendo Y"),
-	TTRC("Top Action, Sony Triangle, Xbox Y, Nintendo X"),
-	TTRC("Back, Sony Select, Xbox Back, Nintendo -"),
-	TTRC("Guide, Sony PS, Xbox Home"),
-	TTRC("Start, Xbox Menu, Nintendo +"),
-	TTRC("Left Stick, Sony L3, Xbox L/LS"),
-	TTRC("Right Stick, Sony R3, Xbox R/RS"),
-	TTRC("Left Shoulder, Sony L1, Xbox LB"),
-	TTRC("Right Shoulder, Sony R1, Xbox RB"),
-	TTRC("D-pad Up"),
-	TTRC("D-pad Down"),
-	TTRC("D-pad Left"),
-	TTRC("D-pad Right"),
-	TTRC("Xbox Share, PS5 Microphone, Nintendo Capture"),
-	TTRC("Xbox Paddle 1"),
-	TTRC("Xbox Paddle 2"),
-	TTRC("Xbox Paddle 3"),
-	TTRC("Xbox Paddle 4"),
-	TTRC("PS4/5 Touchpad"),
-};
+// CODE REMOVED: the button description table - KeshGamepadKeys registers it into KeshKeys, vendor mirror wording verbatim; MISC2-6 had empty slots there and stay undescribed
 
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the registry's description answers where the removed table did; unregistered buttons keep the bare numbered text, hardware indices are byte-sized by JoyButton::MAX so encoding stays collision-free
 String InputEventJoypadButton::as_text() const {
 	String text = vformat(RTR("Joypad Button %d"), (int64_t)button_index);
 
-	if (button_index > JoyButton::INVALID && button_index < JoyButton::SDL_MAX) {
-		text += vformat(" (%s)", RTR(_joy_button_descriptions[(size_t)button_index]));
+	const KeshKeyData *key = KeshKeys::get_singleton()->find(KeshKeyDevice::GAMEPAD,
+			kesh_encode_source_code(KeshInputDeviceSet::BUTTON, (int64_t)button_index));
+	if (key != nullptr && key->description != nullptr) {
+		text += vformat(" (%s)", RTR(key->description));
 	}
 
 	if (pressure != 0) {
@@ -1396,6 +1373,7 @@ String InputEventJoypadButton::as_text() const {
 
 	return text;
 }
+// @KESH_CHANGE - END
 
 String InputEventJoypadButton::_to_string() {
 	String p = is_pressed() ? "true" : "false";

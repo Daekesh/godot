@@ -30,232 +30,13 @@
 
 #include "keyboard.h"
 
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: key metadata comes from the KeshKeys registry, the engine's one key-info table
+#include "core/input/kesh_keys.h"
+// @KESH_CHANGE - END
 #include "core/os/os.h"
 #include "core/string/ustring.h"
 
-struct _KeyCodeText {
-	Key code;
-	const char *text;
-};
-
-static const _KeyCodeText _keycodes[] = {
-	/* clang-format off */
-	{Key::ESCAPE                ,"Escape"},
-	{Key::TAB                   ,"Tab"},
-	{Key::BACKTAB               ,"Backtab"},
-	{Key::BACKSPACE             ,"Backspace"},
-	{Key::ENTER                 ,"Enter"},
-	{Key::KP_ENTER              ,"Kp Enter"},
-	{Key::INSERT                ,"Insert"},
-	{Key::KEY_DELETE            ,"Delete"},
-	{Key::PAUSE                 ,"Pause"},
-	{Key::PRINT                 ,"Print"},
-	{Key::SYSREQ                ,"SysReq"},
-	{Key::CLEAR                 ,"Clear"},
-	{Key::HOME                  ,"Home"},
-	{Key::END                   ,"End"},
-	{Key::LEFT                  ,"Left"},
-	{Key::UP                    ,"Up"},
-	{Key::RIGHT                 ,"Right"},
-	{Key::DOWN                  ,"Down"},
-	{Key::PAGEUP                ,"PageUp"},
-	{Key::PAGEDOWN              ,"PageDown"},
-	{Key::SHIFT                 ,"Shift"},
-	{Key::CTRL                  ,"Ctrl"},
-	// Include all strings for all platforms. The first string
-	// should be the one expected from get_keycode_string().
-#if defined(MACOS_ENABLED)
-	{Key::META                  ,"Command"},
-	{Key::META                  ,"Windows"},
-	{Key::META                  ,"Meta"},
-	{Key::CMD_OR_CTRL           ,"Command"},
-	{Key::ALT                   ,"Option"},
-	{Key::ALT                   ,"Alt"},
-#elif defined(WINDOWS_ENABLED)
-	{Key::META                  ,"Windows"},
-	{Key::META                  ,"Command"},
-	{Key::META                  ,"Meta"},
-	{Key::CMD_OR_CTRL           ,"Ctrl"},
-	{Key::ALT                   ,"Alt"},
-	{Key::ALT                   ,"Option"},
-#else
-	{Key::META                  ,"Meta"},
-	{Key::META                  ,"Windows"},
-	{Key::META                  ,"Command"},
-	{Key::CMD_OR_CTRL           ,"Ctrl"},
-	{Key::ALT                   ,"Alt"},
-	{Key::ALT                   ,"Option"},
-#endif
-	{Key::CAPSLOCK              ,"CapsLock"},
-	{Key::NUMLOCK               ,"NumLock"},
-	{Key::SCROLLLOCK            ,"ScrollLock"},
-	{Key::F1                    ,"F1"},
-	{Key::F2                    ,"F2"},
-	{Key::F3                    ,"F3"},
-	{Key::F4                    ,"F4"},
-	{Key::F5                    ,"F5"},
-	{Key::F6                    ,"F6"},
-	{Key::F7                    ,"F7"},
-	{Key::F8                    ,"F8"},
-	{Key::F9                    ,"F9"},
-	{Key::F10                   ,"F10"},
-	{Key::F11                   ,"F11"},
-	{Key::F12                   ,"F12"},
-	{Key::F13                   ,"F13"},
-	{Key::F14                   ,"F14"},
-	{Key::F15                   ,"F15"},
-	{Key::F16                   ,"F16"},
-	{Key::F17                   ,"F17"},
-	{Key::F18                   ,"F18"},
-	{Key::F19                   ,"F19"},
-	{Key::F20                   ,"F20"},
-	{Key::F21                   ,"F21"},
-	{Key::F22                   ,"F22"},
-	{Key::F23                   ,"F23"},
-	{Key::F24                   ,"F24"},
-	{Key::F25                   ,"F25"},
-	{Key::F26                   ,"F26"},
-	{Key::F27                   ,"F27"},
-	{Key::F28                   ,"F28"},
-	{Key::F29                   ,"F29"},
-	{Key::F30                   ,"F30"},
-	{Key::F31                   ,"F31"},
-	{Key::F32                   ,"F32"},
-	{Key::F33                   ,"F33"},
-	{Key::F34                   ,"F34"},
-	{Key::F35                   ,"F35"},
-	{Key::KP_MULTIPLY           ,"Kp Multiply"},
-	{Key::KP_DIVIDE             ,"Kp Divide"},
-	{Key::KP_SUBTRACT           ,"Kp Subtract"},
-	{Key::KP_PERIOD             ,"Kp Period"},
-	{Key::KP_ADD                ,"Kp Add"},
-	{Key::KP_0                  ,"Kp 0"},
-	{Key::KP_1                  ,"Kp 1"},
-	{Key::KP_2                  ,"Kp 2"},
-	{Key::KP_3                  ,"Kp 3"},
-	{Key::KP_4                  ,"Kp 4"},
-	{Key::KP_5                  ,"Kp 5"},
-	{Key::KP_6                  ,"Kp 6"},
-	{Key::KP_7                  ,"Kp 7"},
-	{Key::KP_8                  ,"Kp 8"},
-	{Key::KP_9                  ,"Kp 9"},
-	{Key::MENU                  ,"Menu"},
-	{Key::HYPER                 ,"Hyper"},
-	{Key::HELP                  ,"Help"},
-	{Key::BACK                  ,"Back"},
-	{Key::FORWARD               ,"Forward"},
-	{Key::STOP                  ,"Stop"},
-	{Key::REFRESH               ,"Refresh"},
-	{Key::VOLUMEDOWN            ,"VolumeDown"},
-	{Key::VOLUMEMUTE            ,"VolumeMute"},
-	{Key::VOLUMEUP              ,"VolumeUp"},
-	{Key::MEDIAPLAY             ,"MediaPlay"},
-	{Key::MEDIASTOP             ,"MediaStop"},
-	{Key::MEDIAPREVIOUS         ,"MediaPrevious"},
-	{Key::MEDIANEXT             ,"MediaNext"},
-	{Key::MEDIARECORD           ,"MediaRecord"},
-	{Key::HOMEPAGE              ,"HomePage"},
-	{Key::FAVORITES             ,"Favorites"},
-	{Key::SEARCH                ,"Search"},
-	{Key::STANDBY               ,"StandBy"},
-	{Key::OPENURL               ,"OpenURL"},
-	{Key::LAUNCHMAIL            ,"LaunchMail"},
-	{Key::LAUNCHMEDIA           ,"LaunchMedia"},
-	{Key::LAUNCH0               ,"Launch0"},
-	{Key::LAUNCH1               ,"Launch1"},
-	{Key::LAUNCH2               ,"Launch2"},
-	{Key::LAUNCH3               ,"Launch3"},
-	{Key::LAUNCH4               ,"Launch4"},
-	{Key::LAUNCH5               ,"Launch5"},
-	{Key::LAUNCH6               ,"Launch6"},
-	{Key::LAUNCH7               ,"Launch7"},
-	{Key::LAUNCH8               ,"Launch8"},
-	{Key::LAUNCH9               ,"Launch9"},
-	{Key::LAUNCHA               ,"LaunchA"},
-	{Key::LAUNCHB               ,"LaunchB"},
-	{Key::LAUNCHC               ,"LaunchC"},
-	{Key::LAUNCHD               ,"LaunchD"},
-	{Key::LAUNCHE               ,"LaunchE"},
-	{Key::LAUNCHF               ,"LaunchF"},
-	{Key::GLOBE                 ,"Globe"},
-	{Key::KEYBOARD              ,"On-screen keyboard"},
-	{Key::JIS_EISU              ,"JIS Eisu"},
-	{Key::JIS_KANA              ,"JIS Kana"},
-	{Key::UNKNOWN               ,"Unknown"},
-	{Key::SPACE                 ,"Space"},
-	{Key::EXCLAM                ,"Exclam"},
-	{Key::QUOTEDBL              ,"QuoteDbl"},
-	{Key::NUMBERSIGN            ,"NumberSign"},
-	{Key::DOLLAR                ,"Dollar"},
-	{Key::PERCENT               ,"Percent"},
-	{Key::AMPERSAND             ,"Ampersand"},
-	{Key::APOSTROPHE            ,"Apostrophe"},
-	{Key::PARENLEFT             ,"ParenLeft"},
-	{Key::PARENRIGHT            ,"ParenRight"},
-	{Key::ASTERISK              ,"Asterisk"},
-	{Key::PLUS                  ,"Plus"},
-	{Key::COMMA                 ,"Comma"},
-	{Key::MINUS                 ,"Minus"},
-	{Key::PERIOD                ,"Period"},
-	{Key::SLASH                 ,"Slash"},
-	{Key::KEY_0                 ,"0"},
-	{Key::KEY_1                 ,"1"},
-	{Key::KEY_2                 ,"2"},
-	{Key::KEY_3                 ,"3"},
-	{Key::KEY_4                 ,"4"},
-	{Key::KEY_5                 ,"5"},
-	{Key::KEY_6                 ,"6"},
-	{Key::KEY_7                 ,"7"},
-	{Key::KEY_8                 ,"8"},
-	{Key::KEY_9                 ,"9"},
-	{Key::COLON                 ,"Colon"},
-	{Key::SEMICOLON             ,"Semicolon"},
-	{Key::LESS                  ,"Less"},
-	{Key::EQUAL                 ,"Equal"},
-	{Key::GREATER               ,"Greater"},
-	{Key::QUESTION              ,"Question"},
-	{Key::AT                    ,"At"},
-	{Key::A                     ,"A"},
-	{Key::B                     ,"B"},
-	{Key::C                     ,"C"},
-	{Key::D                     ,"D"},
-	{Key::E                     ,"E"},
-	{Key::F                     ,"F"},
-	{Key::G                     ,"G"},
-	{Key::H                     ,"H"},
-	{Key::I                     ,"I"},
-	{Key::J                     ,"J"},
-	{Key::K                     ,"K"},
-	{Key::L                     ,"L"},
-	{Key::M                     ,"M"},
-	{Key::N                     ,"N"},
-	{Key::O                     ,"O"},
-	{Key::P                     ,"P"},
-	{Key::Q                     ,"Q"},
-	{Key::R                     ,"R"},
-	{Key::S                     ,"S"},
-	{Key::T                     ,"T"},
-	{Key::U                     ,"U"},
-	{Key::V                     ,"V"},
-	{Key::W                     ,"W"},
-	{Key::X                     ,"X"},
-	{Key::Y                     ,"Y"},
-	{Key::Z                     ,"Z"},
-	{Key::BRACKETLEFT           ,"BracketLeft"},
-	{Key::BACKSLASH             ,"BackSlash"},
-	{Key::BRACKETRIGHT          ,"BracketRight"},
-	{Key::ASCIICIRCUM           ,"AsciiCircum"},
-	{Key::UNDERSCORE            ,"UnderScore"},
-	{Key::QUOTELEFT             ,"QuoteLeft"},
-	{Key::BRACELEFT             ,"BraceLeft"},
-	{Key::BAR                   ,"Bar"},
-	{Key::BRACERIGHT            ,"BraceRight"},
-	{Key::ASCIITILDE            ,"AsciiTilde"},
-	{Key::YEN                   ,"Yen"},
-	{Key::SECTION               ,"Section"},
-	{Key::NONE                  ,nullptr}
-	/* clang-format on */
-};
+// CODE REMOVED: the whole keycode name table - KeshKeyboardKeys registers these names and their parse aliases into KeshKeys, the engine's one key-info table
 
 bool keycode_has_unicode(Key p_keycode) {
 	switch (p_keycode) {
@@ -399,14 +180,13 @@ String keycode_get_string(Key p_code) {
 	}
 
 	// The key is a named keycode.
-	const _KeyCodeText *kct = &_keycodes[0];
-	while (kct->text) {
-		if (kct->code == p_code) {
-			keycode_string.push_back(kct->text);
-			return String("+").join(keycode_string);
-		}
-		kct++;
+	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the registry answers what the removed table scan answered; unregistered codes still fall through to their character as before
+	const KeshKeyData *key = KeshKeys::get_singleton()->find(KeshKeyDevice::KEYBOARD, (int64_t)p_code);
+	if (key != nullptr) {
+		keycode_string.push_back(key->label);
+		return String("+").join(keycode_string);
 	}
+	// @KESH_CHANGE - END
 
 	// The key is a single character.
 	keycode_string.push_back(String::chr((char32_t)p_code));
@@ -421,15 +201,19 @@ Key find_keycode(const String &p_codestr) {
 	}
 
 	const String &last_part = code_parts[code_parts.size() - 1];
-	const _KeyCodeText *kct = &_keycodes[0];
-
-	while (kct->text) {
-		if (last_part.nocasecmp_to(kct->text) == 0) {
-			keycode = kct->code;
+	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the scan walks the registry's ordered keyboard table; the alias spellings upstream carried as extra rows parse exactly as before
+	KeshKeys *keys = KeshKeys::get_singleton();
+	for (const KeshKeyData *key : keys->get_keys(KeshKeyDevice::KEYBOARD)) {
+		bool matched = last_part.nocasecmp_to(key->name) == 0;
+		for (int a = 0; !matched && key->aliases != nullptr && key->aliases[a] != nullptr; a++) {
+			matched = last_part.nocasecmp_to(key->aliases[a]) == 0;
+		}
+		if (matched) {
+			keycode = (Key)key->code;
 			break;
 		}
-		kct++;
 	}
+	// @KESH_CHANGE - END
 
 	for (int part = 0; part < code_parts.size() - 1; part++) {
 		const String &code_part = code_parts[part];
@@ -447,37 +231,28 @@ Key find_keycode(const String &p_codestr) {
 	return keycode;
 }
 
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: name and index lanes read the registry; first-spelling-wins is preserved because dedup kept upstream's first row text as the label
 const char *find_keycode_name(Key p_keycode) {
-	const _KeyCodeText *kct = &_keycodes[0];
-
-	while (kct->text) {
-		if (kct->code == p_keycode) {
-			return kct->text;
-		}
-		kct++;
-	}
-
-	return "";
+	const KeshKeyData *key = KeshKeys::get_singleton()->find(KeshKeyDevice::KEYBOARD, (int64_t)p_keycode);
+	return key != nullptr ? key->label : "";
 }
 
 int keycode_get_count() {
-	const _KeyCodeText *kct = &_keycodes[0];
-
-	int count = 0;
-	while (kct->text) {
-		count++;
-		kct++;
-	}
-	return count;
+	return KeshKeys::get_singleton()->get_key_count(KeshKeyDevice::KEYBOARD);
 }
 
 int keycode_get_value_by_index(int p_index) {
-	return (int)_keycodes[p_index].code;
+	const KeshKeyData *key = KeshKeys::get_singleton()->get_key_by_index(KeshKeyDevice::KEYBOARD, p_index);
+	ERR_FAIL_NULL_V(key, 0);
+	return (int)key->code;
 }
 
 const char *keycode_get_name_by_index(int p_index) {
-	return _keycodes[p_index].text;
+	const KeshKeyData *key = KeshKeys::get_singleton()->get_key_by_index(KeshKeyDevice::KEYBOARD, p_index);
+	ERR_FAIL_NULL_V(key, "");
+	return key->label;
 }
+// @KESH_CHANGE - END
 
 char32_t fix_unicode(char32_t p_char) {
 	if (p_char >= 0x20 && p_char != 0x7F) {

@@ -30,35 +30,16 @@
 
 #include "event_listener_line_edit.h"
 
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the axis half descriptions come from the KeshKeys registry, the engine's one key-info table
+#include "core/input/kesh_keys.h"
+// @KESH_CHANGE - END
 #include "core/input/input_map.h"
 #include "core/object/callable_mp.h"
 #include "core/os/os.h"
 #include "scene/gui/dialogs.h"
 #include "servers/display/accessibility_server.h"
 
-// Maps to 2*axis if value is neg, or 2*axis+1 if value is pos.
-static const char *_joy_axis_descriptions[(size_t)JoyAxis::MAX * 2] = {
-	TTRC("Left Stick Left, Joystick 0 Left"),
-	TTRC("Left Stick Right, Joystick 0 Right"),
-	TTRC("Left Stick Up, Joystick 0 Up"),
-	TTRC("Left Stick Down, Joystick 0 Down"),
-	TTRC("Right Stick Left, Joystick 1 Left"),
-	TTRC("Right Stick Right, Joystick 1 Right"),
-	TTRC("Right Stick Up, Joystick 1 Up"),
-	TTRC("Right Stick Down, Joystick 1 Down"),
-	TTRC("Joystick 2 Left"),
-	TTRC("Left Trigger, Sony L2, Xbox LT, Joystick 2 Right"),
-	TTRC("Joystick 2 Up"),
-	TTRC("Right Trigger, Sony R2, Xbox RT, Joystick 2 Down"),
-	TTRC("Joystick 3 Left"),
-	TTRC("Joystick 3 Right"),
-	TTRC("Joystick 3 Up"),
-	TTRC("Joystick 3 Down"),
-	TTRC("Joystick 4 Left"),
-	TTRC("Joystick 4 Right"),
-	TTRC("Joystick 4 Up"),
-	TTRC("Joystick 4 Down"),
-};
+// CODE REMOVED: the direction-worded axis table - KeshGamepadKeys carries these halves into KeshKeys, verbatim
 
 String EventListenerLineEdit::get_event_text(const Ref<InputEvent> &p_event, bool p_include_device) {
 	ERR_FAIL_COND_V_MSG(p_event.is_null(), String(), "Provided event is not a valid instance of InputEvent");
@@ -108,10 +89,14 @@ String EventListenerLineEdit::get_event_text(const Ref<InputEvent> &p_event, boo
 	Ref<InputEventJoypadButton> jp_button = p_event;
 	if (jp_motion.is_valid()) {
 		// Joypad motion events will display slightly differently than what the event->as_text() provides. See #43660.
+		// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the registry's axis halves answer where the removed editor-side table did
 		String desc = TTR("Unknown Joypad Axis");
-		if (jp_motion->get_axis() < JoyAxis::MAX) {
-			desc = TTR(_joy_axis_descriptions[2 * (size_t)jp_motion->get_axis() + (jp_motion->get_axis_value() < 0 ? 0 : 1)]);
+		const KeshKeyData *key = KeshKeys::get_singleton()->find(KeshKeyDevice::GAMEPAD,
+				kesh_encode_source_code(KeshInputDeviceSet::AXIS, (int64_t)jp_motion->get_axis()));
+		if (key != nullptr && key->axis_halves != nullptr) {
+			desc = TTR(key->axis_halves[jp_motion->get_axis_value() < 0 ? 0 : 1]);
 		}
+		// @KESH_CHANGE - END
 
 		// TRANSLATORS: %d is the axis number, the first %s is either "-" or "+", and the second %s is the description of the axis.
 		text = vformat(TTR("Joypad Axis %d %s (%s)"), (int64_t)jp_motion->get_axis(), jp_motion->get_axis_value() < 0 ? "-" : "+", desc);
