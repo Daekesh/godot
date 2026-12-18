@@ -4291,6 +4291,11 @@ bool Viewport::route_game_input(const Ref<InputEvent> &p_event) {
 			if (!ui_eligible) {
 				continue; // Filter is notification eligibility, never a halt
 			}
+			const Ref<KeshPlayer> owner = action_event->get_player();
+			if (owner.is_valid()) {
+				// several swept Players leave the last one pinned: re-pin so polls answer from this event's Player
+				Input::get_singleton()->set_kesh_query_context(owner.ptr(), &transaction);
+			}
 			const bool hook_answer = input_registrations.dispatch_action(KeshInputSeat::PRE_UI_HOOK, action_event);
 			const bool focus_answer = hook_answer ? false : input_registrations.dispatch_action(KeshInputSeat::UI_FOCUS_CHAIN, action_event);
 			const bool post_answer = (hook_answer || focus_answer) ? false : input_registrations.dispatch_action(KeshInputSeat::POST_UI_HOOK, action_event);
@@ -4345,6 +4350,7 @@ bool Viewport::route_game_input(const Ref<InputEvent> &p_event) {
 			}
 			const Ref<KeshPlayer> player = action_event->get_player();
 			if (player.is_valid()) {
+				Input::get_singleton()->set_kesh_query_context(player.ptr(), &transaction); // broadcast polls answer from the announcing Player, never a sibling
 				player->broadcast_notify(action_event); // shotgun broadcast; the holder already marked an answered event
 			}
 		}

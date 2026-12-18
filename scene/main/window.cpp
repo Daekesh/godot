@@ -2129,16 +2129,24 @@ bool Window::_dispatch_fan_out(const Ref<InputEvent> &p_event, bool p_include_se
 	}
 
 	bool consumed = false;
-	for (int i = kesh_dispatch_members.size() - 1; i >= 0; i--) { // iterate back so compaction cannot skip a member
-		Viewport *member = ObjectDB::get_instance<Viewport>(kesh_dispatch_members[i]);
+
+	// Fan-Out law: carried members hear first, in roster order, the carrier last.
+	// The snapshot keeps a pass from seeing mid-pass roster changes, and keeps
+	// dead-entry compaction from skipping a member.
+	const Vector<ObjectID> roster = kesh_dispatch_members;
+	for (const ObjectID &id : roster) {
+		Viewport *member = ObjectDB::get_instance<Viewport>(id);
 		if (member == nullptr || !member->is_inside_tree()) {
-			kesh_dispatch_members.remove_at(i); // dead entries skip and compact, never mid-iteration surprises
+			kesh_dispatch_members.erase(id); // dead entries compact out of the live roster
 			continue;
 		}
-		if (!p_include_self && member == this) {
-			continue; // OS arrival passes to this Window directly, after the fan-out loop
+		if (member == this) {
+			continue; // the carrier hears once, at the foot of this function
 		}
 		consumed = member->route_game_input(p_event) || consumed; // full roster: no early exit, a halt is local
+	}
+	if (p_include_self) {
+		consumed = route_game_input(p_event) || consumed; // the script door's carrier pass rides last
 	}
 	return consumed;
 }

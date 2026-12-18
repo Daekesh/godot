@@ -37,6 +37,7 @@
 #include "core/license.gen.h"
 #include "core/object/object.h"
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Engine - BEGIN: person-axis user type created here
+#include "core/os/thread.h"
 #include "core/user/kesh_user.h"
 // @KESH_CHANGE - END
 #include "core/variant/typed_array.h"
@@ -382,6 +383,7 @@ bool Engine::is_singleton_editor_only(const StringName &p_name) const {
 
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Engine - BEGIN: creator of listed users; the list is append-only for the process, matching users' process-wide lifetime
 Ref<KeshUser> Engine::create_user() {
+	ERR_FAIL_COND_V_MSG(!Thread::is_main_thread(), Ref<KeshUser>(), "Users are created on the main thread only: the user roster is unsynchronized.");
 	Ref<KeshUser> user = Ref<KeshUser>(memnew(KeshUser));
 	users.push_back(user);
 	return user;

@@ -466,6 +466,69 @@ TEST_CASE("[KeshGame] Seat constants are script-visible words pinned to their va
 	CHECK_FALSE(ClassDB::has_integer_constant("KeshInputConsumer", "COUNT")); // the sentinel stays C++-only
 }
 
+TEST_CASE("[SceneTree][KeshGame] mid-pass polls answer each event's Player, not the last swept one") {
+	SceneTree *tree = SceneTree::get_singleton();
+	Window *root = tree->get_root().ptr();
+	tree->set_is_game_tree(true);
+
+	KeshActionRegistry registry;
+	registry.register_action(make_action("tap", KeshInputAction::Filter::UI), "test");
+	registry.register_action(make_action("jump", KeshInputAction::Filter::GAME), "test");
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	String error;
+	Ref<KeshActionList> list = make_list("tap", 44); // one Action per chord: each Action rides its own pass
+	Array jump_bindings;
+	jump_bindings.push_back(KeshInputBindings::config_to_dict(make_config(46)));
+	list->add_entry("jump", jump_bindings);
+	REQUIRE(bindings.register_list(list, error));
+
+	Ref<KeshGame> game;
+	game.instantiate();
+	game->set_input_bindings(&bindings);
+	game->set_action_registry(&registry);
+	tree->set_current_game(game);
+
+	// One User, one device, two Players: the arriving Index sweeps both, and the
+	// sweep ends pinned to the later Player. Every poll below must still answer
+	// from the announced event's own Player, never that leftover context.
+	Ref<KeshPlayer> announcing = game->create_player(0);
+	Ref<KeshPlayer> sibling = game->create_player(1);
+	Ref<KeshUser> user = Engine::get_singleton()->create_user();
+	user->set_input_device(Input::get_singleton()->get_keyboard_mouse_instance());
+	announcing->set_user(user);
+	sibling->set_user(user); // the sibling holds no list: it sweeps, pins, and resolves nothing
+	announcing->add_action_list(list, 0);
+	tree->set_player_viewport(announcing, root);
+	tree->set_player_viewport(sibling, root);
+	game->drain_pending_mutations();
+
+	Vector<String> log;
+	Ref<SeatProbe> hook = make_seat_probe(1, &log); // the UI loop sample
+	hook->facade_action = "tap";
+	Ref<SeatProbe> listener = make_seat_probe(2, &log); // the broadcast sample
+	listener->facade_action = "jump";
+	Ref<KeshInputRegistration> h_hook = root->add_pre_ui_hook(hook, 0);
+	Ref<KeshInputRegistration> h_listen = announcing->add_notify_consumer(listener, 0);
+
+	root->push_input(key_event(44, false), true); // the R19 warm-up releases, spent silently
+	root->push_input(key_event(46, false), true);
+	log.clear();
+
+	root->push_input(key_event(44, true), true); // the tap pass: the UI loop must re-pin before the offer
+	CHECK(root->is_input_handled());
+	CHECK(hook->facade_value == doctest::Approx(1.0)); // answered from the announcing Player's table, not the sibling's empty one
+	root->push_input(key_event(44, false), true); // settle the tap
+	log.clear();
+
+	root->push_input(key_event(46, true), true); // the jump pass: the broadcast must re-pin before the shotgun
+	CHECK(listener->facade_value == doctest::Approx(1.0));
+	CHECK(announcing->is_state_pressed("jump"));
+	log.clear();
+	root->push_input(key_event(46, false), true); // settle
+	log.clear();
+}
+
 TEST_CASE("[SceneTree][KeshGame] the game Window's consume path: hooks, Resolution, commit, broadcast, no-op rule") {
 	SceneTree *tree = SceneTree::get_singleton();
 	Window *root = tree->get_root().ptr();
@@ -630,7 +693,8 @@ TEST_CASE("[SceneTree][KeshGame] the game Window's consume path: hooks, Resoluti
 	barrier->halt_state = false;
 	log.clear();
 	root->push_input(key_event(41, true), true);
-	CHECK(log == Vector<String>({ "raw:1", "propagate:4", "raw:2", "action:1", "action:4", "action:2", "state:5", "action:3" })); // the Barrier is still asked, it just no longer halts
+	// The Barrier is still asked, it just no longer halts
+	CHECK(log == Vector<String>({ "raw:1", "propagate:4", "raw:2", "action:1", "action:4", "action:2", "state:5", "action:3" }));
 	CHECK(player->is_state_pressed("jump"));
 	root->push_input(key_event(41, false), true);
 	log.clear();

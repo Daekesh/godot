@@ -135,7 +135,8 @@ bool KeshInputBindings::config_from_dict(const Dictionary &p_dict, KeshBindingCo
 	const Variant sensitivity = p_dict["sensitivity"];
 	const Variant axis = p_dict["axis"];
 	ERR_FAIL_COND_V_MSG(source_type.get_type() != Variant::INT || source_code.get_type() != Variant::INT || modifiers.get_type() != Variant::ARRAY ||
-								player_index.get_type() != Variant::INT || deadzone.get_type() != Variant::FLOAT || sensitivity.get_type() != Variant::FLOAT || axis.get_type() != Variant::ARRAY,
+								player_index.get_type() != Variant::INT || deadzone.get_type() != Variant::FLOAT ||
+				sensitivity.get_type() != Variant::FLOAT || axis.get_type() != Variant::ARRAY,
 			false, "Binding config fields have the wrong types.");
 
 	KeshBindingConfig config;
@@ -230,6 +231,7 @@ void KeshInputBindings::load_builtin() {
 	const HashMap<String, List<Ref<InputEvent>>> &builtins = InputMap::get_singleton()->get_builtins_with_feature_overrides_applied();
 	Ref<KeshActionList> list;
 	list.instantiate();
+	Vector<String> unsupported_kinds; // builtin names whose analog legs have no config form
 	for (const String &builtin_name : KeshInputBindingsPrivate::alphabetical_builtin_names(builtins)) {
 		if (registry().find_action(builtin_name).is_null()) {
 			WARN_PRINT(vformat("Builtin ui action '%s' is not in the action registry; its list entry is skipped.", builtin_name));
@@ -247,7 +249,8 @@ void KeshInputBindings::load_builtin() {
 			const Ref<InputEventJoypadButton> pad_button = event;
 			if (key.is_valid()) {
 				Key physical = key->get_physical_keycode();
-				config.set_source(KeshInputSource { KeshDeviceType::KEYBOARD_MOUSE, static_cast<int64_t>(physical != Key::NONE ? physical : key->get_keycode()) });
+				config.set_source(KeshInputSource { KeshDeviceType::KEYBOARD_MOUSE,
+						static_cast<int64_t>(physical != Key::NONE ? physical : key->get_keycode()) });
 				// The modifiers come from the event's own accessors, stored as
 				// their Key codes. Never mask arithmetic: the mask carries MD_*
 				// bits, Key::CTRL et al. live in the code space and never meet
@@ -266,12 +269,20 @@ void KeshInputBindings::load_builtin() {
 			} else if (pad_button.is_valid()) {
 				config.set_source(KeshInputSource { KeshDeviceType::GAMEPAD, static_cast<int64_t>(pad_button->get_button_index()) });
 			} else {
-				WARN_PRINT_ONCE(vformat("Builtin ui action '%s' carries an event kind with no binding config form; skipped.", builtin_name));
+				if (!unsupported_kinds.has(builtin_name)) {
+					unsupported_kinds.push_back(builtin_name); // every analog leg of this action is skipped
+				}
 				continue;
 			}
 			defaults.push_back(config_to_dict(config));
 		}
 		list->add_entry(builtin_name, defaults);
+	}
+
+	if (!unsupported_kinds.is_empty()) {
+		const String names = String(", ").join(unsupported_kinds);
+		WARN_PRINT(vformat("Builtin ui actions '%s' carry event kinds with no binding config form (no signed axis value); "
+				"their analog legs are skipped.", names));
 	}
 
 	ui_list = list;
@@ -301,7 +312,8 @@ bool KeshInputBindings::register_list(const Ref<KeshActionList> &p_list, String 
 	// fatal one. The list still registers and its live rows keep working.
 	for (const KeshActionEntry &entry : p_list->get_action_entries()) {
 		if (registry().find_action(entry.action).is_null()) {
-			WARN_PRINT(vformat("Action list '%s' references action '%s', which is not registered; its rows are skipped.", name == StringName() ? String("(in-memory list)") : String(name), entry.action));
+			WARN_PRINT(vformat("Action list '%s' references action '%s', which is not registered; its rows are skipped.",
+					name == StringName() ? String("(in-memory list)") : String(name), entry.action));
 		}
 	}
 
@@ -425,7 +437,8 @@ Vector<KeshBindingConfig> KeshInputBindings::get_bindings(const Ref<KeshActionLi
 	return result;
 }
 
-bool KeshInputBindings::check_binding_unique(const Ref<KeshActionList> &p_list, const StringName &p_action, const KeshBindingConfig &p_config, String &r_error) const {
+bool KeshInputBindings::check_binding_unique(const Ref<KeshActionList> &p_list, const StringName &p_action,
+		const KeshBindingConfig &p_config, String &r_error) const {
 	ERR_FAIL_COND_V_MSG(p_list.is_null(), false, "Cannot check a binding against a null action list.");
 	if (!p_list->has_action(p_action)) {
 		r_error = vformat("Action '%s' is not in the given action list.", p_action);
@@ -452,7 +465,8 @@ bool KeshInputBindings::check_binding_unique(const Ref<KeshActionList> &p_list, 
 			for (const KeshInputChord &stored_chord : KeshInputBindingsPrivate::chords_of(stored)) {
 				for (const KeshInputChord &candidate : candidates) {
 					if (stored_chord == candidate) {
-						r_error = vformat("Binding Uniqueness: in action list '%s' at Player Index %d, the InputChord (%s) is already carried by action '%s'; it cannot also carry '%s'.",
+						r_error = vformat("Binding Uniqueness: in action list '%s' at Player Index %d, the InputChord (%s) is already "
+					"carried by action '%s'; it cannot also carry '%s'.",
 								list_label, p_config.get_player_index(), KeshInputBindingsPrivate::describe_chord(candidate), other.action, p_action);
 						return false;
 					}
@@ -722,7 +736,8 @@ bool KeshInputBindings::validate_loaded_rows(const ListRows &p_rows, String &r_e
 					for (const KeshInputChord &other_chord : KeshInputBindingsPrivate::chords_of(other_config)) {
 						for (const KeshInputChord &chord : chords) {
 							if (other_chord == chord) {
-								r_error = vformat("Binding Uniqueness: in action list '%s' at Player Index %d, the InputChord (%s) is carried by both action '%s' and action '%s'.",
+								r_error = vformat("Binding Uniqueness: in action list '%s' at Player Index %d, the InputChord (%s) is carried by "
+						"both action '%s' and action '%s'.",
 										list_label, candidate_config.get_player_index(), KeshInputBindingsPrivate::describe_chord(chord), other.action, candidate.action);
 								return false;
 							}

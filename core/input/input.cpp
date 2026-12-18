@@ -1001,6 +1001,10 @@ void Input::restore_action_list_defaults(const Ref<KeshActionList> &p_list) {
 
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: script poll mirrors and the D4 query context (value layer S8d)
 void Input::set_kesh_query_context(KeshPlayer *p_player, KeshActionStateTransaction *p_transaction) {
+	// All-or-nothing: the value lanes deref the transaction whenever a Player is
+	// pinned, so a half-set context is refused here rather than read downstream.
+	ERR_FAIL_COND_MSG((p_player == nullptr) != (p_transaction == nullptr),
+			"The Kesh query context sets a Player and its transaction together: pass both or neither.");
 	kesh_query_player = p_player;
 	kesh_query_transaction = p_transaction;
 }
