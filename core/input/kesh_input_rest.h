@@ -9,9 +9,16 @@
 // of the Source, never the Action: one KeshInputSource tells the whole system one fact.
 enum class KeshInputActivityType : uint8_t
 {
-	ACTIVATE_BY_VALUE, // keys, mouse buttons, pad and stick axes: leaving rest activates (rest = released, zero, or inside the deadzone) and returning to it deactivates
-	ALWAYS_ACTIVE,     // stateful with no rest: no value can end it - releases come only from Reconciliation or required-modifier release (spec:351-353). No member yet: the mouse round brings its screenspace-position code into the KEYBOARD_MOUSE code space (owner steer 2026-12-16) and the table takes it here
-	INSTANTANEOUS,     // the wheel (MB indices 4-7): nothing is retained, each tick is an activation pulse carrying its value, and polling such an Action is an error (R20, mirror lands S8d)
+	// Keys, mouse buttons, pad and stick axes: leaving rest activates (rest = released, zero, or inside the
+	// deadzone) and returning to it deactivates
+	ACTIVATE_BY_VALUE,
+	// Stateful with no rest: no value can end it - releases come only from Reconciliation or required-modifier
+	// release (spec:351-353). No member yet: the mouse round brings its screenspace-position code into the
+	// KEYBOARD_MOUSE code space (owner steer 2026-12-16) and the table takes it here
+	ALWAYS_ACTIVE,
+	// The wheel (MB indices 4-7): nothing is retained, each tick is an activation pulse carrying its value,
+	// and polling such an Action is an error (R20, mirror lands S8d)
+	INSTANTANEOUS,
 };
 
 KeshInputActivityType kesh_activity_type_of(const KeshInputSource &p_source);

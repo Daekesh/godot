@@ -374,7 +374,8 @@ TEST_CASE("[Kesh][Player] a mid-pass registration joins the sequence at the next
 	Ref<RoutingProbe> late = make_probe(2, &log);
 	registrar->mid_pass_register = player.ptr();
 	registrar->mid_pass_neighbor = late;
-	Ref<KeshInputRegistration> h_registrar = player->add_notify_consumer(registrar, 0); // the handle is the registration's sole life support: dropping it here would deregister at once
+	// The handle is the registration's sole life support: dropping it here would deregister at once
+	Ref<KeshInputRegistration> h_registrar = player->add_notify_consumer(registrar, 0);
 
 	player->broadcast_notify(make_event(player));
 	CHECK(log == Vector<String>({ "action:1" })); // the new seat never saw the running pass
@@ -1174,7 +1175,8 @@ TEST_CASE("[Kesh][Player] the wheel tick is a pulse: activated, never retained")
 	Ref<KeshActionList> list;
 	list.instantiate();
 	list->add_entry("kesh_pj_scroll", Array { KeshInputBindings::config_to_dict(make_config((int)(int64_t)MouseButton::WHEEL_UP)) });
-	list->add_entry("kesh_pj_scroll_rate", Array { KeshInputBindings::config_to_dict(key_axis_config((int)(int64_t)MouseButton::WHEEL_DOWN, Vector2(1.0, 0.0))) });
+	list->add_entry("kesh_pj_scroll_rate",
+			Array { KeshInputBindings::config_to_dict(key_axis_config((int)(int64_t)MouseButton::WHEEL_DOWN, Vector2(1.0, 0.0))) });
 	REQUIRE(bindings.register_list(list, error)); // distinct wheel codes: Binding Uniqueness holds
 
 	Ref<KeshGame> game;
@@ -1200,7 +1202,8 @@ TEST_CASE("[Kesh][Player] the wheel tick is a pulse: activated, never retained")
 	tick.commit(100);
 	CHECK(player->is_state_pressed("kesh_pj_scroll"));
 
-	Vector<Ref<KeshActionEvent>> retired = player->resolve_event(mouse_button_event(up, false), tick); // the tail retires the pulse through the round-trip lane
+	// The tail retires the pulse through the round-trip lane
+	Vector<Ref<KeshActionEvent>> retired = player->resolve_event(mouse_button_event(up, false), tick);
 	REQUIRE(retired.size() == 1);
 	CHECK_FALSE(retired[0]->is_pressed());
 	CHECK_FALSE(player->is_state_pressed("kesh_pj_scroll"));
@@ -1280,7 +1283,8 @@ TEST_CASE("[Kesh][Player] the Axis mirrors read the raw composed answer") {
 
 	Ref<KeshActionList> list;
 	list.instantiate();
-	list->add_entry("kesh_pj_mirror_2d", Array { KeshInputBindings::config_to_dict(key_axis_config(48, Vector2(0.6, 0.0))), KeshInputBindings::config_to_dict(key_axis_config(49, Vector2(0.0, 0.6))) });
+	list->add_entry("kesh_pj_mirror_2d", Array { KeshInputBindings::config_to_dict(key_axis_config(48, Vector2(0.6, 0.0))),
+			KeshInputBindings::config_to_dict(key_axis_config(49, Vector2(0.0, 0.6))) });
 	list->add_entry("kesh_pj_mirror_1d", Array { KeshInputBindings::config_to_dict(key_axis_config(50, Vector2(0.5, 0.0))) });
 	REQUIRE(bindings.register_list(list, error));
 

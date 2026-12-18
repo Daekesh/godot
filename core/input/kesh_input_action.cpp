@@ -88,6 +88,7 @@ void KeshInputAction::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "filter", PROPERTY_HINT_ENUM, "None,UI,Game,Both"), "set_filter", "get_filter");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "active_if_any_contribution"), "set_active_if_any_contribution", "is_active_if_any_contribution");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "axis_range", PROPERTY_HINT_ENUM, "Signed,Unsigned"), "set_axis_range", "get_axis_range");
-	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "axis_magnitude", PROPERTY_HINT_RANGE, "0.0,16.0,0.001,or_greater"), "set_axis_magnitude", "get_axis_magnitude");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "axis_magnitude", PROPERTY_HINT_RANGE, "0.0,16.0,0.001,or_greater"),
+			"set_axis_magnitude", "get_axis_magnitude");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "responder"), "set_responder", "is_responder");
 }

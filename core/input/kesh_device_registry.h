@@ -22,7 +22,8 @@ class KeshDeviceRegistry
 
 public:
 	static constexpr int INVALID_ID = -1;                            // never a registry id
-	static constexpr int KB_MOUSE_ID = InputEvent::DEVICE_ID_KEYBOARD_AND_MOUSE; // 48 = 16 + 32; id 0 IS a joypad slot, never the composite. An ordinary entry
+	// 48 = 16 + 32; id 0 IS a joypad slot, never the composite. An ordinary entry
+	static constexpr int KB_MOUSE_ID = InputEvent::DEVICE_ID_KEYBOARD_AND_MOUSE;
 
 	KeshDeviceRegistry();
 	KeshDeviceRegistry(const KeshDeviceRegistry &) = delete;

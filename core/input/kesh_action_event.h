@@ -26,7 +26,8 @@ class KeshActionEvent : public RefCounted
 public:
 	// Engine-internal sole creator: Resolution (S7c) and tests; no script
 	// surface references it, so script ghosts stay empty and unrouted.
-	static Ref<KeshActionEvent> create(const StringName &p_action_name, const Ref<KeshPlayer> &p_player, const Ref<InputEvent> &p_source_event, const KeshBinding &p_binding, bool p_pressed = true, bool p_repeat = false, const Vector2 &p_value = Vector2());
+	static Ref<KeshActionEvent> create(const StringName &p_action_name, const Ref<KeshPlayer> &p_player, const Ref<InputEvent> &p_source_event,
+			const KeshBinding &p_binding, bool p_pressed = true, bool p_repeat = false, const Vector2 &p_value = Vector2());
 
 	StringName get_action_name() const { return action_name; }
 	Ref<KeshPlayer> get_player() const; // the owning seat; resolved from the seat's id
@@ -57,7 +58,8 @@ private:
 
 	friend class KeshPlayer; // Resolution is the sole creator
 
-	void setup(const StringName &p_action_name, const Ref<KeshPlayer> &p_player, const Ref<InputEvent> &p_source_event, const KeshBinding &p_binding, bool p_pressed, bool p_repeat, const Vector2 &p_value);
+	void setup(const StringName &p_action_name, const Ref<KeshPlayer> &p_player, const Ref<InputEvent> &p_source_event,
+			const KeshBinding &p_binding, bool p_pressed, bool p_repeat, const Vector2 &p_value);
 
 	KeshActionEvent() = default;
 };

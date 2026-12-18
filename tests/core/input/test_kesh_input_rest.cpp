@@ -24,9 +24,11 @@ TEST_CASE("[Kesh][InputRest] the wheel ticks and everything else rests") {
 	CHECK(kesh_activity_type_of(kbm((int64_t)MouseButton::MB_XBUTTON2)) == KeshInputActivityType::ACTIVATE_BY_VALUE); // past the wheel window
 	CHECK(kesh_activity_type_of(kbm((int64_t)Key::A)) == KeshInputActivityType::ACTIVATE_BY_VALUE); // keycodes live outside the button window
 	CHECK(kesh_activity_type_of(kbm((int64_t)Key::ESCAPE)) == KeshInputActivityType::ACTIVATE_BY_VALUE);
-	CHECK(kesh_activity_type_of(KeshInputSource { KeshDeviceType::GAMEPAD, 0 }) == KeshInputActivityType::ACTIVATE_BY_VALUE); // a stick axis rests at zero
+	// A stick axis rests at zero
+	CHECK(kesh_activity_type_of(KeshInputSource { KeshDeviceType::GAMEPAD, 0 }) == KeshInputActivityType::ACTIVATE_BY_VALUE);
 	CHECK(kesh_activity_type_of(KeshInputSource { KeshDeviceType::TOUCH, 0 }) == KeshInputActivityType::ACTIVATE_BY_VALUE);
-	CHECK(kesh_activity_type_of(KeshInputSource { KeshDeviceType::NONE, 0 }) == KeshInputActivityType::ACTIVATE_BY_VALUE); // the enum-safety zero defaults to rest
+	// The enum-safety zero defaults to rest
+	CHECK(kesh_activity_type_of(KeshInputSource { KeshDeviceType::NONE, 0 }) == KeshInputActivityType::ACTIVATE_BY_VALUE);
 }
 
 TEST_CASE("[Kesh][InputRest] the retirement law") {
@@ -46,7 +48,8 @@ TEST_CASE("[Kesh][InputRest] no constructible Source is unclassified and ALWAYS_
 	for (int64_t code = 0; code <= 512; code++) {
 		CHECK(kesh_activity_type_of(kbm(code)) != KeshInputActivityType::ALWAYS_ACTIVE);
 	}
-	const KeshDeviceType types[] = { KeshDeviceType::GAMEPAD, KeshDeviceType::JOYSTICK, KeshDeviceType::TOUCH, KeshDeviceType::REMOTE, KeshDeviceType::NONE };
+	const KeshDeviceType types[] = { KeshDeviceType::GAMEPAD, KeshDeviceType::JOYSTICK, KeshDeviceType::TOUCH,
+			KeshDeviceType::REMOTE, KeshDeviceType::NONE };
 	for (const KeshDeviceType type : types) {
 		for (int64_t code = 0; code <= 32; code++) {
 			CHECK(kesh_activity_type_of(KeshInputSource { type, code }) != KeshInputActivityType::ALWAYS_ACTIVE);

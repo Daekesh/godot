@@ -92,7 +92,8 @@ static bool validate_binding_array(const Array &p_bindings, const StringName &p_
 bool KeshActionList::add_entry(const StringName &p_action, const Array &p_default_bindings) {
 	ERR_FAIL_COND_V_MSG(p_action == StringName(), false, "Cannot add an action list entry without an action name.");
 	if (find_entry_index(p_action) >= 0) {
-		WARN_PRINT(vformat("Action list already carries action '%s'; entries are added once per action - use set_default_bindings to change it.", p_action));
+		WARN_PRINT(vformat("Action list already carries action '%s'; entries are added once per action - "
+				"use set_default_bindings to change it.", p_action));
 		return false;
 	}
 	if (!validate_binding_array(p_default_bindings, p_action)) {

@@ -20,13 +20,15 @@ Ref<KeshPlayer> KeshActionEvent::get_player() const {
 	return Ref<KeshPlayer>(Object::cast_to<KeshPlayer>(ObjectDB::get_instance(player_id)));
 }
 
-Ref<KeshActionEvent> KeshActionEvent::create(const StringName &p_action_name, const Ref<KeshPlayer> &p_player, const Ref<InputEvent> &p_source_event, const KeshBinding &p_binding, bool p_pressed, bool p_repeat, const Vector2 &p_value) {
+Ref<KeshActionEvent> KeshActionEvent::create(const StringName &p_action_name, const Ref<KeshPlayer> &p_player,
+		const Ref<InputEvent> &p_source_event, const KeshBinding &p_binding, bool p_pressed, bool p_repeat, const Vector2 &p_value) {
 	Ref<KeshActionEvent> event(memnew(KeshActionEvent));
 	event->setup(p_action_name, p_player, p_source_event, p_binding, p_pressed, p_repeat, p_value);
 	return event;
 }
 
-void KeshActionEvent::setup(const StringName &p_action_name, const Ref<KeshPlayer> &p_player, const Ref<InputEvent> &p_source_event, const KeshBinding &p_binding, bool p_pressed, bool p_repeat, const Vector2 &p_value)
+void KeshActionEvent::setup(const StringName &p_action_name, const Ref<KeshPlayer> &p_player, const Ref<InputEvent> &p_source_event,
+		const KeshBinding &p_binding, bool p_pressed, bool p_repeat, const Vector2 &p_value)
 {
 	action_name = p_action_name;
 	player_id = p_player.is_valid() ? p_player->get_instance_id() : ObjectID();

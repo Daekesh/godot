@@ -5,7 +5,8 @@
 #include "core/input/kesh_action_registry.h"
 #include "core/input/kesh_input_bindings.h"
 
-void KeshBindingResolutionTable::rebuild(const KeshInputStack &p_stack, KeshInputBindings &p_bindings, KeshActionRegistry *p_registry, int p_player_index)
+void KeshBindingResolutionTable::rebuild(const KeshInputStack &p_stack, KeshInputBindings &p_bindings, KeshActionRegistry *p_registry,
+		int p_player_index)
 {
 	winners.clear();
 	if (p_registry == nullptr) {

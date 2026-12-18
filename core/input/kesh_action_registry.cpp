@@ -28,7 +28,8 @@ struct StringNameAlphabetical {
 
 KeshActionRegistry::RegisterResult KeshActionRegistry::register_action(const Ref<KeshInputAction> &p_asset, const String &p_origin, String *r_error) {
 	ERR_FAIL_COND_V_MSG(p_asset.is_null(), RegisterResult::CONFLICT, "Cannot register a null action asset.\n");
-	ERR_FAIL_COND_V_MSG(p_asset->get_action_name() == StringName(), RegisterResult::CONFLICT, "Cannot register an action asset with an empty action_name.\n");
+	ERR_FAIL_COND_V_MSG(p_asset->get_action_name() == StringName(), RegisterResult::CONFLICT,
+			"Cannot register an action asset with an empty action_name.\n");
 
 	const StringName name = p_asset->get_action_name();
 	Entry *existing = actions.getptr(name);

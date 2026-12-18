@@ -17,7 +17,8 @@ bool KeshInputStackEntry::is_enabled() const
 
 void KeshInputStackEntry::set_enabled(bool p_enabled)
 {
-	ERR_FAIL_COND_MSG(implicit_ui, "The implicit ui Stack Entry is read-only: ui answers or stays silent with the Player's own enable levers, not this one.\n");
+	ERR_FAIL_COND_MSG(implicit_ui,
+			"The implicit ui Stack Entry is read-only: ui answers or stays silent with the Player's own enable levers, not this one.\n");
 	if (enabled == p_enabled) {
 		return;
 	}
@@ -99,7 +100,8 @@ Ref<KeshInputStackEntry> KeshInputStack::add_entry(const Ref<KeshActionList> &p_
 	if (pending_removes.has(p_list)) {
 		pending_removes.erase(p_list); // the same pass adds it back: the removal never lands
 	}
-	Ref<KeshInputStackEntry> entry = Ref<KeshInputStackEntry>(memnew(KeshInputStackEntry)); // the stack is the constructor's friend: handles are never script- or externally made
+	// The stack is the constructor's friend: handles are never script- or externally made
+	Ref<KeshInputStackEntry> entry = Ref<KeshInputStackEntry>(memnew(KeshInputStackEntry));
 	entry->action_list = p_list;
 	entry->priority = p_priority;
 	entry->owner = owner;

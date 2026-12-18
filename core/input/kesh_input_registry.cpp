@@ -86,7 +86,8 @@ void KeshInputBindingHolder::compact(KeshInputSeat p_seat)
 	Vector<Entry> &live = seats_[(int)p_seat].live;
 	for (int i = live.size() - 1; i >= 0; i--) {
 		const KeshInputRegistration *registration = Object::cast_to<KeshInputRegistration>(ObjectDB::get_instance(live[i].registration_id));
-		const bool dead = (registration == nullptr) || registration->get_consumer().is_null(); // UE-delegate semantics: a dead Consumer takes the registration with it
+		// UE-delegate semantics: a dead Consumer takes the registration with it
+	const bool dead = (registration == nullptr) || registration->get_consumer().is_null();
 		if (dead) {
 			live.remove_at(i); // after-pass only: iteration order was already fixed at pass start
 		}

@@ -22,7 +22,8 @@ class KeshDeviceInstance : public RefCounted
 public:
 	int get_id() const { return id; }
 	KeshDeviceType get_device_type() const { return device_type; }
-	bool is_connected_to_host() const { return connected; } // suffixed: Object::is_connected(signal, callable) owns the bare name (StreamPeerTCP precedent)
+	// Suffixed: Object::is_connected(signal, callable) owns the bare name (StreamPeerTCP precedent)
+	bool is_connected_to_host() const { return connected; }
 	const String &get_description() const { return description; } // e.g. "Xbox Wireless Controller"
 
 protected:

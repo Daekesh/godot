@@ -62,7 +62,8 @@ bool chord_from_event(const Ref<InputEvent> &p_event, KeshInputChord &r_chord, b
 
 	Ref<InputEventKey> key = p_event;
 	if (key.is_valid()) {
-		const int64_t code = (key->get_keycode() != Key::NONE) ? static_cast<int64_t>(key->get_keycode()) : static_cast<int64_t>(key->get_physical_keycode());
+		const int64_t code = (key->get_keycode() != Key::NONE) ? static_cast<int64_t>(key->get_keycode())
+			: static_cast<int64_t>(key->get_physical_keycode());
 		config.set_source(KeshInputSource { KeshDeviceType::KEYBOARD_MOUSE, code });
 		r_chord = config.compute_chord();
 		r_pressed = key->is_pressed();
@@ -86,7 +87,8 @@ bool chord_from_event(const Ref<InputEvent> &p_event, KeshInputChord &r_chord, b
 	if (motion.is_valid()) {
 		config.set_source(KeshInputSource { KeshDeviceType::GAMEPAD, static_cast<int64_t>(motion->get_axis()) });
 		r_chord = config.compute_chord();
-		r_pressed = Math::abs(motion->get_axis_value()) >= KeshBindingSettings::DEFAULT_DEADZONE; // the authored default; per-binding deadzones speak at the value layer (S8)
+		// The authored default; per-binding deadzones speak at the value layer (S8)
+		r_pressed = Math::abs(motion->get_axis_value()) >= KeshBindingSettings::DEFAULT_DEADZONE;
 		return true;
 	}
 	return false; // other event kinds carry no chord
@@ -195,7 +197,8 @@ void KeshPlayer::set_player_index(int p_player_index)
 	// changes land: the exclusivity check rides the effective values.
 	Viewport *seat = viewport_pending ? pending_viewport : viewport;
 	if (seat != nullptr && index_exclusivity_conflict(seat, p_player_index)) {
-		KeshPlayerPrivate::report_exclusivity_violation(vformat("Two Players on one Window cannot share Player Index %d: the re-target was refused.", p_player_index));
+		KeshPlayerPrivate::report_exclusivity_violation(vformat("Two Players on one Window cannot share Player Index %d: "
+																																 "the re-target was refused.", p_player_index));
 		return;
 	}
 	pending_player_index = p_player_index;
@@ -236,7 +239,8 @@ void KeshPlayer::set_viewport(Viewport *p_viewport)
 	// Viewport to its owning Window happens scene-side when windows fan out.
 	const int effective_index = index_pending ? pending_player_index : player_index;
 	if (p_viewport != nullptr && index_exclusivity_conflict(p_viewport, effective_index)) {
-		KeshPlayerPrivate::report_exclusivity_violation(vformat("Two Players on one Window cannot share Player Index %d: the link was refused.", effective_index));
+		KeshPlayerPrivate::report_exclusivity_violation(vformat("Two Players on one Window cannot share Player Index %d: "
+																																 "the link was refused.", effective_index));
 		return;
 	}
 	pending_viewport = p_viewport;
@@ -298,22 +302,26 @@ Vector2 KeshPlayer::compose_action_value(const StringName &p_action) const
 	return KeshPlayerPrivate::clamp_to_range(kesh_fold_axis_values(live), asset);
 }
 
-const KeshInputAction *KeshPlayer::mirror_gate(const StringName &p_action, const char *p_reader, KeshInputAction::Type p_type_a, KeshInputAction::Type p_type_b, const KeshActionStateTransaction *p_pass, bool &r_active) const
+const KeshInputAction *KeshPlayer::mirror_gate(const StringName &p_action, const char *p_reader, KeshInputAction::Type p_type_a,
+		KeshInputAction::Type p_type_b, const KeshActionStateTransaction *p_pass, bool &r_active) const
 {
 	r_active = false;
 	KeshActionRegistry *registry = (game != nullptr) ? game->get_action_registry() : nullptr;
 	const Ref<KeshInputAction> asset = registry != nullptr ? registry->find_action(p_action) : Ref<KeshInputAction>();
 	if (!asset.is_valid()) {
-		ERR_PRINT(vformat("%s('%s'): the name is not in the Action Registry, so no answer exists to read; the read returns NAN and never fabricates a rest.", String(p_reader), String(p_action)));
+		ERR_PRINT(vformat("%s('%s'): the name is not in the Action Registry, so no answer exists to read; "
+				"the read returns NAN and never fabricates a rest.", String(p_reader), String(p_action)));
 		return nullptr;
 	}
 	const KeshInputAction::Type type = asset->get_type();
 	if (type == KeshInputAction::Type::STATELESS) {
-		ERR_PRINT(vformat("%s('%s'): Stateless Actions answer with pulses and retain nothing - polling one is an error (R20); the read returns NAN.", String(p_reader), String(p_action)));
+		ERR_PRINT(vformat("%s('%s'): Stateless Actions answer with pulses and retain nothing - polling one is an error (R20); "
+				"the read returns NAN.", String(p_reader), String(p_action)));
 		return nullptr;
 	}
 	if (type != p_type_a && type != p_type_b) {
-		ERR_PRINT(vformat("%s('%s'): the Action is %s, which this reader does not answer; the read returns NAN.", String(p_reader), String(p_action), String(KeshPlayerPrivate::action_type_name(type))));
+		ERR_PRINT(vformat("%s('%s'): the Action is %s, which this reader does not answer; the read returns NAN.",
+				String(p_reader), String(p_action), String(KeshPlayerPrivate::action_type_name(type))));
 		return nullptr;
 	}
 	if (type == KeshInputAction::Type::BOOL) {
@@ -325,7 +333,8 @@ const KeshInputAction *KeshPlayer::mirror_gate(const StringName &p_action, const
 double KeshPlayer::polled_action_value(const StringName &p_action, const KeshActionStateTransaction *p_pass) const
 {
 	bool active = false;
-	const KeshInputAction *asset = mirror_gate(p_action, "get_action_value", KeshInputAction::Type::BOOL, KeshInputAction::Type::AXIS_1D, p_pass, active);
+	const KeshInputAction *asset = mirror_gate(p_action, "get_action_value", KeshInputAction::Type::BOOL, KeshInputAction::Type::AXIS_1D,
+			p_pass, active);
 	if (asset == nullptr) {
 		return NAN;
 	}
@@ -339,7 +348,8 @@ double KeshPlayer::polled_action_value(const StringName &p_action, const KeshAct
 Vector2 KeshPlayer::polled_action_vector(const StringName &p_action, const KeshActionStateTransaction *p_pass) const
 {
 	bool active = false;
-	const KeshInputAction *asset = mirror_gate(p_action, "get_action_vector", KeshInputAction::Type::AXIS_2D, KeshInputAction::Type::AXIS_2D, p_pass, active);
+	const KeshInputAction *asset = mirror_gate(p_action, "get_action_vector", KeshInputAction::Type::AXIS_2D, KeshInputAction::Type::AXIS_2D,
+			p_pass, active);
 	if (asset == nullptr) {
 		return Vector2(NAN, NAN);
 	}
@@ -350,13 +360,15 @@ Vector2 KeshPlayer::polled_action_vector(const StringName &p_action, const KeshA
 double KeshPlayer::polled_action_axis_value(const StringName &p_action, int p_axis, const KeshActionStateTransaction *p_pass) const
 {
 	bool active = false;
-	const KeshInputAction *asset = mirror_gate(p_action, "get_action_axis_value", KeshInputAction::Type::AXIS_1D, KeshInputAction::Type::AXIS_2D, p_pass, active);
+	const KeshInputAction *asset = mirror_gate(p_action, "get_action_axis_value", KeshInputAction::Type::AXIS_1D, KeshInputAction::Type::AXIS_2D,
+			p_pass, active);
 	if (asset == nullptr) {
 		return NAN;
 	}
 	const int last_axis = asset->get_type() == KeshInputAction::Type::AXIS_2D ? 1 : 0; // the component question: Axis1D speaks only x
 	if (p_axis < 0 || p_axis > last_axis) {
-		ERR_PRINT(vformat("get_action_axis_value('%s', %d): the component does not exist on a %s Action; the read returns NAN.", String(p_action), p_axis, String(KeshPlayerPrivate::action_type_name(asset->get_type()))));
+		ERR_PRINT(vformat("get_action_axis_value('%s', %d): the component does not exist on a %s Action; the read returns NAN.",
+			String(p_action), p_axis, String(KeshPlayerPrivate::action_type_name(asset->get_type()))));
 		return NAN;
 	}
 	const KeshActionState *state = find_action_state(p_action);
@@ -375,7 +387,8 @@ double KeshPlayer::get_action_axis_value(const StringName &p_action, int p_axis)
 bool KeshPlayer::is_action_pressed(const StringName &p_action) const
 {
 	const Input *input = Input::get_singleton();
-	const KeshActionStateTransaction *pass = (input != nullptr && input->get_kesh_query_player() == this) ? input->get_kesh_query_transaction() : nullptr;
+	const KeshActionStateTransaction *pass = (input != nullptr && input->get_kesh_query_player() == this)
+			? input->get_kesh_query_transaction() : nullptr;
 
 	if (pass != nullptr && pass->queries_activation(this, p_action)) {
 		return true; // provisional union: an activation committing later this pass reads pressed now
@@ -387,7 +400,8 @@ bool KeshPlayer::is_action_pressed(const StringName &p_action) const
 bool KeshPlayer::is_action_just_pressed(const StringName &p_action) const
 {
 	const Input *input = Input::get_singleton();
-	const KeshActionStateTransaction *pass = (input != nullptr && input->get_kesh_query_player() == this) ? input->get_kesh_query_transaction() : nullptr;
+	const KeshActionStateTransaction *pass = (input != nullptr && input->get_kesh_query_player() == this)
+			? input->get_kesh_query_transaction() : nullptr;
 
 	if (pass != nullptr && pass->queries_activation(this, p_action)) {
 		return true; // an activation provisioned this pass is by definition this frame's press
@@ -403,11 +417,17 @@ bool KeshPlayer::is_action_just_released(const StringName &p_action) const
 	return state != nullptr && state->is_just_released(Engine::get_singleton()->get_frames_drawn());
 }
 
-double KeshPlayer::get_pass_action_value(const StringName &p_action, const KeshActionStateTransaction &p_pass) const { return polled_action_value(p_action, &p_pass); }
+double KeshPlayer::get_pass_action_value(const StringName &p_action, const KeshActionStateTransaction &p_pass) const {
+	return polled_action_value(p_action, &p_pass);
+}
 
-Vector2 KeshPlayer::get_pass_action_vector(const StringName &p_action, const KeshActionStateTransaction &p_pass) const { return polled_action_vector(p_action, &p_pass); }
+Vector2 KeshPlayer::get_pass_action_vector(const StringName &p_action, const KeshActionStateTransaction &p_pass) const {
+	return polled_action_vector(p_action, &p_pass);
+}
 
-double KeshPlayer::get_pass_action_axis_value(const StringName &p_action, int p_axis, const KeshActionStateTransaction &p_pass) const { return polled_action_axis_value(p_action, p_axis, &p_pass); }
+double KeshPlayer::get_pass_action_axis_value(const StringName &p_action, int p_axis, const KeshActionStateTransaction &p_pass) const {
+	return polled_action_axis_value(p_action, p_axis, &p_pass);
+}
 
 bool KeshPlayer::is_awaiting_fresh_press(const StringName &p_action) const
 {
@@ -432,7 +452,8 @@ void KeshPlayer::apply_pending_and_reconcile()
 			// A same-pass race the call-time check could not see (two Players
 			// queued at each other's chord): this change is dropped, the other
 			// Player's queue lands, and exactly one seat holder exists.
-			KeshPlayerPrivate::report_exclusivity_violation(vformat("Two Players on one Window cannot share Player Index %d: the queued re-target was dropped at the drain.", pending_player_index));
+			KeshPlayerPrivate::report_exclusivity_violation(vformat("Two Players on one Window cannot share Player Index %d: "
+					"the queued re-target was dropped at the drain.", pending_player_index));
 		}
 	}
 	if (viewport_pending) {
@@ -440,7 +461,8 @@ void KeshPlayer::apply_pending_and_reconcile()
 		if (!index_exclusivity_conflict(pending_viewport, player_index)) {
 			viewport = pending_viewport;
 		} else {
-			KeshPlayerPrivate::report_exclusivity_violation(vformat("Two Players on one Window cannot share Player Index %d: the queued link was dropped at the drain.", player_index));
+			KeshPlayerPrivate::report_exclusivity_violation(vformat("Two Players on one Window cannot share Player Index %d: "
+					"the queued link was dropped at the drain.", player_index));
 		}
 		pending_viewport = nullptr;
 	}
@@ -490,7 +512,8 @@ Vector<Ref<KeshActionEvent>> KeshPlayer::resolve_event(const Ref<InputEvent> &p_
 		// notice touches no state; a non-responder never sees the repeat at all.
 		if (exact_winner && binding->action->is_responder() && is_state_pressed(action)) {
 			const Vector2 fired_value = KeshPlayerPrivate::is_value_asset(binding->action) ? compose_action_value(action) : Vector2();
-			resolved.push_back(KeshActionEvent::create(action, Ref<KeshPlayer>(this), p_event, *binding, true, true, fired_value)); // a re-fire is not value-blind
+			resolved.push_back(KeshActionEvent::create(action, Ref<KeshPlayer>(this), p_event, *binding, true, true,
+					fired_value)); // a re-fire is not value-blind
 		}
 		return resolved;
 	}
@@ -535,7 +558,8 @@ Vector<Ref<KeshActionEvent>> KeshPlayer::resolve_event(const Ref<InputEvent> &p_
 					Vector<KeshAxisContribution> single;
 					single.push_back(contribution.axis);
 					retiring_value.insert(contribution.binding.action->get_action_name(),
-							KeshPlayerPrivate::clamp_to_range(kesh_fold_axis_values(single), contribution.binding.action)); // what this contribution itself was saying, inside the declared range
+							KeshPlayerPrivate::clamp_to_range(kesh_fold_axis_values(single),
+								contribution.binding.action)); // what this contribution itself was saying, inside the declared range
 				}
 			}
 			for (const KeyValue<StringName, KeshBinding> &entry : retiring_answered) {
@@ -562,7 +586,8 @@ Vector<Ref<KeshActionEvent>> KeshPlayer::resolve_event(const Ref<InputEvent> &p_
 				} else if (!new_active && edge_committed(entry.key, false, Engine::get_singleton()->get_frames_drawn())) {
 					// e6: the deactivation carries the RETIRING contribution's value, not the emptied fold.
 					const Vector2 *departing = value_domain ? retiring_value.getptr(entry.key) : nullptr;
-					resolved.push_back(KeshActionEvent::create(entry.key, Ref<KeshPlayer>(this), p_event, entry.value, false, false, departing != nullptr ? *departing : Vector2()));
+					resolved.push_back(KeshActionEvent::create(entry.key, Ref<KeshPlayer>(this), p_event, entry.value, false, false,
+							departing != nullptr ? *departing : Vector2()));
 				}
 			}
 			return resolved;
@@ -634,7 +659,8 @@ Vector<Ref<KeshActionEvent>> KeshPlayer::resolve_event(const Ref<InputEvent> &p_
 
 	if (new_active && !p_transaction.queries_activation(this, action)) {
 		p_transaction.provision_activation(this, action); // D7: provisional until the commit boundary - value-derived edges included
-		resolved.push_back(KeshActionEvent::create(action, Ref<KeshPlayer>(this), p_event, *binding, true, false, composed)); // "down" rides the inactive-to-active edge
+		resolved.push_back(KeshActionEvent::create(action, Ref<KeshPlayer>(this), p_event, *binding, true, false,
+				composed)); // "down" rides the inactive-to-active edge
 	} else if (!new_active && p_transaction.queries_activation(this, action)) {
 		// The press cancelled the composition: a cross-edge licensed because at
 		// least two live contributions compose the zero - a lone contribution
@@ -819,7 +845,8 @@ bool KeshPlayer::resolves_event_to(const Ref<InputEvent> &p_event, const StringN
 
 void KeshPlayer::apply_committed_activation(const StringName &p_action, uint64_t p_frame)
 {
-	const Vector2 composed = answers_value_domain(p_action) ? compose_action_value(p_action) : Vector2(); // the fold re-read at the boundary: a move between provision and commit lands
+	// The fold re-read at the boundary: a move between provision and commit lands
+	const Vector2 composed = answers_value_domain(p_action) ? compose_action_value(p_action) : Vector2();
 	KeshActionState *state = action_states.getptr(p_action);
 	if (state != nullptr) {
 		state->set_pressed(true, p_frame);

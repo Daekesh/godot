@@ -89,13 +89,16 @@ TEST_CASE("[Kesh][ActionRegistry] register, find and enumerate with one truth pe
 		{ KeshInputAction::Type::AXIS_1D, KeshInputAction::Filter::GAME, false, false, KeshInputAction::AxisRange::SIGNED, 1.0 },
 		{ KeshInputAction::Type::BOOL, KeshInputAction::Filter::UI, false, false, KeshInputAction::AxisRange::SIGNED, 1.0 },
 		{ KeshInputAction::Type::BOOL, KeshInputAction::Filter::GAME, true, false, KeshInputAction::AxisRange::SIGNED, 1.0 },
-		{ KeshInputAction::Type::BOOL, KeshInputAction::Filter::GAME, false, true, KeshInputAction::AxisRange::SIGNED, 1.0 }, // the presence opt-in alone divides assets
-		{ KeshInputAction::Type::BOOL, KeshInputAction::Filter::GAME, false, false, KeshInputAction::AxisRange::UNSIGNED, 1.0 }, // as does the declared range
+		// The presence opt-in alone divides assets
+		{ KeshInputAction::Type::BOOL, KeshInputAction::Filter::GAME, false, true, KeshInputAction::AxisRange::SIGNED, 1.0 },
+		// As does the declared range
+		{ KeshInputAction::Type::BOOL, KeshInputAction::Filter::GAME, false, false, KeshInputAction::AxisRange::UNSIGNED, 1.0 },
 		{ KeshInputAction::Type::BOOL, KeshInputAction::Filter::GAME, false, false, KeshInputAction::AxisRange::SIGNED, 2.0 }, // and the declared magnitude
 	};
 	for (const Rival &rival : rivals) {
 		String error;
-		Ref<KeshInputAction> challenged = make_asset("kesh_dup", rival.type, rival.filter, rival.responder, rival.active_any, rival.axis_range, rival.axis_magnitude);
+		Ref<KeshInputAction> challenged = make_asset("kesh_dup", rival.type, rival.filter, rival.responder, rival.active_any,
+			rival.axis_range, rival.axis_magnitude);
 		CHECK(registry.register_action(challenged, "origin_rival", &error) == KeshActionRegistry::RegisterResult::CONFLICT);
 		CHECK(error.contains("kesh_dup")); // the message names the action for the developer
 		CHECK(error.contains("origin_rival")); // and both origins
@@ -144,7 +147,8 @@ TEST_CASE("[Kesh][SceneTree][ActionRegistry] load_builtin registers the ui_* set
 
 	// Builtins are ordinary entries: a contradicting asset conflicts like any other.
 	String error;
-	CHECK(registry.register_action(make_asset("ui_accept", KeshInputAction::Type::AXIS_1D), "project_asset", &error) == KeshActionRegistry::RegisterResult::CONFLICT);
+	CHECK(registry.register_action(make_asset("ui_accept", KeshInputAction::Type::AXIS_1D), "project_asset", &error) ==
+			KeshActionRegistry::RegisterResult::CONFLICT);
 	CHECK(error.contains("ui_accept"));
 	CHECK(registry.find_action("ui_accept")->get_type() == KeshInputAction::Type::BOOL);
 }
@@ -153,7 +157,8 @@ TEST_CASE("[Kesh][ActionRegistry] scan loads action assets, skips other types, r
 	const String dir = "user://kesh_action_scan_ok";
 	prepare_dir(dir);
 
-	REQUIRE(ResourceSaver::save(make_asset("kesh_scan_one", KeshInputAction::Type::AXIS_1D, KeshInputAction::Filter::GAME, true), dir + "/one.tres") == OK);
+	REQUIRE(ResourceSaver::save(make_asset("kesh_scan_one", KeshInputAction::Type::AXIS_1D, KeshInputAction::Filter::GAME, true),
+			dir + "/one.tres") == OK);
 	REQUIRE(ResourceSaver::save(make_asset("kesh_scan_two", KeshInputAction::Type::BOOL, KeshInputAction::Filter::UI), dir + "/two.tres") == OK);
 	Ref<StyleBoxFlat> not_an_action;
 	not_an_action.instantiate();
@@ -186,8 +191,10 @@ TEST_CASE("[Kesh][ActionRegistry] scan stops at conflicting and nameless assets,
 	prepare_dir(clash_dir);
 	prepare_dir(nameless_dir);
 
-	REQUIRE(ResourceSaver::save(make_asset("kesh_scan_clash", KeshInputAction::Type::BOOL, KeshInputAction::Filter::UI), clash_dir + "/clash_a.tres") == OK);
-	REQUIRE(ResourceSaver::save(make_asset("kesh_scan_clash", KeshInputAction::Type::BOOL, KeshInputAction::Filter::GAME), clash_dir + "/clash_b.tres") == OK);
+	REQUIRE(ResourceSaver::save(make_asset("kesh_scan_clash", KeshInputAction::Type::BOOL, KeshInputAction::Filter::UI),
+			clash_dir + "/clash_a.tres") == OK);
+	REQUIRE(ResourceSaver::save(make_asset("kesh_scan_clash", KeshInputAction::Type::BOOL, KeshInputAction::Filter::GAME),
+			clash_dir + "/clash_b.tres") == OK);
 	// A well-formed asset that declares no name: the type probe passes it, the
 	// name check must not.
 	Ref<KeshInputAction> nameless;

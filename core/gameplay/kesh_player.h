@@ -99,11 +99,16 @@ public:
 	// commit; deactivations apply immediately, always.
 	Vector<Ref<KeshActionEvent>> resolve_event(const Ref<InputEvent> &p_event, KeshActionStateTransaction &p_transaction);
 	static bool carries_release(const Ref<InputEvent> &p_event); // the event's own chord reads as a release: the Releases law sweep position
-	bool release_committed(const StringName &p_action, uint64_t p_frame); // the deactivation lane: true only when committed state went pressed-to-released, and that transition is what broadcasts the deactivation - a row that never activated says nothing
-	bool edge_committed(const StringName &p_action, bool p_new_active, uint64_t p_frame); // either-direction edge: the value law's flip; release_committed is its false leg
-	void update_state_value(const StringName &p_action, const Vector2 &p_value); // silent information update of an existing state: value motion is never an edge
+	// The deactivation lane: true only when committed state went pressed-to-released, and that transition is what
+	// broadcasts the deactivation - a row that never activated says nothing
+	bool release_committed(const StringName &p_action, uint64_t p_frame);
+	// Either-direction edge: the value law's flip; release_committed is its false leg
+	bool edge_committed(const StringName &p_action, bool p_new_active, uint64_t p_frame);
+	// Silent information update of an existing state: value motion is never an edge
+	void update_state_value(const StringName &p_action, const Vector2 &p_value);
 	bool answers_value_domain(const StringName &p_action) const; // the Action's live asset is an Axis type: its states and edges read the fold
-	bool resolves_event_to(const Ref<InputEvent> &p_event, const StringName &p_action) const; // D4-minimal: does this Player's table answer this event with this Action
+	// D4-minimal: does this Player's table answer this event with this Action
+	bool resolves_event_to(const Ref<InputEvent> &p_event, const StringName &p_action) const;
 
 	// Frame Refresh pump (R19, engine-internal): appends one synthetic tick per
 	// physical pad Axis this Player's winning Bindings cover, still values
@@ -162,13 +167,15 @@ private:
 	void release_all_held(); // focus-out law (R11): every held contribution retires now, and the Fresh Press wait arms for their return
 	bool is_ui_list(const Ref<KeshActionList> &p_list) const;
 	void reconcile();
-	bool contributions_hold_action(const StringName &p_action) const; // the last-contribution question: does any live ledger entry still answer this Action?
+	// The last-contribution question: does any live ledger entry still answer this Action?
+	bool contributions_hold_action(const StringName &p_action) const;
 	// Mirror core (shared by the six readers; a null pass answers committed state
 	// only). The name must be registered and its asset answer one of the two
 	// accepted types; on an illegal question ERR_PRINTs for p_reader and returns
 	// nullptr. r_active carries the Bool edge with the pass's provisional union
 	// folded in (value readers ignore it: their answer is the state's raw value).
-	const KeshInputAction *mirror_gate(const StringName &p_action, const char *p_reader, KeshInputAction::Type p_type_a, KeshInputAction::Type p_type_b, const KeshActionStateTransaction *p_pass, bool &r_active) const;
+	const KeshInputAction *mirror_gate(const StringName &p_action, const char *p_reader, KeshInputAction::Type p_type_a,
+			KeshInputAction::Type p_type_b, const KeshActionStateTransaction *p_pass, bool &r_active) const;
 	// Reader bodies behind the mirror pairs (a null pass answers committed state only).
 	double polled_action_value(const StringName &p_action, const KeshActionStateTransaction *p_pass) const;
 	Vector2 polled_action_vector(const StringName &p_action, const KeshActionStateTransaction *p_pass) const;

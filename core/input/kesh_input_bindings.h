@@ -75,9 +75,11 @@ public:
 	// add_binding materializes the pair from its current defaults on first
 	// touch; identical stored values are a silent no-op.
 	void add_binding(const Ref<KeshActionList> &p_list, const StringName &p_action, const KeshBindingConfig &p_config);
-	void remove_binding(const Ref<KeshActionList> &p_list, const StringName &p_action, const KeshBindingConfig &p_config); // value identity; unbound value = loud no-op
+	// Value identity; unbound value = loud no-op
+	void remove_binding(const Ref<KeshActionList> &p_list, const StringName &p_action, const KeshBindingConfig &p_config);
 	void restore_binding_defaults(const Ref<KeshActionList> &p_list, const StringName &p_action, int p_player_index);       // un-materialize that pair
-	void restore_list_defaults(const Ref<KeshActionList> &p_list);                                                              // un-materialize every pair
+	// Un-materialize every pair
+	void restore_list_defaults(const Ref<KeshActionList> &p_list);
 
 	// Loads scanned KeshActionList assets from the boot scan dirs (a changed
 	// or unreadable list file fails the boot), then the config file: missing

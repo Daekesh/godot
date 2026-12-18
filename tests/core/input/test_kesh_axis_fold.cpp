@@ -8,7 +8,8 @@ TEST_FORCE_LINK(test_kesh_axis_fold)
 
 namespace TestKeshAxisFold {
 
-static KeshAxisContribution contribution(real_t p_raw, real_t p_deadzone = 0.0, const Vector2 &p_multiplier = Vector2(1.0, 0.0), real_t p_sensitivity = 1.0) {
+static KeshAxisContribution contribution(real_t p_raw, real_t p_deadzone = 0.0, const Vector2 &p_multiplier = Vector2(1.0, 0.0),
+		real_t p_sensitivity = 1.0) {
 	KeshAxisContribution axis;
 	axis.raw = p_raw;
 	axis.deadzone = p_deadzone;
