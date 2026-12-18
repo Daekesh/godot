@@ -21,6 +21,7 @@ enum class KeshInputDeviceSet : int64_t
 	AXIS   = 0, // pollable; keeps upstream numbering so authored Axes never move
 	BUTTON = 1,
 };
+VARIANT_ENUM_CAST(KeshInputDeviceSet); // scripts speak it as ints; KeshKeys binds the named constants
 
 // The encoding's one home: the Set owns the code's high byte, the index its low
 // byte. Producers encode, the pumps decode - nothing else does bit arithmetic.

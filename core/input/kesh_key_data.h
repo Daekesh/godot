@@ -22,6 +22,7 @@ enum class KeshKeyDevice : uint8_t
 	REMOTE,
 	MAX,
 };
+VARIANT_ENUM_CAST(KeshKeyDevice); // the script door and the bound constants speak the enum by name
 
 // One key's whole static identity - the engine's only key-information record
 // (upstream's keycode table and joypad description tables are subsumed here).

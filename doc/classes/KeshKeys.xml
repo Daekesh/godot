@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="KeshKeys" inherits="Object" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		The engine's registry of every bindable key, button and axis, and what each one is called.
+	</brief_description>
+	<description>
+		One record per code: a [code]device[/code] plus a [code]code[/code] identifies a key, and the record carries its stable name, display label, longer description, axis direction halves and parse aliases. This is the engine's only key-information table; keyboard names, gamepad vendor mirrors and remap wording all live here.
+		Codes are the ones arriving events carry: gamepad buttons start at [code]256[/code], gamepad axes at [code]0[/code]; keyboard codes are [enum Key] values and mouse buttons are [enum MouseButton] values.
+		Display text follows the source language at read time: [method get_key_description] and the [code]description[/code] field of [method get_key] answer translated, while names and labels stay untranslated source text.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="get_all_keys" qualifiers="const">
+			<return type="Array" />
+			<description>
+				Every registered key, across all devices, each in registration order per device. See [method get_key] for the record fields.
+			</description>
+		</method>
+		<method name="get_key" qualifiers="const">
+			<return type="Dictionary" />
+			<param index="0" name="device" type="int" />
+			<param index="1" name="code" type="int" />
+			<description>
+				The whole record for one code as a Dictionary with fields [code]device[/code], [code]set[/code], [code]code[/code], [code]name[/code], [code]label[/code], [code]description[/code], [code]axis_halves[/code] and [code]aliases[/code], or an empty Dictionary when the code carries no entry. [code]description[/code] answers translated and empty when the key has none; [code]axis_halves[/code] holds the negative and positive direction reads of pollable Axes only; [code]aliases[/code] lists the extra spellings the parser accepts (for example [code]"Meta"[/code] for the Windows key).
+			</description>
+		</method>
+		<method name="get_key_description" qualifiers="const">
+			<return type="String" />
+			<param index="0" name="device" type="int" />
+			<param index="1" name="code" type="int" />
+			<description>
+				The key's long display text (the vendor mirrors, for gamepad rows), translated. Answers [code]""[/code] for unregistered codes and for keys that carry no description.
+			</description>
+		</method>
+		<method name="get_key_label" qualifiers="const">
+			<return type="String" />
+			<param index="0" name="device" type="int" />
+			<param index="1" name="code" type="int" />
+			<description>
+				The key's short display text (for example [code]"A"[/code], [code]"Left Trigger"[/code], [code]"Escape"[/code]), untranslated source text. Answers [code]""[/code] for unregistered codes.
+			</description>
+		</method>
+		<method name="get_keys" qualifiers="const">
+			<return type="Array" />
+			<param index="0" name="device" type="int" />
+			<description>
+				Every registered key of one device, in registration order. See [method get_key] for the record fields.
+			</description>
+		</method>
+		<method name="get_keys_in_set" qualifiers="const">
+			<return type="Array" />
+			<param index="0" name="device" type="int" />
+			<param index="1" name="set" type="int" />
+			<description>
+				The registered keys of one device whose code numbers the given set ([constant AXIS] or [constant BUTTON]), in registration order. Gamepad buttons answer [code]26[/code] and axes [code]10[/code].
+			</description>
+		</method>
+		<method name="is_registered" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="device" type="int" />
+			<param index="1" name="code" type="int" />
+			<description>
+				[code]true[/code] when the code carries an entry on the device. Unregistered hardware indices (vendor-only buttons, unknown axes) answer [code]false[/code].
+			</description>
+		</method>
+	</methods>
+	<constants>
+		<constant name="KEYBOARD" value="0" enum="KeshKeyDevice">
+			Keyboard keys, codes from [enum Key].
+		</constant>
+		<constant name="MOUSE" value="1" enum="KeshKeyDevice">
+			Mouse buttons, codes from [enum MouseButton]. Keyboard and mouse keep separate tables although routing shares one device type.
+		</constant>
+		<constant name="GAMEPAD" value="2" enum="KeshKeyDevice">
+			Gamepad buttons and axes, using the event code space (buttons [code]256[/code] up, axes [code]0[/code] up).
+		</constant>
+		<constant name="JOYSTICK" value="3" enum="KeshKeyDevice">
+			Reserved; the joystick table arrives with that device's round.
+		</constant>
+		<constant name="TOUCH" value="4" enum="KeshKeyDevice">
+			Reserved; the touch table arrives with that device's round.
+		</constant>
+		<constant name="REMOTE" value="5" enum="KeshKeyDevice">
+			Reserved; the remote table arrives with that device's round.
+		</constant>
+		<constant name="AXIS" value="0" enum="KeshInputDeviceSet">
+			The code numbers a pollable axis.
+		</constant>
+		<constant name="BUTTON" value="1" enum="KeshInputDeviceSet">
+			The code numbers a digital button or key.
+		</constant>
+	</constants>
+</class>

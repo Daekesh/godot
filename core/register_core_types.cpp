@@ -48,6 +48,7 @@
 #include "core/input/kesh_action_list.h"
 #include "core/input/kesh_device_instance.h"
 #include "core/input/kesh_input_action.h"
+#include "core/input/kesh_keys.h"
 // @KESH_CHANGE - END
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: gameplay-axis types registered beside the input layers
 #include "core/gameplay/kesh_game.h"
@@ -231,6 +232,7 @@ void register_core_types() {
 	GDREGISTER_CLASS(KeshActionEvent);     // born in Resolution; a script ghost is empty and never routed
 	GDREGISTER_VIRTUAL_CLASS(KeshInputConsumer); // the one interface every seat invokes; scripts override the _-prefixed variants
 	GDREGISTER_CLASS(KeshInputRegistration);     // shared handles are minted by Players and Viewports, never constructed here
+	GDREGISTER_VIRTUAL_CLASS(KeshKeys);          // scripts read the Engine singleton; a raw instance is a private second table nobody consults
 // @KESH_CHANGE - END
 
 	// Network
@@ -413,6 +415,9 @@ void register_core_singletons() {
 	Engine::get_singleton()->add_singleton(Engine::Singleton("TranslationServer", TranslationServer::get_singleton()));
 	Engine::get_singleton()->add_singleton(Engine::Singleton("Input", Input::get_singleton()));
 	Engine::get_singleton()->add_singleton(Engine::Singleton("InputMap", InputMap::get_singleton()));
+	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the key registry reaches scripts as the KeshKeys global; seeding rides this first access
+	Engine::get_singleton()->add_singleton(Engine::Singleton("KeshKeys", KeshKeys::get_singleton()));
+	// @KESH_CHANGE - END
 	Engine::get_singleton()->add_singleton(Engine::Singleton("EngineDebugger", CoreBind::EngineDebugger::get_singleton()));
 	Engine::get_singleton()->add_singleton(Engine::Singleton("GDExtensionManager", GDExtensionManager::get_singleton()));
 	Engine::get_singleton()->add_singleton(Engine::Singleton("ResourceUID", ResourceUID::get_singleton()));
@@ -450,6 +455,10 @@ void unregister_core_types() {
 	// Destroy singletons in reverse order to ensure dependencies are not broken.
 
 	memdelete(worker_thread_pool);
+
+	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the key registry dies here, before ClassDB does, so its Object never trips the exit leak check
+	KeshKeys::free_singleton();
+	// @KESH_CHANGE - END
 
 	memdelete(_engine_debugger);
 	memdelete(_marshalls);

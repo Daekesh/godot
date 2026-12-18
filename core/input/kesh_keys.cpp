@@ -6,7 +6,41 @@
 #include "core/input/kesh_gamepad_keys.h"
 #include "core/input/kesh_keyboard_keys.h"
 #include "core/input/kesh_mouse_keys.h"
+#include "core/object/class_db.h"
 #include "core/string/ustring.h"
+
+namespace {
+
+Dictionary make_key_dictionary(const KeshKeyData &p_data)
+{
+	Dictionary key;
+	key["device"] = (int)p_data.device;
+	key["set"] = (int)p_data.set;
+	key["code"] = p_data.code;
+	key["name"] = String::utf8(p_data.name);
+	key["label"] = String::utf8(p_data.label);
+	key["description"] = p_data.description != nullptr ? RTR(p_data.description) : String();
+
+	Array halves;
+	if (p_data.axis_halves != nullptr) {
+		for (int i = 0; i < 2; i++) { // the struct's contract: exactly the negative and positive half
+			halves.push_back(String::utf8(p_data.axis_halves[i]));
+		}
+	}
+	key["axis_halves"] = halves;
+
+	Array aliases;
+	if (p_data.aliases != nullptr) {
+		for (int i = 0; p_data.aliases[i] != nullptr; i++) {
+			aliases.push_back(String::utf8(p_data.aliases[i]));
+		}
+	}
+	key["aliases"] = aliases;
+
+	return key;
+}
+
+} // namespace
 
 KeshKeys *KeshKeys::singleton = nullptr;
 
@@ -19,12 +53,18 @@ KeshKeys::KeshKeys()
 
 KeshKeys *KeshKeys::get_singleton()
 {
-	// Intentionally never freed: the key strings outlive every consumer, the
-	// data is static anyway, and late shutdown paths still ask for labels.
+	// Lazy so the tables exist for any asker (test binary, pre-Input code);
+	// freed by free_singleton() while ClassDB is still alive.
 	if (singleton == nullptr) {
-		singleton = new KeshKeys();
+		singleton = memnew(KeshKeys);
 	}
 	return singleton;
+}
+
+void KeshKeys::free_singleton()
+{
+	memdelete(singleton);
+	singleton = nullptr;
 }
 
 void KeshKeys::register_key(const KeshKeyData &p_data)
@@ -106,4 +146,81 @@ const KeshKeyData *KeshKeys::get_key_by_index(KeshKeyDevice p_device, int p_inde
 	ERR_FAIL_INDEX_V((int)p_device, (int)KeshKeyDevice::MAX, nullptr);
 	ERR_FAIL_INDEX_V(p_index, tables[(int)p_device].ordered.size(), nullptr);
 	return tables[(int)p_device].ordered[p_index];
+}
+
+bool KeshKeys::is_key_registered(int p_device, int64_t p_code) const
+{
+	return find((KeshKeyDevice)p_device, p_code) != nullptr;
+}
+
+Dictionary KeshKeys::get_key(int p_device, int64_t p_code) const
+{
+	const KeshKeyData *key = find((KeshKeyDevice)p_device, p_code);
+	if (key == nullptr) {
+		return Dictionary();
+	}
+	return make_key_dictionary(*key);
+}
+
+String KeshKeys::get_key_label(int p_device, int64_t p_code) const
+{
+	const KeshKeyData *key = find((KeshKeyDevice)p_device, p_code);
+	return key != nullptr ? String::utf8(key->label) : String();
+}
+
+String KeshKeys::get_key_description(int p_device, int64_t p_code) const
+{
+	const KeshKeyData *key = find((KeshKeyDevice)p_device, p_code);
+	if (key == nullptr || key->description == nullptr) {
+		return String();
+	}
+	return RTR(key->description);
+}
+
+Array KeshKeys::get_keys_for_device(int p_device) const
+{
+	Array keys;
+	for (const KeshKeyData *key : get_keys((KeshKeyDevice)p_device)) {
+		keys.push_back(make_key_dictionary(*key));
+	}
+	return keys;
+}
+
+Array KeshKeys::get_keys_in_set(int p_device, int p_set) const
+{
+	Array keys;
+	for (const KeshKeyData *key : get_keys((KeshKeyDevice)p_device, (KeshInputDeviceSet)p_set)) {
+		keys.push_back(make_key_dictionary(*key));
+	}
+	return keys;
+}
+
+Array KeshKeys::get_all_keys() const
+{
+	Array keys;
+	for (const KeshKeyData *key : get_keys()) {
+		keys.push_back(make_key_dictionary(*key));
+	}
+	return keys;
+}
+
+void KeshKeys::_bind_methods()
+{
+	ClassDB::bind_method(D_METHOD("is_registered", "device", "code"), &KeshKeys::is_key_registered);
+	ClassDB::bind_method(D_METHOD("get_key", "device", "code"), &KeshKeys::get_key);
+	ClassDB::bind_method(D_METHOD("get_key_label", "device", "code"), &KeshKeys::get_key_label);
+	ClassDB::bind_method(D_METHOD("get_key_description", "device", "code"), &KeshKeys::get_key_description);
+	ClassDB::bind_method(D_METHOD("get_keys", "device"), &KeshKeys::get_keys_for_device);
+	ClassDB::bind_method(D_METHOD("get_keys_in_set", "device", "set"), &KeshKeys::get_keys_in_set);
+	ClassDB::bind_method(D_METHOD("get_all_keys"), &KeshKeys::get_all_keys);
+
+	BIND_ENUM_CONSTANT_EXT(KeshKeyDevice::KEYBOARD, KEYBOARD);
+	BIND_ENUM_CONSTANT_EXT(KeshKeyDevice::MOUSE, MOUSE);
+	BIND_ENUM_CONSTANT_EXT(KeshKeyDevice::GAMEPAD, GAMEPAD);
+	BIND_ENUM_CONSTANT_EXT(KeshKeyDevice::JOYSTICK, JOYSTICK);
+	BIND_ENUM_CONSTANT_EXT(KeshKeyDevice::TOUCH, TOUCH);
+	BIND_ENUM_CONSTANT_EXT(KeshKeyDevice::REMOTE, REMOTE);
+
+	BIND_ENUM_CONSTANT_EXT(KeshInputDeviceSet::AXIS, AXIS);
+	BIND_ENUM_CONSTANT_EXT(KeshInputDeviceSet::BUTTON, BUTTON);
 }

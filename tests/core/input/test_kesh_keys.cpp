@@ -4,9 +4,11 @@
 
 TEST_FORCE_LINK(test_kesh_keys)
 
+#include "core/config/engine.h"
 #include "core/input/input_enums.h"
 #include "core/input/input_event.h"
 #include "core/input/kesh_keys.h"
+#include "core/object/class_db.h"
 #include "core/os/keyboard.h"
 
 namespace {
@@ -136,6 +138,47 @@ TEST_CASE("[Kesh][Keys] keyboard, mouse and gamepad keep separate code spaces")
 	CHECK(keys->get_keys().size() == keys->get_key_count(KeshKeyDevice::KEYBOARD) +
 											 keys->get_key_count(KeshKeyDevice::MOUSE) +
 											 keys->get_key_count(KeshKeyDevice::GAMEPAD));
+}
+
+TEST_CASE("[Kesh][Keys] scripts reach the registry as the KeshKeys singleton")
+{
+	CHECK(Engine::get_singleton()->has_singleton("KeshKeys"));
+	CHECK(Engine::get_singleton()->get_singleton_object("KeshKeys") == KeshKeys::get_singleton());
+
+	// The script door takes ints; every engine code space rides one intact.
+	Dictionary a = KeshKeys::get_singleton()->get_key((int)KeshKeyDevice::GAMEPAD, 256);
+	CHECK((String)a["name"] == "GAMEPAD_BUTTON_BOTTOM");
+	CHECK((String)a["label"] == "A");
+	CHECK((int)a["set"] == (int)KeshInputDeviceSet::BUTTON);
+	CHECK((int)a["code"] == 256);
+	CHECK(((Array)a["axis_halves"]).is_empty()); // Buttons carry no halves
+	CHECK(((String)a["description"]).contains("Sony Cross"));
+
+	CHECK(KeshKeys::get_singleton()->get_key((int)KeshKeyDevice::GAMEPAD, 47).is_empty());
+	CHECK(!KeshKeys::get_singleton()->is_key_registered((int)KeshKeyDevice::KEYBOARD, 1));
+	CHECK(KeshKeys::get_singleton()->is_key_registered((int)KeshKeyDevice::MOUSE, 1));
+	CHECK(KeshKeys::get_singleton()->get_key_label((int)KeshKeyDevice::KEYBOARD, (int64_t)Key::A) == "A");
+	CHECK(KeshKeys::get_singleton()->get_key_description((int)KeshKeyDevice::KEYBOARD, (int64_t)Key::A) == "");
+	CHECK(KeshKeys::get_singleton()->get_keys_for_device((int)KeshKeyDevice::MOUSE).size() == 9);
+	CHECK(KeshKeys::get_singleton()->get_keys_in_set((int)KeshKeyDevice::GAMEPAD, (int)KeshInputDeviceSet::AXIS).size() == 10);
+	CHECK(KeshKeys::get_singleton()->get_all_keys().size() == KeshKeys::get_singleton()->get_keys().size());
+
+	// The bound names and constants the docs promise.
+	CHECK(ClassDB::has_method("KeshKeys", "get_keys"));
+	CHECK(ClassDB::has_method("KeshKeys", "get_key"));
+	bool ok = false;
+	CHECK(ClassDB::get_integer_constant("KeshKeys", "GAMEPAD", &ok) == (int64_t)KeshKeyDevice::GAMEPAD);
+	CHECK(ok);
+	CHECK(ClassDB::get_integer_constant("KeshKeys", "BUTTON", &ok) == (int64_t)KeshInputDeviceSet::BUTTON);
+	CHECK(ok);
+
+	// Virtual registration hides the creation dialog, not .new() itself; a
+	// ghost is a private second table - the Engine singleton above is the one
+	// every consumer reads.
+	Object *ghost = ClassDB::instantiate("KeshKeys");
+	CHECK(ghost != nullptr);
+	CHECK(ghost != (Object *)KeshKeys::get_singleton());
+	memdelete(ghost);
 }
 
 } // namespace TestKeshKeys
