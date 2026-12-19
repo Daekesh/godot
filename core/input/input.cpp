@@ -247,8 +247,8 @@ void Input::_bind_methods() {
 
 	ADD_SIGNAL(MethodInfo("joy_connection_changed", PropertyInfo(Variant::INT, "device"), PropertyInfo(Variant::BOOL, "connected")));
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: device-instance lifecycle signals and script-visible surface
-	ADD_SIGNAL(MethodInfo("device_connected", PropertyInfo(Variant::OBJECT, "device", PROPERTY_HINT_RESOURCE_TYPE, "KeshDeviceInstance")));
-	ADD_SIGNAL(MethodInfo("device_disconnected", PropertyInfo(Variant::OBJECT, "device", PROPERTY_HINT_RESOURCE_TYPE, "KeshDeviceInstance")));
+	ADD_SIGNAL(MethodInfo(KeshInputSignal::device_connected(), PropertyInfo(Variant::OBJECT, "device", PROPERTY_HINT_RESOURCE_TYPE, "KeshDeviceInstance")));
+	ADD_SIGNAL(MethodInfo(KeshInputSignal::device_disconnected(), PropertyInfo(Variant::OBJECT, "device", PROPERTY_HINT_RESOURCE_TYPE, "KeshDeviceInstance")));
 	ClassDB::bind_method(D_METHOD("get_device_instance", "id"), &Input::get_device_instance);
 	ClassDB::bind_method(D_METHOD("get_keyboard_mouse_instance"), &Input::get_keyboard_mouse_instance);
 	ClassDB::bind_method(D_METHOD("get_connected_device_instances", "device_type"), &Input::get_connected_device_instances);
@@ -270,7 +270,7 @@ void Input::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("remove_action_binding", "list", "action", "config"), &Input::remove_action_binding);
 	ClassDB::bind_method(D_METHOD("restore_action_binding_defaults", "list", "action", "player_index"), &Input::restore_action_binding_defaults);
 	ClassDB::bind_method(D_METHOD("restore_action_list_defaults", "list"), &Input::restore_action_list_defaults);
-	ADD_SIGNAL(MethodInfo("input_bindings_changed"));
+	ADD_SIGNAL(MethodInfo(KeshInputSignal::input_bindings_changed()));
 // @KESH_CHANGE - END
 }
 
@@ -872,14 +872,14 @@ void Input::_kesh_on_joy_connection_changed(int p_idx, bool p_connected) {
 		if (joy != nullptr) {
 			pad_name = joy->name;
 		}
-		Ref<KeshDeviceInstance> inst = device_registry.connect_device(p_idx, KeshDeviceType::GAMEPAD, pad_name);
+		Ref<KeshDeviceInstance> inst = device_registry.connect_device(p_idx, KeshDeviceType::GAMEPAD, pad_name, get_joy_guid(p_idx)); // the GUID is the hardware-stable identity the Last-Used history keys on
 		if (inst.is_valid()) {
-			emit_signal(SNAME("device_connected"), inst);
+			emit_signal(KeshInputSignal::device_connected(), inst);
 		}
 	} else {
 		Ref<KeshDeviceInstance> inst = device_registry.disconnect_device(p_idx);
 		if (inst.is_valid()) {
-			emit_signal(SNAME("device_disconnected"), inst);
+			emit_signal(KeshInputSignal::device_disconnected(), inst);
 		}
 	}
 }
@@ -978,24 +978,24 @@ void Input::add_action_binding(const Ref<KeshActionList> &p_list, const StringNa
 	// Wake the tower hosts (same wake below for remove and restore): a
 	// refused store rebuilds to the same tables anyway, so the wake is safe
 	// whether or not the mutation landed.
-	emit_signal(SNAME("input_bindings_changed"));
+	emit_signal(KeshInputSignal::input_bindings_changed());
 }
 
 void Input::remove_action_binding(const Ref<KeshActionList> &p_list, const StringName &p_action, const Dictionary &p_config) {
 	KeshBindingConfig config;
 	ERR_FAIL_COND_MSG(!KeshInputBindings::config_from_dict(p_config, config), "Cannot remove a malformed binding config.");
 	input_bindings.remove_binding(p_list, p_action, config);
-	emit_signal(SNAME("input_bindings_changed"));
+	emit_signal(KeshInputSignal::input_bindings_changed());
 }
 
 void Input::restore_action_binding_defaults(const Ref<KeshActionList> &p_list, const StringName &p_action, int p_player_index) {
 	input_bindings.restore_binding_defaults(p_list, p_action, p_player_index);
-	emit_signal(SNAME("input_bindings_changed"));
+	emit_signal(KeshInputSignal::input_bindings_changed());
 }
 
 void Input::restore_action_list_defaults(const Ref<KeshActionList> &p_list) {
 	input_bindings.restore_list_defaults(p_list);
-	emit_signal(SNAME("input_bindings_changed"));
+	emit_signal(KeshInputSignal::input_bindings_changed());
 }
 // @KESH_CHANGE - END
 

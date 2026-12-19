@@ -25,6 +25,10 @@ public:
 	// Suffixed: Object::is_connected(signal, callable) owns the bare name (StreamPeerTCP precedent)
 	bool is_connected_to_host() const { return connected; }
 	const String &get_description() const { return description; } // e.g. "Xbox Wireless Controller"
+	// Hardware-stable token (pad GUID level; the composite has a fixed one): identity survives
+	// a replug where the id does not, so Last-Used history keys on THIS, never on the slot
+	// number a new device could seize. Empty = identity-less device: never restorable.
+	const String &get_identity() const { return identity; }
 
 protected:
 	static void _bind_methods();
@@ -38,4 +42,5 @@ private:
 	KeshDeviceType device_type = KeshDeviceType::NONE;
 	bool connected = false;
 	String description;
+	String identity;
 };

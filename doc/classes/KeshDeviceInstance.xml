@@ -28,6 +28,13 @@
 				The device id arriving events carry for this instance (see [method InputEvent.get_device]). The composite keyboard-and-mouse instance answers [code]48[/code]; the id stays stable across disconnects.
 			</description>
 		</method>
+		<method name="get_identity" qualifiers="const">
+			<return type="String" />
+			<description>
+				The hardware-stable token naming this physical device across connect/depart cycles: a gamepad's OS-supplied GUID, or the fixed composite token for keyboard+mouse. [code]""[/code] when the instance arrived without one — such a device can never be restored by the claim door.
+				The Last-Used history ([method KeshUser.get_last_used_device_identity]) keys on this rather than the instance id, because ids are reused by whatever device plugs in next.
+			</description>
+		</method>
 		<method name="is_connected_to_host" qualifiers="const">
 			<return type="bool" />
 			<description>

@@ -515,8 +515,8 @@ TEST_CASE("[Kesh][InputBindings] R18: a Logical Axis row never meets a presence-
 TEST_CASE("[Kesh][InputBindings] the dict door refuses half-spoken gamepad codes") {
 	auto pad_row = [](int64_t p_source_code, Array p_axis) {
 		Dictionary row;
-		row["source_type"] = static_cast<int>(KeshDeviceType::GAMEPAD);
-		row["source_code"] = p_source_code;
+		row[KeshSourceDict::source_type()] = static_cast<int>(KeshDeviceType::GAMEPAD);
+		row[KeshSourceDict::source_code()] = p_source_code;
 		row["modifiers"] = Array();
 		row["player_index"] = 0;
 		row["deadzone"] = 0.2;
@@ -554,8 +554,8 @@ TEST_CASE("[Kesh][InputBindings] the dict door refuses half-spoken gamepad codes
 	leg_entries.push_back(leg_entry);
 
 	Dictionary leg_row;
-	leg_row["source_type"] = static_cast<int>(KeshDeviceType::KEYBOARD_MOUSE);
-	leg_row["source_code"] = 68;
+	leg_row[KeshSourceDict::source_type()] = static_cast<int>(KeshDeviceType::KEYBOARD_MOUSE);
+	leg_row[KeshSourceDict::source_code()] = 68;
 	leg_row["modifiers"] = Array();
 	leg_row["player_index"] = 0;
 	leg_row["deadzone"] = 0.2;

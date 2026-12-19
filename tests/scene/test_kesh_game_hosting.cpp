@@ -299,7 +299,7 @@ TEST_CASE("[SceneTree][KeshGame] a binding edit wakes the hosted Game") {
 	game->drain_pending_mutations();
 	CHECK(player->get_binding_table().find(chord_for(41)) != nullptr);
 
-	Input::get_singleton()->emit_signal(SNAME("input_bindings_changed")); // what the Input mutator wrappers emit on every stored change
+	Input::get_singleton()->emit_signal(KeshInputSignal::input_bindings_changed()); // what the Input mutator wrappers emit on every stored change
 	game->drain_pending_mutations();
 	CHECK(player->get_binding_table().find(chord_for(41)) == nullptr); // the wake reached the hosted Game and the rebuild ran
 	CHECK(player->get_binding_table().find(chord_for(42)) != nullptr);
@@ -357,7 +357,7 @@ TEST_CASE("[SceneTree][KeshGame] Device Hearing follows the linked Player's User
 
 	Ref<KeshPlayer> player = game->create_player(0);
 	Ref<KeshUser> user = Engine::get_singleton()->create_user();
-	user->set_input_device(composite);
+	user->activate(composite);
 	player->set_user(user);
 
 	CHECK_FALSE(root->has_device(kb_mouse)); // the User holds the device, but the link is not seated yet
@@ -495,7 +495,7 @@ TEST_CASE("[SceneTree][KeshGame] mid-pass polls answer each event's Player, not 
 	Ref<KeshPlayer> announcing = game->create_player(0);
 	Ref<KeshPlayer> sibling = game->create_player(1);
 	Ref<KeshUser> user = Engine::get_singleton()->create_user();
-	user->set_input_device(Input::get_singleton()->get_keyboard_mouse_instance());
+	user->activate(Input::get_singleton()->get_keyboard_mouse_instance());
 	announcing->set_user(user);
 	sibling->set_user(user); // the sibling holds no list: it sweeps, pins, and resolves nothing
 	announcing->add_action_list(list, 0);
@@ -550,7 +550,7 @@ TEST_CASE("[SceneTree][KeshGame] the game Window's consume path: hooks, Resoluti
 
 	Ref<KeshPlayer> player = game->create_player(0);
 	Ref<KeshUser> user = Engine::get_singleton()->create_user();
-	user->set_input_device(Input::get_singleton()->get_keyboard_mouse_instance());
+	user->activate(Input::get_singleton()->get_keyboard_mouse_instance());
 	player->set_user(user);
 	player->add_action_list(list, 0);
 	tree->set_player_viewport(player, root);
@@ -756,7 +756,7 @@ TEST_CASE("[SceneTree][KeshGame] the descent step and the UI mode matrix consult
 
 	Ref<KeshPlayer> player = game->create_player(0);
 	Ref<KeshUser> user = Engine::get_singleton()->create_user();
-	user->set_input_device(Input::get_singleton()->get_keyboard_mouse_instance());
+	user->activate(Input::get_singleton()->get_keyboard_mouse_instance());
 	player->set_user(user);
 	player->add_action_list(list, 0);
 	tree->set_player_viewport(player, root);
@@ -843,7 +843,7 @@ TEST_CASE("[SceneTree][KeshGame] the child-chain law: a child tower answers only
 
 	Ref<KeshPlayer> parent_player = game->create_player(0);
 	Ref<KeshUser> parent_user = Engine::get_singleton()->create_user();
-	parent_user->set_input_device(Input::get_singleton()->get_keyboard_mouse_instance());
+	parent_user->activate(Input::get_singleton()->get_keyboard_mouse_instance());
 	parent_player->set_user(parent_user);
 	parent_player->add_action_list(jump_list, 0);
 	tree->set_player_viewport(parent_player, root);
@@ -852,7 +852,7 @@ TEST_CASE("[SceneTree][KeshGame] the child-chain law: a child tower answers only
 	root->add_child(child);
 	Ref<KeshPlayer> child_player = game->create_player(1); // its own Index, its own tower
 	Ref<KeshUser> child_user = Engine::get_singleton()->create_user();
-	child_user->set_input_device(Input::get_singleton()->get_keyboard_mouse_instance());
+	child_user->activate(Input::get_singleton()->get_keyboard_mouse_instance());
 	child_player->set_user(child_user);
 	child_player->add_action_list(fire_list, 0);
 	tree->set_player_viewport(child_player, child);
@@ -949,7 +949,7 @@ TEST_CASE("[SceneTree][KeshGame] Nothing can swallow a release: halts retire sta
 
 	Ref<KeshPlayer> player = game->create_player(0);
 	Ref<KeshUser> user = Engine::get_singleton()->create_user();
-	user->set_input_device(Input::get_singleton()->get_keyboard_mouse_instance());
+	user->activate(Input::get_singleton()->get_keyboard_mouse_instance());
 	player->set_user(user);
 	player->add_action_list(list, 0);
 	tree->set_player_viewport(player, root);
@@ -1087,7 +1087,7 @@ TEST_CASE("[SceneTree][KeshGame] the Frame Refresh pump ticks covered Axes, stil
 
 	Ref<KeshPlayer> player = game->create_player(0);
 	Ref<KeshUser> user = Engine::get_singleton()->create_user();
-	user->set_input_device(pad);
+	user->activate(pad);
 	player->set_user(user);
 	player->add_action_list(move_list, 0);
 	player->add_action_list(slow_list, 0);
@@ -1184,7 +1184,7 @@ TEST_CASE("[SceneTree][KeshGame] the Input facade answers mid-pass polls through
 
 	Ref<KeshPlayer> player = game->create_player(0);
 	Ref<KeshUser> user = Engine::get_singleton()->create_user();
-	user->set_input_device(Input::get_singleton()->get_keyboard_mouse_instance());
+	user->activate(Input::get_singleton()->get_keyboard_mouse_instance());
 	player->set_user(user);
 	player->add_action_list(list, 0);
 	tree->set_player_viewport(player, root);
@@ -1263,7 +1263,7 @@ TEST_CASE("[SceneTree][KeshGame] the D4 pass context answers the legacy action q
 
 	Ref<KeshPlayer> player = game->create_player(0);
 	Ref<KeshUser> user = Engine::get_singleton()->create_user();
-	user->set_input_device(Input::get_singleton()->get_keyboard_mouse_instance());
+	user->activate(Input::get_singleton()->get_keyboard_mouse_instance());
 	player->set_user(user);
 	player->add_action_list(list, 0);
 	tree->set_player_viewport(player, root);
@@ -1464,10 +1464,10 @@ TEST_CASE("[SceneTree][KeshGame] the dispatch roster runs one consume pass per m
 	Ref<KeshPlayer> on_surface = game->create_player(0);
 	const Ref<KeshDeviceInstance> composite = Input::get_singleton()->get_keyboard_mouse_instance();
 	Ref<KeshUser> first_user = Engine::get_singleton()->create_user();
-	first_user->set_input_device(composite);
+	first_user->activate(composite);
 	on_root->set_user(first_user);
 	Ref<KeshUser> second_user = Engine::get_singleton()->create_user();
-	second_user->set_input_device(composite);
+	second_user->activate(composite);
 	on_surface->set_user(second_user);
 	on_root->add_action_list(list, 0);
 	on_surface->add_action_list(list, 0);
@@ -1577,7 +1577,7 @@ TEST_CASE("[SceneTree][KeshGame] focus-out hands the game pipeline its held inpu
 
 	Ref<KeshPlayer> player = game->create_player(0);
 	Ref<KeshUser> user = Engine::get_singleton()->create_user();
-	user->set_input_device(Input::get_singleton()->get_keyboard_mouse_instance());
+	user->activate(Input::get_singleton()->get_keyboard_mouse_instance());
 	player->set_user(user);
 	player->add_action_list(list, 0);
 	tree->set_player_viewport(player, root);
@@ -1635,7 +1635,7 @@ TEST_CASE("[SceneTree][KeshGame] the focus path is the Barrier's default occupan
 
 	Ref<KeshPlayer> player = game->create_player(0);
 	Ref<KeshUser> user = Engine::get_singleton()->create_user();
-	user->set_input_device(Input::get_singleton()->get_keyboard_mouse_instance());
+	user->activate(Input::get_singleton()->get_keyboard_mouse_instance());
 	player->set_user(user);
 	player->add_action_list(list, 0);
 	tree->set_player_viewport(player, root);
@@ -1729,7 +1729,7 @@ TEST_CASE("[SceneTree][KeshGame] the Injection doors stamp and the hardware lane
 
 	Ref<KeshPlayer> player = game->create_player(0);
 	Ref<KeshUser> user = Engine::get_singleton()->create_user();
-	user->set_input_device(Input::get_singleton()->get_keyboard_mouse_instance());
+	user->activate(Input::get_singleton()->get_keyboard_mouse_instance());
 	player->set_user(user);
 	player->add_action_list(list, 0);
 	tree->set_player_viewport(player, root);

@@ -81,8 +81,8 @@ static void flush_lifecycle() {
 
 TEST_CASE("[Kesh][SceneTree][Input] joypad funnel drives registry lifecycle with signals") {
 	Input *input = Input::get_singleton();
-	SIGNAL_WATCH(input, "device_connected");
-	SIGNAL_WATCH(input, "device_disconnected");
+	SIGNAL_WATCH(input, KeshInputSignal::device_connected());
+	SIGNAL_WATCH(input, KeshInputSignal::device_disconnected());
 
 	input->joy_connection_changed(3, true, "Funnel Pad", "", Dictionary());
 	flush_lifecycle();
@@ -97,7 +97,7 @@ TEST_CASE("[Kesh][SceneTree][Input] joypad funnel drives registry lifecycle with
 	connected_arg.push_back(Variant(pad.ptr()));
 	Array connected_args;
 	connected_args.push_back(Variant(connected_arg));
-	SIGNAL_CHECK("device_connected", connected_args);
+	SIGNAL_CHECK(KeshInputSignal::device_connected(), connected_args);
 	CHECK(input->get_connected_device_instances(KeshDeviceType::GAMEPAD).size() == 1);
 
 	input->joy_connection_changed(3, false, "", "", Dictionary());
@@ -109,7 +109,7 @@ TEST_CASE("[Kesh][SceneTree][Input] joypad funnel drives registry lifecycle with
 	disconnected_arg.push_back(Variant(pad.ptr()));
 	Array disconnected_args;
 	disconnected_args.push_back(Variant(disconnected_arg));
-	SIGNAL_CHECK("device_disconnected", disconnected_args);
+	SIGNAL_CHECK(KeshInputSignal::device_disconnected(), disconnected_args);
 
 	// Replug: same slot id, new object, signal again.
 	input->joy_connection_changed(3, true, "Funnel Pad 2", "", Dictionary());
@@ -122,15 +122,15 @@ TEST_CASE("[Kesh][SceneTree][Input] joypad funnel drives registry lifecycle with
 	replug_arg.push_back(Variant(replug.ptr()));
 	Array replug_args;
 	replug_args.push_back(Variant(replug_arg));
-	SIGNAL_CHECK("device_connected", replug_args);
+	SIGNAL_CHECK(KeshInputSignal::device_connected(), replug_args);
 
 	// Leave the shared singleton clean for other suites.
 	input->joy_connection_changed(3, false, "", "", Dictionary());
 	flush_lifecycle();
 	CHECK(input->get_device_instance(3).is_null());
 
-	SIGNAL_UNWATCH(input, "device_connected");
-	SIGNAL_UNWATCH(input, "device_disconnected");
+	SIGNAL_UNWATCH(input, KeshInputSignal::device_connected());
+	SIGNAL_UNWATCH(input, KeshInputSignal::device_disconnected());
 }
 
 TEST_CASE("[Kesh][SceneTree][InputMap] composite id matches keyboard and mouse bindings") {

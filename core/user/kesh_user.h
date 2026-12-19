@@ -4,35 +4,82 @@
 
 #include "core/input/kesh_device_instance.h"
 #include "core/object/ref_counted.h"
+#include "core/string/string_name.h"
+#include "core/string/ustring.h"
 
 class Engine;
 
-// One person in the process: exactly one device instance drives their input,
-// or None (the default) hears nothing. Engine::create_user() is the creator
-// consumers see: the Engine list is what gets consulted, and it lives for the
-// process, outliving games, scene trees and device departures. A raw
-// script-constructed instance is unlisted and therefore never consulted. A
-// departed instance stays in hand and reports itself disconnected - the choice
-// it stands for survives until replaced.
+// How an active User came to leave, carrying one law: the reason decides the
+// Last-Used history's fate. Future reasons (kick, timeout, sign-out) each pick
+// their own policy.
+enum class KeshUserDeactivationReason : uint8_t
+{
+	LEFT_SESSION, // Voluntary: history ERASED, the device is genuinely new for the next person
+	DEVICE_LOST,  // Involuntary: history RECORDED, the returning device carries its User home
+};
+VARIANT_ENUM_CAST(KeshUserDeactivationReason); // scripts speak it as ints today; named constants are not bound yet
+
+// The broadcast has more than one listener (a seated Player's dirty-wake
+// subscription, forwarded copies, watchers): the name is defined once here,
+// SNAME caching the one program-wide instance.
+namespace KeshUserSignal {
+inline const StringName &input_device_changed() { return SNAME("input_device_changed"); }
+} // namespace KeshUserSignal
+
+// One person in the process: ACTIVE means holding a Device Instance - the
+// invariant active ⟺ holds a device, read by is_active(). Three verbs, one
+// precondition each, violations REFUSE as dev errors: activate() (inactive →
+// active, device REQUIRED), set_input_device() (the UPDATE verb, active only:
+// old released, new obeys Fresh Press), deactivate() (active → inactive, the
+// engine performing every consequence through the broadcast's Reconciliation
+// wake). Every change fires input_device_changed (null on deactivation).
+// DEVICE_LOST records the departed device's hardware-stable identity so the
+// claim door can carry this User home when it returns; voluntary leave erases
+// that memory and seating a device anywhere overwrites it. A fresh User is
+// inactive: activation is the door into being heard. Engine::create_user() is
+// the creator consumers see: the Engine list is what gets consulted, and it
+// lives for the process, outliving games, scene trees and device departures.
+// A raw script-constructed instance is unlisted and therefore never consulted.
 class KeshUser : public RefCounted
 {
 	GDCLASS(KeshUser, RefCounted)
 
 public:
 	Ref<KeshDeviceInstance> get_input_device() const { return input_device; }
+	bool is_active() const { return input_device.is_valid(); }
 
-	// Replaces the held instance (null = None). Many users may hold one
-	// instance at the same time. Releasing the replaced instance's held
-	// contributions is the reconciliation layer's job, not this setter's.
-	void set_input_device(const Ref<KeshDeviceInstance> &p_device) { input_device = p_device; }
+	// Inactive -> active. Refused on an active User: set_input_device() is that door.
+	Error activate(const Ref<KeshDeviceInstance> &p_device);
+
+	// Active -> active with a different instance. Refused on an inactive User
+	// (and on null - deactivate() leaves): activation is the only way in.
+	void set_input_device(const Ref<KeshDeviceInstance> &p_device);
+
+	// Active -> inactive. The reason decides the Last-Used history's fate.
+	void deactivate(KeshUserDeactivationReason p_reason = KeshUserDeactivationReason::LEFT_SESSION);
+
+	// Last-Used history: the hardware-stable identity remembered from an
+	// involuntary exit ("" = none). Stamp 0 = no record, else grows forever:
+	// the latest binding wins when stale records collide.
+	String get_last_used_device_identity() const { return last_used_identity; }
+	uint64_t get_last_used_stamp() const { return last_used_stamp; }
+
+	// Sign-out hygiene for a User whose device was already lost (deactivate's
+	// precondition is active-only): forget the remembered device.
+	void clear_last_used_device();
 
 protected:
 	static void _bind_methods();
 
 private:
 	Ref<KeshDeviceInstance> input_device;
+	String last_used_identity;
+	uint64_t last_used_stamp = 0;
 
 	friend class Engine; // sole creator behind the consumer-visible list
+
+	void commit_device_swap(const Ref<KeshDeviceInstance> &p_device); // the ONLY state write: clears stale history, then broadcasts
+	void record_lost_identity(const String &p_identity);
 
 	KeshUser() = default;
 };

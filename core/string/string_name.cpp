@@ -63,6 +63,9 @@ void StringName::setup() {
 		Table::table[i] = nullptr;
 	}
 	Table::configured = true;
+	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Strings - BEGIN: open the SNAME gate (law at the bottom of string_name.h)
+	table_ready = true;
+	// @KESH_CHANGE - END
 }
 
 void StringName::cleanup() {
@@ -117,6 +120,10 @@ void StringName::cleanup() {
 	if (lost_strings) {
 		print_verbose(vformat("StringName: %d unclaimed string names at exit.", lost_strings));
 	}
+	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Strings - BEGIN: close the SNAME gate before the table goes
+	// away, so a first-time SNAME during teardown answers EMPTY instead of failing through the ctor
+	table_ready = false;
+	// @KESH_CHANGE - END
 	Table::configured = false;
 }
 

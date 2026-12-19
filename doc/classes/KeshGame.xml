@@ -31,4 +31,19 @@
 			</description>
 		</method>
 	</methods>
+	<members>
+		<member name="director" type="KeshGameDirector" setter="set_director" getter="get_director">
+			The governance this Game's claim door consults for input from devices nobody holds: restore, join asks and auto-switch, in that order. A fresh Game carries its own default Director; setting [code]null[/code] silences the door entirely — the Game then never retargets, restores or asks.
+		</member>
+	</members>
+	<signals>
+		<signal name="join_requested">
+			<param index="0" name="device" type="KeshDeviceInstance" />
+			<param index="1" name="join_code" type="Dictionary" />
+			<description>
+				Emitted by the claim door when a press of a [member KeshGameDirector.join_codes]-named code arrives on a device no User holds — a person asking in to play. [param device] is the asking instance; [param join_code] is the matching row.
+				One notice per device until a seat or a loss resolves it (Join Pending): further presses while pending are silent, seating the device or losing it lets the next ask through. The Game decides what a join means; seating is not automatic.
+			</description>
+		</signal>
+	</signals>
 </class>

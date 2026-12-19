@@ -13,6 +13,7 @@
 #include "core/input/kesh_input_bindings.h"
 #include "core/input/kesh_input_rest.h"
 #include "core/object/class_db.h"
+#include "core/object/callable_mp.h"
 #include "core/os/os.h"
 
 #include "servers/display/display_server.h"
@@ -217,12 +218,28 @@ Ref<KeshUser> KeshPlayer::get_user() const
 
 void KeshPlayer::set_user(const Ref<KeshUser> &p_user)
 {
+	if (user.is_valid() && user_device_changed_callable.is_valid()) {
+		user->disconnect(KeshUserSignal::input_device_changed(), user_device_changed_callable);
+	}
 	user = p_user;
+	user_device_changed_callable = Callable();
+	if (user.is_valid()) {
+		// The seat listens to its person: device swaps dirty-wake through this
+		// subscription, so a script-side verb needs no Game-side bookkeeping.
+		user_device_changed_callable = callable_mp(this, &KeshPlayer::_kesh_on_user_device_changed);
+		user->connect(KeshUserSignal::input_device_changed(), user_device_changed_callable);
+	}
 	// A re-seated person changes who hears which devices: every Player in
 	// the Game wakes one reconciliation pass, not just this one.
 	if (game != nullptr) {
 		game->mark_all_input_dirty();
 	}
+}
+
+void KeshPlayer::_kesh_on_user_device_changed(const Ref<KeshDeviceInstance> &p_device)
+{
+	mark_input_dirty();
+	emit_signal(KeshUserSignal::input_device_changed(), p_device);
 }
 
 Viewport *KeshPlayer::get_viewport() const
@@ -1075,6 +1092,11 @@ bool KeshPlayer::index_exclusivity_conflict(Viewport *p_viewport, int p_player_i
 
 KeshPlayer::~KeshPlayer()
 {
+	// The seated User outlives this seat: drop the subscription before the
+	// member address it binds is gone.
+	if (user.is_valid() && user_device_changed_callable.is_valid()) {
+		user->disconnect(KeshUserSignal::input_device_changed(), user_device_changed_callable);
+	}
 	stack.detach_owner(); // handles outliving the Player flip nothing but their own fields
 }
 
@@ -1084,6 +1106,10 @@ void KeshPlayer::_bind_methods()
 	ClassDB::bind_method(D_METHOD("set_player_index", "player_index"), &KeshPlayer::set_player_index);
 	ClassDB::bind_method(D_METHOD("get_user"), &KeshPlayer::get_user);
 	ClassDB::bind_method(D_METHOD("set_user", "user"), &KeshPlayer::set_user);
+	// Forwarded from the seated User (a Player's own listening is the seat's):
+	// null on deactivation. An unseated Player forwards nothing - no person,
+	// no device news.
+	ADD_SIGNAL(MethodInfo(KeshUserSignal::input_device_changed(), PropertyInfo(Variant::OBJECT, "device", PROPERTY_HINT_RESOURCE_TYPE, "KeshDeviceInstance")));
 	ClassDB::bind_method(D_METHOD("add_action_list", "action_list", "priority"), &KeshPlayer::add_action_list);
 	ClassDB::bind_method(D_METHOD("remove_action_list", "action_list"), &KeshPlayer::remove_action_list);
 	ClassDB::bind_method(D_METHOD("has_action_list", "action_list"), &KeshPlayer::has_action_list);

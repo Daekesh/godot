@@ -130,4 +130,12 @@
 			</description>
 		</method>
 	</methods>
+	<signals>
+		<signal name="input_device_changed">
+			<param index="0" name="device" type="KeshDeviceInstance" />
+			<description>
+				Forwarded copy of the seated User's [signal KeshUser.input_device_changed]; [code]null[/code] means the seat went dark. Trap: re-seating this Player to a different User emits nothing here — read [member KeshUser.input_device] after a [method set_user], or watch the User itself.
+			</description>
+		</signal>
+	</signals>
 </class>

@@ -103,8 +103,8 @@ Vector<String> alphabetical_builtin_names(const HashMap<String, List<Ref<InputEv
 
 Dictionary KeshInputBindings::config_to_dict(const KeshBindingConfig &p_config) {
 	Dictionary dict;
-	dict["source_type"] = static_cast<int>(p_config.get_source().type);
-	dict["source_code"] = static_cast<int64_t>(p_config.get_source().code);
+	dict[KeshSourceDict::source_type()] = static_cast<int>(p_config.get_source().type);
+	dict[KeshSourceDict::source_code()] = static_cast<int64_t>(p_config.get_source().code);
 	Array modifiers;
 	for (const KeshInputSource &mod : p_config.get_required_modifiers()) {
 		Dictionary entry;
@@ -132,11 +132,11 @@ Dictionary KeshInputBindings::config_to_dict(const KeshBindingConfig &p_config) 
 }
 
 bool KeshInputBindings::config_from_dict(const Dictionary &p_dict, KeshBindingConfig &r_config) {
-	for (const char *key : { "source_type", "source_code", "modifiers", "player_index", "deadzone", "sensitivity", "axis" }) {
-		ERR_FAIL_COND_V_MSG(!p_dict.has(StringName(key)), false, vformat("Binding config is missing the '%s' field.", key));
+	for (const String &key : { KeshSourceDict::source_type(), KeshSourceDict::source_code(), String("modifiers"), String("player_index"), String("deadzone"), String("sensitivity"), String("axis") }) {
+		ERR_FAIL_COND_V_MSG(!p_dict.has(key), false, vformat("Binding config is missing the '%s' field.", key));
 	}
-	const Variant source_type = p_dict["source_type"];
-	const Variant source_code = p_dict["source_code"];
+	const Variant source_type = p_dict[KeshSourceDict::source_type()];
+	const Variant source_code = p_dict[KeshSourceDict::source_code()];
 	const Variant modifiers = p_dict["modifiers"];
 	const Variant player_index = p_dict["player_index"];
 	const Variant deadzone = p_dict["deadzone"];

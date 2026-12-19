@@ -64,6 +64,11 @@ class [[nodiscard]] _WARN_UNUSED_ StringName {
 
 	_Data *_data = nullptr;
 
+	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Strings - BEGIN: set by setup(), cleared by cleanup(); SNAME
+	// retries until this is true (law at the bottom of this header)
+	static inline bool table_ready = false;
+	// @KESH_CHANGE - END
+
 	void unref();
 	friend void register_core_types();
 	friend void unregister_core_types();
@@ -85,6 +90,11 @@ class [[nodiscard]] _WARN_UNUSED_ StringName {
 
 public:
 	static const StringName EMPTY;
+
+	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Strings - BEGIN: tells callers whether interning is up yet
+	// (StringName ctors and the SNAME macro below depend on it)
+	static _FORCE_INLINE_ bool is_table_ready() { return table_ready; }
+	// @KESH_CHANGE - END
 
 	_FORCE_INLINE_ explicit operator bool() const { return _data; }
 
@@ -220,4 +230,17 @@ bool operator!=(const char *p_name, const StringName &p_string_name);
  * Use in places that can be called hundreds of times per frame (or more) is recommended, but this situation is very rare. If in doubt, do not use.
  */
 
-#define SNAME(m_arg) ([]() -> const StringName & { static StringName sname = StringName(m_arg, true); return sname; })()
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Strings - BEGIN: lazy-safe SNAME. The StringName ctors ERR_FAIL
+// into an EMPTY name before StringName::setup(), and the upstream eager init cached that empty value forever when a
+// site's first call landed pre-table. The cached name now commits only once the table is ready; earlier calls answer
+// StringName::EMPTY and retry. Magic-static thread-safety is kept: the inner static is reached only when ready.
+// Degenerate SNAME("") keeps answering EMPTY and re-testing a bool.
+#define SNAME(m_arg)                                                                            \
+	([]() -> const StringName & {                                                               \
+		if (StringName::is_table_ready()) {                                                     \
+			static const StringName sname(m_arg, true);                                         \
+			return sname;                                                                       \
+		}                                                                                       \
+		return StringName::EMPTY;                                                               \
+	}())
+// @KESH_CHANGE - END

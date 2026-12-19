@@ -2,11 +2,94 @@
 
 #include "core/gameplay/kesh_game.h"
 
+#include "core/config/engine.h"
+#include "core/gameplay/kesh_game_director.h"
 #include "core/gameplay/kesh_player.h"
 #include "core/input/input.h"
+#include "core/input/input_event.h"
 #include "core/input/kesh_action_registry.h"
+#include "core/input/kesh_device_registry.h"
 #include "core/input/kesh_input_bindings.h"
+#include "core/input/kesh_input_value.h"
+#include "core/math/math_funcs.h"
 #include "core/object/class_db.h"
+#include "core/string/print_string.h"
+#include "core/user/kesh_user.h"
+#include "core/variant/dictionary.h"
+
+namespace KeshGameDoorPrivate {
+
+// What the door asks of an arriving event: whether it is a press (only presses
+// join), whether it triggers a switch (press, pad motion past the default
+// deadzone, or ANY mouse motion - the last by owner veto), and the (type, code)
+// pair join codes are matched against, in the chord's own source space: this
+// mapping mirrors chord_from_event in kesh_player.cpp exactly, so an authored
+// join code names the press a Player would also see.
+struct DoorTrigger {
+	bool valid = false;
+	bool press = false;
+	bool switch_eligible = false;
+	KeshDeviceType source_type = KeshDeviceType::NONE;
+	int64_t source_code = -1; // motion and mouse movement name no join source: presses own codes
+};
+
+DoorTrigger classify(const Ref<InputEvent> &p_event) {
+	DoorTrigger trigger;
+	Ref<InputEventKey> key = p_event;
+	if (key.is_valid()) {
+		trigger.valid = true;
+		trigger.press = key->is_pressed();
+		trigger.switch_eligible = key->is_pressed();
+		trigger.source_type = KeshDeviceType::KEYBOARD_MOUSE;
+		trigger.source_code = (key->get_keycode() != Key::NONE) ? static_cast<int64_t>(key->get_keycode()) : static_cast<int64_t>(key->get_physical_keycode());
+		return trigger;
+	}
+	Ref<InputEventMouseButton> mouse_button = p_event;
+	if (mouse_button.is_valid()) {
+		trigger.valid = true;
+		trigger.press = mouse_button->is_pressed();
+		trigger.switch_eligible = mouse_button->is_pressed();
+		trigger.source_type = KeshDeviceType::KEYBOARD_MOUSE;
+		trigger.source_code = static_cast<int64_t>(mouse_button->get_button_index());
+		return trigger;
+	}
+	Ref<InputEventJoypadButton> pad_button = p_event;
+	if (pad_button.is_valid()) {
+		trigger.valid = true;
+		trigger.press = pad_button->is_pressed();
+		trigger.switch_eligible = pad_button->is_pressed();
+		trigger.source_type = KeshDeviceType::GAMEPAD;
+		trigger.source_code = kesh_encode_source_code(KeshInputDeviceSet::BUTTON, static_cast<int64_t>(pad_button->get_button_index()));
+		return trigger;
+	}
+	Ref<InputEventJoypadMotion> motion = p_event;
+	if (motion.is_valid()) {
+		trigger.valid = true;
+		trigger.switch_eligible = Math::abs(motion->get_axis_value()) >= KeshBindingSettings::DEFAULT_DEADZONE;
+		trigger.source_type = KeshDeviceType::GAMEPAD;
+		trigger.source_code = kesh_encode_source_code(KeshInputDeviceSet::AXIS, static_cast<int64_t>(motion->get_axis()));
+		return trigger;
+	}
+	Ref<InputEventMouseMotion> mouse_motion = p_event;
+	if (mouse_motion.is_valid()) {
+		// Motion never joins; mouse motion switches even below any threshold,
+		// because a cursor picked up on the machine is the plainest "over here" there is.
+		trigger.valid = true;
+		trigger.switch_eligible = true;
+		return trigger;
+	}
+	return trigger; // other event kinds ask nothing of the door
+}
+
+} // namespace KeshGameDoorPrivate
+
+KeshGame::KeshGame() {
+	director.instantiate(); // default governance rides along from birth; set_director(null) is the deliberate silence
+}
+
+void KeshGame::set_director(const Ref<KeshGameDirector> &p_director) {
+	director = p_director;
+}
 
 Ref<KeshPlayer> KeshGame::create_player(int p_player_index)
 {
@@ -92,6 +175,122 @@ KeshActionRegistry *KeshGame::get_action_registry() const
 	return input != nullptr ? &input->get_action_registry() : nullptr;
 }
 
+void KeshGame::claim_door_step(const Ref<InputEvent> &p_event)
+{
+	ERR_FAIL_NULL(p_event);
+	if (director.is_null() || Engine::get_singleton() == nullptr) {
+		return; // no governance, or no Engine yet: the door answers silence
+	}
+	const KeshGameDoorPrivate::DoorTrigger trigger = KeshGameDoorPrivate::classify(p_event);
+	if (!trigger.valid || (!trigger.press && !trigger.switch_eligible)) {
+		return; // a release or sub-deadzone motion never darkens the door
+	}
+	const int device_id = p_event->get_device();
+	Input *input = Input::get_singleton();
+	if (input == nullptr || device_id < 0) {
+		return; // internal (-2) and unassigned (-1) events claim nothing
+	}
+	const Ref<KeshDeviceInstance> instance = input->get_device_registry().find_instance(device_id);
+	if (instance.is_null()) {
+		return; // an id the registry does not know is no device to claim
+	}
+	// Claimed is a process-wide fact: ANY Engine-listed User holding THIS live
+	// instance answers the door (a departed instance of the same id is a dead
+	// object, not a claim). A seat wherever it sits resolves a pending notice.
+	for (const Ref<KeshUser> &user : Engine::get_singleton()->get_users()) {
+		if (user.is_valid() && user->get_input_device() == instance) {
+			join_pending.erase(device_id);
+			return;
+		}
+	}
+	const String identity = instance->get_identity();
+	// Lane 1 - Restore: the arriving hardware names a departed person. Only
+	// INACTIVE Users are candidates (a restore never hijacks an in-game seat),
+	// and the latest binding wins when stale records collide.
+	if (director->get_restore_last_used_devices() && !identity.is_empty()) {
+		Ref<KeshUser> target;
+		uint64_t latest_stamp = 0;
+		for (const Ref<KeshUser> &user : Engine::get_singleton()->get_users()) {
+			if (user.is_null() || user->is_active()) {
+				continue;
+			}
+			if (user->get_last_used_device_identity() == identity && user->get_last_used_stamp() > latest_stamp) {
+				latest_stamp = user->get_last_used_stamp();
+				target = user;
+			}
+		}
+		if (target.is_valid()) {
+			target->activate(instance); // seating clears this identity's history everywhere, own record included
+			join_pending.erase(device_id);
+			print_verbose(vformat("Kesh: claim door restored a User to device %d (%s).", device_id, instance->get_description()));
+			mark_all_input_dirty();
+			drain_pending_mutations(); // Switch-and-Act: the very press that restored is answered this pass
+			return;
+		}
+	}
+	// Lane 2 - Join: a press of a named code asks the Game for a seat; one
+	// notice per device until a seat or a loss resolves it (Join Pending).
+	if (trigger.press) {
+		Dictionary join_code;
+		if (director->matches_join_code(trigger.source_type, trigger.source_code, &join_code)) {
+			if (join_pending.has(device_id)) {
+				return; // already waiting on an answer; the Game must not be asked per-frame
+			}
+			join_pending.insert(device_id);
+			print_verbose(vformat("Kesh: claim door emitted join_requested for device %d (%s).", device_id, instance->get_description()));
+			emit_signal(KeshGameSignal::join_requested(), instance, join_code);
+			return;
+		}
+	}
+	// Lane 3 - Auto-Switch: exactly ONE Player seated to a User means one
+	// human on this machine, and their presses retarget their device. Zero
+	// seated people, or several, keep the lane silent.
+	if (!director->get_auto_switch_input_device()) {
+		return;
+	}
+	Ref<KeshUser> sole;
+	int seated_people = 0;
+	for (const Ref<KeshPlayer> &player : players) {
+		const Ref<KeshUser> user = player->get_user();
+		if (user.is_valid()) {
+			++seated_people;
+			sole = user;
+		}
+	}
+	if (seated_people != 1) {
+		return;
+	}
+	const bool was_active = sole->is_active();
+	if (was_active) {
+		sole->set_input_device(instance);
+	} else {
+		sole->activate(instance);
+	}
+	join_pending.erase(device_id);
+	print_verbose(vformat("Kesh: claim door switched its sole User %s device %d (%s).", was_active ? "to" : "on", device_id, instance->get_description()));
+	mark_all_input_dirty();
+	drain_pending_mutations(); // Switch-and-Act: the very press that switched is answered this pass
+}
+
+void KeshGame::handle_device_lost(const Ref<KeshDeviceInstance> &p_instance)
+{
+	ERR_FAIL_NULL(p_instance);
+	if (Engine::get_singleton() == nullptr) {
+		return;
+	}
+	// Device-Loss Deactivation: a disconnected device leaves every holding User
+	// with the DEVICE_LOST reason, so each records the identity the Restore
+	// lane can carry them home on. A replug resumes NOTHING by itself, and
+	// Input's signal cannot reach Users on its own: this is the one funnel.
+	for (const Ref<KeshUser> &user : Engine::get_singleton()->get_users()) {
+		if (user.is_valid() && user->is_active() && user->get_input_device() == p_instance) {
+			print_verbose(vformat("Kesh: device %d (%s) was lost; deactivating its User.", p_instance->get_id(), p_instance->get_description()));
+			user->deactivate(KeshUserDeactivationReason::DEVICE_LOST);
+		}
+	}
+	join_pending.erase(p_instance->get_id());
+}
+
 void KeshGame::game_swapped()
 {
 	// The swap law: replacing the current Game retires its Players here and
@@ -108,4 +307,13 @@ void KeshGame::_bind_methods()
 	ClassDB::bind_method(D_METHOD("create_player", "player_index"), &KeshGame::create_player);
 	ClassDB::bind_method(D_METHOD("get_players"), &KeshGame::get_players);
 	ClassDB::bind_method(D_METHOD("retire_player", "player"), &KeshGame::retire_player);
+	ClassDB::bind_method(D_METHOD("get_director"), &KeshGame::get_director);
+	ClassDB::bind_method(D_METHOD("set_director", "director"), &KeshGame::set_director);
+	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "director", PROPERTY_HINT_RESOURCE_TYPE, "KeshGameDirector"), "set_director", "get_director");
+	// The door's ask: the asking device and the join code row that matched.
+	// A seat is whatever the Game does next (create a Player, adopt a User...);
+	// the door only ever asks once per device until something resolves it.
+	ADD_SIGNAL(MethodInfo(KeshGameSignal::join_requested(),
+			PropertyInfo(Variant::OBJECT, "device", PROPERTY_HINT_RESOURCE_TYPE, "KeshDeviceInstance"),
+			PropertyInfo(Variant::DICTIONARY, "join_code")));
 }

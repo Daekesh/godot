@@ -4213,6 +4213,12 @@ bool Viewport::route_game_input(const Ref<InputEvent> &p_event) {
 		game->drain_pending_mutations(); // the drain's one home (R10: start of the next pass): stacks, default edits, InputBindings edits, seat changes
 	}
 
+	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #DoorStep - BEGIN: the Claiming door step (spec: Device Claiming) - unclaimed-device input is answered by the Director (Restore > Join > Auto-Switch) before the hearing gate, and a hand-off lands in THIS pass (Switch-and-Act)
+	if (game.is_valid()) {
+		game->claim_door_step(p_event);
+	}
+	// @KESH_CHANGE - END
+
 	const int device = p_event->get_device();
 	if (!has_device(device)) {
 		return false; // this Window hears nothing from that Index: siblings unaffected

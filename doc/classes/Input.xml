@@ -945,13 +945,13 @@
 		<signal name="device_connected">
 			<param index="0" name="device" type="KeshDeviceInstance" />
 			<description>
-				Emitted when [param device_instance] becomes connected, including replugs of a known instance.
+				Emitted when [param device] becomes connected, including replugs of a known instance.
 			</description>
 		</signal>
 		<signal name="device_disconnected">
 			<param index="0" name="device" type="KeshDeviceInstance" />
 			<description>
-				Emitted when the device behind [param device_instance] unplugs. The instance survives with its id so replug returns to the same identity; contributions it held release as part of the same pass.
+				Emitted when the device behind [param device] unplugs. The instance survives with its id so replug returns to the same identity; contributions it held release as part of the same pass.
 			</description>
 		</signal>
 		<signal name="input_bindings_changed">

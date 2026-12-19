@@ -13,6 +13,7 @@
 #include "core/templates/hash_set.h"
 #include "core/user/kesh_user.h"
 #include "core/variant/array.h"
+#include "core/variant/callable.h"
 
 class InputEvent;
 class KeshActionRegistry;
@@ -38,7 +39,10 @@ public:
 	void set_player_index(int p_player_index); // queued; Index Exclusivity re-checked at apply
 
 	Ref<KeshUser> get_user() const;
-	void set_user(const Ref<KeshUser> &p_user); // null == unseated; a swap wakes every Player
+	// null == unseated; a swap wakes every Player. Seating also subscribes this
+	// Player to the User's input_device_changed: the dirty-wake that lets a
+	// device swap reach Reconciliation, and the seat's forwarded signal.
+	void set_user(const Ref<KeshUser> &p_user);
 
 	Viewport *get_viewport() const; // C++ only: the script surface reaches the link through SceneTree
 	void set_viewport(Viewport *p_viewport);   // queued; FATAL on an Index Exclusivity violation
@@ -141,6 +145,7 @@ private:
 
 	int player_index = 0;
 	Ref<KeshUser> user;
+	Callable user_device_changed_callable; // the live subscription to the seated User (empty = none)
 	Viewport *viewport = nullptr;
 	Viewport *pending_viewport = nullptr;
 	bool viewport_pending = false;
@@ -181,6 +186,9 @@ private:
 	Vector2 polled_action_vector(const StringName &p_action, const KeshActionStateTransaction *p_pass) const;
 	double polled_action_axis_value(const StringName &p_action, int p_axis, const KeshActionStateTransaction *p_pass) const;
 	bool index_exclusivity_conflict(Viewport *p_viewport, int p_player_index) const;
+	// Seat-subscription handler: the seated User's device changes wake this
+	// Player's Reconciliation and speak on the seat's forwarded signal.
+	void _kesh_on_user_device_changed(const Ref<KeshDeviceInstance> &p_device);
 
 	KeshPlayer() = default; // raw script ghosts stay inert: only a Game seats a Player
 	~KeshPlayer();          // clears every handle's owner link before the seat is gone

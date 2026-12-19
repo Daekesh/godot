@@ -4,19 +4,20 @@
 
 #include "core/error/error_macros.h"
 
-Ref<KeshDeviceInstance> KeshDeviceRegistry::make_instance(int p_id, KeshDeviceType p_type, const String &p_description) {
+Ref<KeshDeviceInstance> KeshDeviceRegistry::make_instance(int p_id, KeshDeviceType p_type, const String &p_description, const String &p_identity) {
 	Ref<KeshDeviceInstance> inst = memnew(KeshDeviceInstance); // 4.8 memnew yields Ref for RefCounted types
 	inst->id = p_id;
 	inst->device_type = p_type;
 	inst->connected = true;
 	inst->description = p_description;
+	inst->identity = p_identity;
 	return inst;
 }
 
 KeshDeviceRegistry::KeshDeviceRegistry() {
 	// The composite is the map's permanent entry from process start -
 	// ordinary lookup, ordinary enumeration, never special-cased by consumers.
-	instances.insert(KB_MOUSE_ID, make_instance(KB_MOUSE_ID, KeshDeviceType::KEYBOARD_MOUSE, "Keyboard and Mouse"));
+	instances.insert(KB_MOUSE_ID, make_instance(KB_MOUSE_ID, KeshDeviceType::KEYBOARD_MOUSE, "Keyboard and Mouse", String(KB_MOUSE_IDENTITY)));
 }
 
 Ref<KeshDeviceInstance> KeshDeviceRegistry::find_instance(int p_id) const {
@@ -38,7 +39,7 @@ Vector<Ref<KeshDeviceInstance>> KeshDeviceRegistry::get_connected_devices(KeshDe
 	return result;
 }
 
-Ref<KeshDeviceInstance> KeshDeviceRegistry::connect_device(int p_id, KeshDeviceType p_type, const String &p_description) {
+Ref<KeshDeviceInstance> KeshDeviceRegistry::connect_device(int p_id, KeshDeviceType p_type, const String &p_description, const String &p_identity) {
 	if (p_id == KB_MOUSE_ID) {
 		ERR_PRINT("KeshDeviceRegistry: connect issued for the composite kb+mouse id; ignored.");
 		return Ref<KeshDeviceInstance>();
@@ -54,7 +55,7 @@ Ref<KeshDeviceInstance> KeshDeviceRegistry::connect_device(int p_id, KeshDeviceT
 		return Ref<KeshDeviceInstance>();
 	}
 
-	Ref<KeshDeviceInstance> inst = make_instance(p_id, p_type, p_description);
+	Ref<KeshDeviceInstance> inst = make_instance(p_id, p_type, p_description, p_identity);
 	instances.insert(p_id, inst);
 	return inst;
 }

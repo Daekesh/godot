@@ -52,6 +52,7 @@
 // @KESH_CHANGE - END
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: gameplay-axis types registered beside the input layers
 #include "core/gameplay/kesh_game.h"
+#include "core/gameplay/kesh_game_director.h"
 #include "core/gameplay/kesh_player.h"
 #include "core/input/kesh_input_stack.h"
 // @KESH_CHANGE - END
@@ -227,6 +228,7 @@ void register_core_types() {
 	GDREGISTER_CLASS(KeshActionList); // asset authors like any other; its config lives engine-side in InputBindings
 	GDREGISTER_VIRTUAL_CLASS(KeshUser); // hidden from editor creation tooling; only Engine-listed users are consulted
 	GDREGISTER_CLASS(KeshGame);  // script ghosts stay inert: only a hosted Game's Players ever drain
+	GDREGISTER_CLASS(KeshGameDirector); // the claim door's governance; a script-built one governs whatever Game carries it
 	GDREGISTER_CLASS(KeshPlayer);
 	GDREGISTER_CLASS(KeshInputStackEntry); // handles come from the stack; a loose one flips nothing but its own fields
 	GDREGISTER_CLASS(KeshActionEvent);     // born in Resolution; a script ghost is empty and never routed

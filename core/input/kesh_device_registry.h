@@ -16,7 +16,7 @@
 // under the SAME id).
 class KeshDeviceRegistry
 {
-	static Ref<KeshDeviceInstance> make_instance(int p_id, KeshDeviceType p_type, const String &p_description); // friend-ctor bridge
+	static Ref<KeshDeviceInstance> make_instance(int p_id, KeshDeviceType p_type, const String &p_description, const String &p_identity); // friend-ctor bridge
 
 	HashMap<int, Ref<KeshDeviceInstance>> instances; // ONE map; kb+mouse included
 
@@ -24,6 +24,8 @@ public:
 	static constexpr int INVALID_ID = -1;                            // never a registry id
 	// 48 = 16 + 32; id 0 IS a joypad slot, never the composite. An ordinary entry
 	static constexpr int KB_MOUSE_ID = InputEvent::DEVICE_ID_KEYBOARD_AND_MOUSE;
+	// The composite's permanent identity token: there is exactly one, forever.
+	static constexpr const char *KB_MOUSE_IDENTITY = "kesh.kb_mouse_composite";
 
 	KeshDeviceRegistry();
 	KeshDeviceRegistry(const KeshDeviceRegistry &) = delete;
@@ -35,7 +37,9 @@ public:
 
 	// Lifecycle for Input's deferred joypad funnel. Both return null when
 	// nothing changed (rejected or unknown id), so callers emit their signals
-	// on a valid return only - never a duplicate.
-	Ref<KeshDeviceInstance> connect_device(int p_id, KeshDeviceType p_type, const String &p_description);
+	// on a valid return only - never a duplicate. p_identity is the
+	// hardware-stable token (empty = the instance can never be restored by
+	// Last-Used history).
+	Ref<KeshDeviceInstance> connect_device(int p_id, KeshDeviceType p_type, const String &p_description, const String &p_identity = String());
 	Ref<KeshDeviceInstance> disconnect_device(int p_id); // departs instance (marked disconnected); the map keeps only live entries
 };

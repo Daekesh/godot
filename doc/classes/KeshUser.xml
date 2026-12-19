@@ -6,12 +6,64 @@
 	<description>
 		Users are process-wide and outlive games, scene trees and Players. Players hear exactly the device their seated User holds, so a User is what ties a physical device to a seat.
 		Users are created through [method Engine.create_user]; [code]KeshUser.new()[/code] instances are never consulted.
+		The three verbs — [method activate], [method set_input_device] and [method deactivate] — are the only doors between inactive and active; a violated precondition REFUSES as a dev error and changes nothing. The invariant [code]is_active() == (get_input_device() != null)[/code] always holds.
 	</description>
 	<tutorials>
 	</tutorials>
+	<methods>
+		<method name="activate">
+			<return type="int" enum="Error" />
+			<param index="0" name="device" type="KeshDeviceInstance" />
+			<description>
+				Seats this User on [param device], making them active. This is the only way in from inactive: [method set_input_device] refuses an inactive User. Returns [constant] OK[/constant], [constant] ERR_INVALID_PARAMETER[/constant] when [param device] is [code]null[/code] (activation IS the seating of a device), or [constant] FAILED[/constant] when the User is already active — [method set_input_device] is that door, and the refusal changes nothing.
+				Seating also retires the Last-Used record of [param device]'s identity for [b]every[/b] User, not just this one: a returning device never resurrects a stale claim once somebody is holding it.
+			</description>
+		</method>
+		<method name="clear_last_used_device">
+			<return type="void" />
+			<description>
+				Forgets this User's Last-Used identity and stamp. Sign-out hygiene: unlike [method deactivate] this reaches an already-inactive User, which is why it is its own verb.
+			</description>
+		</method>
+		<method name="deactivate">
+			<return type="void" />
+			<param index="0" name="reason" type="int" enum="KeshUserDeactivationReason" default="0" />
+			<description>
+				Unseats this User: they release their device and go inactive, broadcasting [signal input_device_changed] with [code]null[/code]. Already-inactive Users refuse the call and stay silent.
+				[param reason] decides the Last-Used history's fate: the default voluntary leave ([code]LEFT_SESSION[/code]) [b]erases[/b] it, so the device is genuinely new for the next person; [code]DEVICE_LOST[/code] (involuntary, posted by the Game when the device disconnects) [b]records[/b] the released device's hardware identity so the claim door can carry this User back to it when it returns. A device with no identity ([method KeshDeviceInstance.get_identity] empty) can never be restored, so a loss records nothing for it.
+			</description>
+		</method>
+		<method name="get_last_used_device_identity" qualifiers="const">
+			<return type="String" />
+			<description>
+				The hardware identity recorded by the last [code]DEVICE_LOST[/code] departure, or [code]""[/code] when nothing is remembered. Seating that identity anywhere retires the record for everyone; a voluntary [method deactivate] erases it.
+			</description>
+		</method>
+		<method name="is_active" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Whether this User holds a device — the invariant [code]is_active() == (get_input_device() != null)[/code]. Only active Users hear anything.
+			</description>
+		</method>
+		<method name="set_input_device">
+			<return type="void" />
+			<param index="0" name="device" type="KeshDeviceInstance" />
+			<description>
+				Swaps the device held by an [b]active[/b] User; the old device is released. The UPDATE verb: it refuses an inactive User ([method activate] is the way in) and refuses [code]null[/code] ([method deactivate] is the way out). Success broadcasts [signal input_device_changed] and obeys Fresh Press — the new instance's held chords must be released before they answer again.
+			</description>
+		</method>
+	</methods>
 	<members>
-		<member name="input_device" type="KeshDeviceInstance" setter="set_input_device" getter="get_input_device">
-			The [KeshDeviceInstance] this User currently holds; Players seated to this User hear exactly that device, and nothing else. [code]null[/code] hears nothing. Assigning a different instance releases contributions the old device established, and the new instance's held chords must be released before they answer again.
+		<member name="input_device" type="KeshDeviceInstance" setter="" getter="get_input_device">
+			The [KeshDeviceInstance] this User currently holds; Players seated to this User hear exactly that device, and nothing else. [code]null[/code] hears nothing. Read-only: the three verbs [method activate], [method set_input_device] and [method deactivate] are the only doors, and every change that happened broadcasts [signal input_device_changed].
 		</member>
 	</members>
+	<signals>
+		<signal name="input_device_changed">
+			<param index="0" name="device" type="KeshDeviceInstance" />
+			<description>
+				Broadcast after every device change that happened: [method activate], [method set_input_device], and [method deactivate] (which carries [code]null[/code]). Refusals emit nothing, so listeners never need to filter failures. A seated [KeshPlayer] forwards a copy of this signal.
+			</description>
+		</signal>
+	</signals>
 </class>

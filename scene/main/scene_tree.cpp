@@ -1964,12 +1964,21 @@ void SceneTree::set_current_game(const Ref<KeshGame> &p_game) {
 		return; // no config layer yet, so nothing can wake the tower this early
 	}
 	const Callable handler = callable_mp(this, &SceneTree::kesh_on_bindings_changed);
+	const Callable loss_handler = callable_mp(this, &SceneTree::kesh_on_input_device_lost);
 	if (current_game.is_valid()) {
-		if (!input->is_connected(SNAME("input_bindings_changed"), handler)) {
-			input->connect(SNAME("input_bindings_changed"), handler);
+		if (!input->is_connected(KeshInputSignal::input_bindings_changed(), handler)) {
+			input->connect(KeshInputSignal::input_bindings_changed(), handler);
 		}
-	} else if (input->is_connected(SNAME("input_bindings_changed"), handler)) {
-		input->disconnect(SNAME("input_bindings_changed"), handler);
+		if (!input->is_connected(KeshInputSignal::device_disconnected(), loss_handler)) {
+			input->connect(KeshInputSignal::device_disconnected(), loss_handler); // the Game is the one door from Input's news to the Users
+		}
+	} else {
+		if (input->is_connected(KeshInputSignal::input_bindings_changed(), handler)) {
+			input->disconnect(KeshInputSignal::input_bindings_changed(), handler);
+		}
+		if (input->is_connected(KeshInputSignal::device_disconnected(), loss_handler)) {
+			input->disconnect(KeshInputSignal::device_disconnected(), loss_handler);
+		}
 	}
 }
 
@@ -1982,6 +1991,12 @@ void SceneTree::ensure_current_game() {
 void SceneTree::kesh_on_bindings_changed() {
 	if (current_game.is_valid()) {
 		current_game->mark_all_input_dirty();
+	}
+}
+
+void SceneTree::kesh_on_input_device_lost(const Ref<KeshDeviceInstance> &p_device) {
+	if (current_game.is_valid()) {
+		current_game->handle_device_lost(p_device); // Device-Loss Deactivation and its Join Pending cleanup live in the Game
 	}
 }
 
@@ -2357,8 +2372,8 @@ SceneTree::SceneTree() {
 SceneTree::~SceneTree() {
 	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: the Input singleton must not outlive this tree holding a Callable bound to it
 	Input *input = Input::get_singleton();
-	if (input != nullptr && input->is_connected(SNAME("input_bindings_changed"), callable_mp(this, &SceneTree::kesh_on_bindings_changed))) {
-		input->disconnect(SNAME("input_bindings_changed"), callable_mp(this, &SceneTree::kesh_on_bindings_changed));
+	if (input != nullptr && input->is_connected(KeshInputSignal::input_bindings_changed(), callable_mp(this, &SceneTree::kesh_on_bindings_changed))) {
+		input->disconnect(KeshInputSignal::input_bindings_changed(), callable_mp(this, &SceneTree::kesh_on_bindings_changed));
 	}
 	// @KESH_CHANGE - END
 

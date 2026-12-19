@@ -41,11 +41,23 @@
 #include "core/object/object.h"
 #include "core/os/keyboard.h"
 #include "core/os/thread_safe.h"
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the signal-name accessors below use the SNAME macro
+#include "core/string/string_name.h"
+// @KESH_CHANGE - END
 #include "core/templates/rb_map.h"
 #include "core/templates/rb_set.h"
 #include "core/variant/typed_array.h"
 
 class GamepadMotion;
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Input's signal names defined once - each inline
+// accessor returns the SNAME-cached program-wide static for its name
+namespace KeshInputSignal {
+inline const StringName &device_connected() { return SNAME("device_connected"); }
+inline const StringName &device_disconnected() { return SNAME("device_disconnected"); }
+inline const StringName &input_bindings_changed() { return SNAME("input_bindings_changed"); }
+} // namespace KeshInputSignal
+// @KESH_CHANGE - END
 
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: forward declarations for the D4 query context the script poll mirrors route through (value layer S8d)
 class KeshPlayer;

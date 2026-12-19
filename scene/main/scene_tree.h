@@ -46,6 +46,7 @@ class AudioStreamPlayback;
 class AudioStreamPlayer;
 class InputEvent;
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: the hosted Game and the Players whose Viewport link crosses scene-side
+class KeshDeviceInstance;
 class KeshGame;
 class KeshPlayer;
 // @KESH_CHANGE - END
@@ -478,6 +479,10 @@ public:
 
 	bool is_game_tree() const;
 	void set_is_game_tree(bool p_is_game_tree); // boot-only door: game mode flags its tree before any Viewport consumes input
+
+	// Input's device_disconnected listener: Device-Loss Deactivation reaches
+	// Users only through the hosted Game, and this tree is the one wire.
+	void kesh_on_input_device_lost(const Ref<KeshDeviceInstance> &p_device);
 	// @KESH_CHANGE - END
 
 	static void add_idle_callback(IdleCallback p_callback);

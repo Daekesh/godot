@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="KeshGameDirector" inherits="RefCounted" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		Governance a [KeshGame]'s claim door consults for input from devices nobody holds.
+	</brief_description>
+	<description>
+		When input arrives from a device no User holds, the Game's claim door asks its Director which of three lanes answers, in strict priority: [b]Restore[/b] (the returning hardware carries its remembered [KeshUser] back to a seat, [member restore_last_used_devices]), then [b]Join[/b] (a press of a [member join_codes]-named code asks the Game for a seat), then [b]Auto-Switch[/b] (the sole seated person's presses retarget their device, [member auto_switch_input_device]). A device already held by any User never darkens the door at all.
+		Every Game starts with its own default Director; swapping or nulling [member KeshGame.director] rewrites the governance without touching the door machinery.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="auto_switch_input_device" type="bool" setter="set_auto_switch_input_device" getter="get_auto_switch_input_device" default="true">
+			Whether unclaimed presses and past-deadzone motions retarget the Game's device: an active sole User is switched, an inactive one is seated. The lane only runs when exactly [b]one[/b] Player is seated to a User — with nobody seated, or several people local, the lane stays silent rather than guess. Motion never darkens the door below the deadzone, releases never do at all, and neither ever asks the Join lane (presses only).
+		</member>
+		<member name="join_codes" type="Array" setter="set_join_codes" getter="get_join_codes" default="[]">
+			Rows of [Dictionary]s of two INT keys — [code]source_type[/code] (a [KeshDeviceType] value) and [code]source_code[/code] (the same encoded source code bindings carry, e.g. an encoded button index) — naming the presses that emit [signal KeshGame.join_requested] for an unclaimed device. Rows missing either key or holding non-ints are logged and skipped at assignment; the door keeps answering from the sound rows. An empty array (the default) means the Join lane never asks.
+		</member>
+		<member name="restore_last_used_devices" type="bool" setter="set_restore_last_used_devices" getter="get_restore_last_used_devices" default="true">
+			Whether an arriving device whose [member KeshDeviceInstance.get_identity] matches a [KeshUser]'s Last-Used record re-seats that User. Only inactive Users are candidates — a restore never hijacks an in-game seat — and when several stale records match, the latest binding wins. Seating clears the identity's record everywhere.
+		</member>
+	</members>
+</class>

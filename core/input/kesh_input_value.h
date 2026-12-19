@@ -56,6 +56,22 @@ static _FORCE_INLINE_ bool operator!=(const KeshInputSource &p_a, const KeshInpu
 	return !(p_a == p_b);
 }
 
+// The script-visible Dictionary spelling of a source: Binding configs and the
+// Director's join codes share this shape, so the key names are defined once.
+// Keys stay Strings (script dictionaries arrive with String keys, and a
+// StringName key hashes differently and would miss); the inline functions keep
+// each static String a single program-wide instance.
+namespace KeshSourceDict {
+inline const String &source_type() {
+	static const String key("source_type");
+	return key;
+}
+inline const String &source_code() {
+	static const String key("source_code");
+	return key;
+}
+} // namespace KeshSourceDict
+
 // (Input Source + exact modifier set): the unit of binding identity.
 // Canonical form - modifiers sorted by (type, code), duplicates
 // collapsed - is KeshBindingConfig::compute_chord()'s job; the eq/hash below
