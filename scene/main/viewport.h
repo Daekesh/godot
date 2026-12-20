@@ -223,16 +223,12 @@ public:
 		SDF_SCALE_MAX
 	};
 
-	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the two input-mode gates of the new consume path
-	// GameInputMode gates only the game notification loop; Resolution, Commit
-	// and no-op consumption are unconditional (no PassThrough for game mode).
-	enum GameInputMode {
-		GAME_INPUT_MODE_DISABLED,
-		GAME_INPUT_MODE_ENABLED,
-	};
-
-	// UIInputMode gates this Viewport's hooks, UI notification loops and the
-	// post-game hook; Enabled || PassThrough gates descent into child chains.
+	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the input-mode gate of the new consume path (round #7 R61: GameInputMode retired - game-input disabling is a KeshPlayer property)
+	// UIInputMode gates this Viewport's own UI lanes: Enabled || PassThrough
+	// gates descent into child chains, PassThrough sleeps the Viewport's own
+	// lanes, Disabled severs. The central pass's UI notification loop rides
+	// the carrier Window's mode (no Window, no UI); the raw hook steps are
+	// the Game's global table and never consult this mode.
 	enum UIInputMode {
 		UI_INPUT_MODE_DISABLED,
 		UI_INPUT_MODE_ENABLED,
@@ -311,8 +307,7 @@ private:
 	bool propagate_shortcuts_to_parent = false;
 	bool shortcut_use_focus_owner = true;
 
-	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: per-Viewport input-mode gates (round #7 R51: the Routing Sequence's seat table retired - hooks live on the current Game's KeshInputBindings)
-	GameInputMode game_input_mode = GAME_INPUT_MODE_ENABLED;
+	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: per-Viewport input-mode gates (round #7 R51: the Routing Sequence's seat table retired - hooks live on the current Game's KeshInputBindings; R61: the game mode retired to the Player's mute)
 	UIInputMode ui_input_mode = UI_INPUT_MODE_ENABLED;
 	// @KESH_CHANGE - END
 
@@ -714,9 +709,7 @@ public:
 	void set_handle_input_locally(bool p_enable);
 	bool is_handling_input_locally() const;
 
-	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: game-role routing surface: role and modes (round #7: Viewports are Player-ignorant, R53 - links, rosters, queries and per-Viewport seats are all retired; hooks are the current Game's global table)
-	GameInputMode get_game_input_mode() const;
-	void set_game_input_mode(GameInputMode p_game_input_mode);
+	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: game-role routing surface: role and mode (round #7: Viewports are Player-ignorant, R53 - links, rosters, queries and per-Viewport seats are all retired; hooks are the current Game's global table; R61: GameInputMode retired, the game-loop mute is the Player's)
 	UIInputMode get_ui_input_mode() const;
 	void set_ui_input_mode(UIInputMode p_ui_input_mode);
 
@@ -1012,7 +1005,6 @@ VARIANT_ENUM_CAST(Viewport::RenderInfoType);
 VARIANT_ENUM_CAST(Viewport::DefaultCanvasItemTextureFilter);
 VARIANT_ENUM_CAST(Viewport::DefaultCanvasItemTextureRepeat);
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the input-mode enums join the Variant casts
-VARIANT_ENUM_CAST(Viewport::GameInputMode);
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the input-mode enum joins the Variant casts (round #7 R61: GameInputMode retired with the Player mute)
 VARIANT_ENUM_CAST(Viewport::UIInputMode);
 // @KESH_CHANGE - END

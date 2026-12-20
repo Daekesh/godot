@@ -342,18 +342,20 @@ TEST_CASE("[SceneTree][KeshGame] the game-tree flag decides which Viewports are 
 	CHECK_FALSE(root->is_game_viewport());
 }
 
-TEST_CASE("[SceneTree][KeshGame] both input modes default Enabled and round-trip") {
+TEST_CASE("[SceneTree][KeshGame] the UI input mode defaults Enabled and round-trips") {
+	// R61: the game input mode retired with the Viewport - disabling the
+	// game loop is a KeshPlayer property now, so the Viewport answers one
+	// mode only.
 	Viewport *root = SceneTree::get_singleton()->get_root().ptr();
-	CHECK(root->get_game_input_mode() == Viewport::GAME_INPUT_MODE_ENABLED);
 	CHECK(root->get_ui_input_mode() == Viewport::UI_INPUT_MODE_ENABLED);
+	CHECK_FALSE(ClassDB::has_method("Viewport", "get_game_input_mode")); // retired, not hidden
+	CHECK_FALSE(ClassDB::has_property("Viewport", "game_input_mode"));
+	CHECK_FALSE(ClassDB::has_integer_constant("Viewport", "GAME_INPUT_MODE_ENABLED"));
 
-	root->set_game_input_mode(Viewport::GAME_INPUT_MODE_DISABLED); // game mode has no PassThrough
 	root->set_ui_input_mode(Viewport::UI_INPUT_MODE_PASSTHROUGH);
-	CHECK(root->get_game_input_mode() == Viewport::GAME_INPUT_MODE_DISABLED);
 	CHECK(root->get_ui_input_mode() == Viewport::UI_INPUT_MODE_PASSTHROUGH);
 
-	root->set_game_input_mode(Viewport::GAME_INPUT_MODE_ENABLED); // leave the shared root as found
-	root->set_ui_input_mode(Viewport::UI_INPUT_MODE_ENABLED);
+	root->set_ui_input_mode(Viewport::UI_INPUT_MODE_ENABLED); // leave the shared root as found
 }
 
 TEST_CASE("[SceneTree][KeshGame] Device Hearing follows the User link: no Viewport opens or closes it") {
@@ -650,13 +652,15 @@ TEST_CASE("[SceneTree][KeshGame] the game Window's consume path: hooks, Resoluti
 	root->push_input(key_event(41, false), true); // release before the gate check
 	log.clear();
 
-	// The game mode gate mutes the broadcast only: Resolution, commit and consuming all stand.
-	root->set_game_input_mode(Viewport::GAME_INPUT_MODE_DISABLED);
+	// Disabling the Player's game input (R61) silences the broadcast only:
+	// Resolution, commit and consuming all stand - and it rides the queue,
+	// landing at the pass head.
+	player->set_game_input_disabled(true);
 	root->push_input(key_event(41, true), true);
-	CHECK(root->is_input_handled()); // resolved events consume even while the game loop is muted
+	CHECK(root->is_input_handled()); // resolved events consume even while the game loop is disabled
 	CHECK(log == Vector<String>({ "raw:1", "raw:2", "action:1", "action:2" })); // the UI loop still ran; no broadcast did
 	CHECK(player->is_state_pressed("jump")); // the commit ran regardless
-	root->set_game_input_mode(Viewport::GAME_INPUT_MODE_ENABLED);
+	player->set_game_input_disabled(false);
 	root->push_input(key_event(41, false), true); // leave the Action released
 	log.clear();
 
@@ -1534,6 +1538,108 @@ TEST_CASE("[SceneTree][KeshGame] the sheet is one and global: a halt aborts the 
 	stranger->set_device(7);
 	CHECK_FALSE(root->dispatch_input(stranger));
 	CHECK(log == Vector<String>({ "raw:1", "raw:2" })); // the sheet spoke once for the unheard event too
+
+	first->set_user(Ref<KeshUser>());
+	second->set_user(Ref<KeshUser>());
+	tree->set_current_game(Ref<KeshGame>());
+	tree->set_is_game_tree(false);
+}
+
+TEST_CASE("[SceneTree][KeshGame] game input disabled is a Player property: one seat's game legs sleep, its sibling stands") {
+	// R61: disabling the game loop belongs to the Player, not to any Viewport.
+	// A disabled seat's broadcast legs are skipped while its state commits
+	// like everyone else's and the hooks never notice - GameInputMode is retired.
+	SceneTree *tree = SceneTree::get_singleton();
+	Window *root = tree->get_root().ptr();
+	tree->set_is_game_tree(true);
+
+	KeshActionRegistry registry;
+	registry.register_action(make_action("disable_jump"), "test");
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	String error;
+	Ref<KeshActionList> list;
+	list.instantiate();
+	Array rows;
+	rows.push_back(KeshInputBindings::config_to_dict(make_config(41, 0)));
+	rows.push_back(KeshInputBindings::config_to_dict(make_config(41, 1)));
+	list->add_entry("disable_jump", rows);
+	REQUIRE(bindings.register_list(list, error));
+
+	Ref<KeshGame> game;
+	game.instantiate();
+	game->set_input_bindings(&bindings);
+	game->set_action_registry(&registry);
+	tree->set_current_game(game);
+
+	const Ref<KeshDeviceInstance> composite = Input::get_singleton()->get_keyboard_mouse_instance();
+	Ref<KeshPlayer> first = game->create_player(0);
+	Ref<KeshPlayer> second = game->create_player(1);
+	Ref<KeshUser> first_user = Engine::get_singleton()->create_user();
+	first_user->activate(composite);
+	first->set_user(first_user);
+	Ref<KeshUser> second_user = Engine::get_singleton()->create_user();
+	second_user->activate(composite);
+	second->set_user(second_user);
+	first->add_action_list(list, 0);
+	second->add_action_list(list, 0);
+	game->drain_pending_mutations();
+
+	Vector<String> log;
+	Ref<SeatProbe> seat_a = make_seat_probe(1, &log);
+	Ref<SeatProbe> seat_b = make_seat_probe(2, &log);
+	Ref<KeshInputRegistration> ha = first->add_notify_consumer(seat_a, 0);
+	Ref<KeshInputRegistration> hb = second->add_notify_consumer(seat_b, 0);
+	Ref<SeatProbe> witness = make_seat_probe(9, &log); // a hook: raw legs the disabling must never touch
+	Ref<KeshInputRegistration> hw = bindings.add_pre_ui_hook(witness, 0);
+
+	CHECK_FALSE(root->dispatch_input(key_event(41, false))); // the tower's wait, spent
+	log.clear();
+
+	// Baseline: one dispatch, both game legs hear; the UI action leg speaks
+	// for every swept event (disable_jump is Both, so the hook seats hear too).
+	CHECK(root->dispatch_input(key_event(41, true)));
+	CHECK(log == Vector<String>({ "raw:9", "action:9", "action:9", "action:1", "action:2" }));
+	CHECK(root->dispatch_input(key_event(41, false)));
+	log.clear();
+
+	// DISABLE the game input of ONE seat (queued; the pass head lands it):
+	// its broadcast leg sleeps, its state commits like everyone else's, and
+	// the raw step AND the UI action leg still speak for both seats - only the
+	// game leg notices.
+	first->set_game_input_disabled(true);
+	CHECK(first->is_game_input_disabled() == false); // the read answers the APPLIED value: the queue has not run yet
+	CHECK(root->dispatch_input(key_event(41, true)));
+	CHECK(log == Vector<String>({ "raw:9", "action:9", "action:9", "action:2" })); // the disabled seat announced to no game seat; the UI leg never noticed
+	CHECK(first->is_state_pressed("disable_jump")); // Resolution and Commit are laws that never look at the disabling
+	CHECK(second->is_state_pressed("disable_jump"));
+	log.clear();
+	CHECK(first->is_game_input_disabled()); // applied at that pass's head
+	CHECK(root->dispatch_input(key_event(41, false))); // the disabled release retires and stays silent exactly alike
+	CHECK(log == Vector<String>({ "raw:9", "action:9", "action:9", "action:2" }));
+	CHECK_FALSE(first->is_state_pressed("disable_jump"));
+	log.clear();
+
+	// Re-enable: the seat hears the very next press.
+	first->set_game_input_disabled(false);
+	CHECK(root->dispatch_input(key_event(41, true)));
+	CHECK(log == Vector<String>({ "raw:9", "action:9", "action:9", "action:1", "action:2" }));
+	CHECK(root->dispatch_input(key_event(41, false)));
+	log.clear();
+
+	// The injection door mirrors the route's tail: disabled, it commits state
+	// at its own boundary and notifies nobody.
+	first->set_game_input_disabled(true);
+	game->drain_pending_mutations(); // the inject door drains no queue of its own
+	first->inject_event(key_event(41, true));
+	CHECK(first->is_state_pressed("disable_jump"));
+	CHECK(log.is_empty()); // no leg spoke: not the sibling's, certainly not the disabled seat's
+	first->inject_event(key_event(41, false));
+	CHECK_FALSE(first->is_state_pressed("disable_jump"));
+
+	// The surface: the Player's property stands, the Viewport's is gone.
+	CHECK(ClassDB::has_method("KeshPlayer", "set_game_input_disabled"));
+	CHECK(ClassDB::has_method("KeshPlayer", "is_game_input_disabled"));
 
 	first->set_user(Ref<KeshUser>());
 	second->set_user(Ref<KeshUser>());

@@ -269,6 +269,20 @@ void KeshPlayer::set_viewport(Viewport *p_viewport)
 	viewport_pending = true;
 }
 
+void KeshPlayer::set_game_input_disabled(bool p_disable)
+{
+	const bool already_applied = (!game_input_disable_pending && game_input_disabled == p_disable);
+	const bool already_pending = (game_input_disable_pending && pending_game_input_disabled == p_disable);
+	if (already_applied || already_pending) {
+		return;
+	}
+	// Disabling game input is a notification policy, not a seat change: it
+	// queues with the rest but never wakes reconciliation - only the
+	// broadcast leg reads it.
+	pending_game_input_disabled = p_disable;
+	game_input_disable_pending = true;
+}
+
 Ref<KeshInputStackEntry> KeshPlayer::add_action_list(const Ref<KeshActionList> &p_list, int p_priority)
 {
 	return stack.add_entry(p_list, p_priority);
@@ -481,6 +495,10 @@ void KeshPlayer::apply_pending_and_reconcile()
 		viewport = pending_viewport; // the pairing slot lands unexamined (R54): no law consults it
 		pending_viewport = nullptr;
 	}
+	if (game_input_disable_pending) {
+		game_input_disable_pending = false;
+		game_input_disabled = pending_game_input_disabled; // policy lands like the rest; nothing reconciles for it (R61)
+	}
 
 	if (input_dirty) {
 		reconcile();
@@ -655,7 +673,7 @@ Vector<Ref<KeshActionEvent>> KeshPlayer::resolve_event(const Ref<InputEvent> &p_
 	}
 
 	if (fresh_press_actions.has(action)) {
-		return resolved; // R19: a chord that came back while held stays mute until released and pressed again
+		return resolved; // R19: a chord that came back while held stays silent until released and pressed again
 	}
 
 	const EstablishedContribution established { chord, *binding, KeshPlayerPrivate::contribution_axis_from_event(p_event, chord, *binding) };
@@ -788,8 +806,12 @@ void KeshPlayer::inject_event(const Ref<InputEvent> &p_event) {
 	transaction.commit(Engine::get_singleton()->get_frames_drawn()); // D7's one boundary, unconditional here as well
 
 	// The game broadcast exactly as the route tails it - Filter gates
-	// eligibility, never a halt. No GameInputMode gate: that is a Viewport law
-	// and no Viewport is involved (R38).
+	// eligibility, never a halt, and a DISABLED seat's leg is skipped here too
+	// (R61: game-input disabling is the Player's own property, so the mirror
+	// law holds at this door; state committed regardless, as the route commits it).
+	if (is_game_input_disabled()) {
+		return;
+	}
 	for (const Ref<KeshActionEvent> &action_event : action_events) {
 		if (action_event->is_processed()) {
 			continue; // mirrors the route; no seat answers at this door yet
@@ -1104,6 +1126,10 @@ void KeshPlayer::_bind_methods()
 	ClassDB::bind_method(D_METHOD("set_player_index", "player_index"), &KeshPlayer::set_player_index);
 	ClassDB::bind_method(D_METHOD("get_user"), &KeshPlayer::get_user);
 	ClassDB::bind_method(D_METHOD("set_user", "user"), &KeshPlayer::set_user);
+	// Game input disabled (R61): a queued Player property whose only law is
+	// that the broadcast leg skips the seat - state, hooks and focus are untouched.
+	ClassDB::bind_method(D_METHOD("is_game_input_disabled"), &KeshPlayer::is_game_input_disabled);
+	ClassDB::bind_method(D_METHOD("set_game_input_disabled", "disabled"), &KeshPlayer::set_game_input_disabled);
 	// Forwarded from the seated User (a Player's own listening is the seat's):
 	// null on deactivation. An unseated Player forwards nothing - no person,
 	// no device news.

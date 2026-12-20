@@ -1189,27 +1189,26 @@ bool Input::dispatch_kesh(const Ref<InputEvent> &p_event, Window *p_window) {
 			sweep->commit(Engine::get_singleton()->get_frames_drawn()); // D7: the one boundary, unconditional, all-or-nothing
 
 			// The game notification broadcast: each Game|Both event reaches its
-			// own Player's seats. The mute becomes a Player property at T7 (R61);
-			// until then the carrier Window's game lane keeps the old gate.
-			const bool game_legs_open = (p_window == nullptr) || (p_window->get_game_input_mode() != Viewport::GAME_INPUT_MODE_DISABLED);
-			if (game_legs_open) {
-				for (const Ref<KeshActionEvent> &action_event : sweep->action_events) {
-					if (action_event->is_processed()) {
-						continue; // answered by the UI loop above
-					}
-					const Ref<KeshInputAction> action = action_event->get_binding().action;
-					if (action.is_null()) {
-						continue;
-					}
-					const KeshInputAction::Filter filter = action->get_filter();
-					if (filter != KeshInputAction::Filter::GAME && filter != KeshInputAction::Filter::BOTH) {
-						continue; // Filter is notification eligibility, never a halt
-					}
-					const Ref<KeshPlayer> player = action_event->get_player();
-					if (player.is_valid()) {
-						set_kesh_query_context(player.ptr(), &sweep->transaction); // broadcast polls answer from the announcing Player, never a sibling
-						player->broadcast_notify(action_event); // shotgun broadcast; the holder already marked an answered event
-					}
+			// own Player's seats. A DISABLED seat's leg is skipped (R61): its
+			// events committed like everyone else's and nothing notifies it -
+			// game-input disabling is the Player's own property, no Viewport
+			// is consulted.
+			for (const Ref<KeshActionEvent> &action_event : sweep->action_events) {
+				if (action_event->is_processed()) {
+					continue; // answered by the UI loop above
+				}
+				const Ref<KeshInputAction> action = action_event->get_binding().action;
+				if (action.is_null()) {
+					continue;
+				}
+				const KeshInputAction::Filter filter = action->get_filter();
+				if (filter != KeshInputAction::Filter::GAME && filter != KeshInputAction::Filter::BOTH) {
+					continue; // Filter is notification eligibility, never a halt
+				}
+				const Ref<KeshPlayer> player = action_event->get_player();
+				if (player.is_valid() && !player->is_game_input_disabled()) {
+					set_kesh_query_context(player.ptr(), &sweep->transaction); // broadcast polls answer from the announcing Player, never a sibling
+					player->broadcast_notify(action_event); // shotgun broadcast; the holder already marked an answered event
 				}
 			}
 		}

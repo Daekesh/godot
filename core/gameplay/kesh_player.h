@@ -51,6 +51,13 @@ public:
 	Viewport *get_viewport() const; // the applied Director slot (the script surface rides KeshGameDirector)
 	void set_viewport(Viewport *p_viewport); // queued; the pairing slot is free - the Index law never consults it (R54)
 
+	// Game input disabled (R61): a disabled seat hears no game-leg
+	// notification - raw steps, hooks and the focus path run normally for it,
+	// and Resolution and Commit are laws that never look at it. Queued like
+	// every Player mutation; the read answers the applied value.
+	bool is_game_input_disabled() const { return game_input_disabled; }
+	void set_game_input_disabled(bool p_disable); // queued; the broadcast leg is all it silences
+
 	Ref<KeshInputStackEntry> add_action_list(const Ref<KeshActionList> &p_list, int p_priority);
 	void remove_action_list(const Ref<KeshActionList> &p_list); // the ui entry: not removable
 	bool has_action_list(const Ref<KeshActionList> &p_list) const;
@@ -155,6 +162,9 @@ private:
 	bool viewport_pending = false;
 	int pending_player_index = 0;
 	bool index_pending = false;
+	bool game_input_disabled = false;       // R61: read only by the broadcast leg
+	bool pending_game_input_disabled = false; // the queued value, applied at the drain
+	bool game_input_disable_pending = false;
 	KeshInputStack stack;
 	KeshBindingResolutionTable binding_table;
 	HashMap<StringName, KeshActionState> action_states;

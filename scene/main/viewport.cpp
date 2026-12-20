@@ -4087,17 +4087,7 @@ bool Viewport::is_handling_input_locally() const {
 	return handle_input_locally;
 }
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: game-role routing surface implementation
-Viewport::GameInputMode Viewport::get_game_input_mode() const {
-	ERR_READ_THREAD_GUARD_V(GAME_INPUT_MODE_DISABLED);
-	return game_input_mode;
-}
-
-void Viewport::set_game_input_mode(GameInputMode p_game_input_mode) {
-	ERR_MAIN_THREAD_GUARD;
-	game_input_mode = p_game_input_mode;
-}
-
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: game-role routing surface implementation (R61: the game-mode accessors retired with the Player mute)
 Viewport::UIInputMode Viewport::get_ui_input_mode() const {
 	ERR_READ_THREAD_GUARD_V(UI_INPUT_MODE_DISABLED);
 	return ui_input_mode;
@@ -5428,20 +5418,15 @@ void Viewport::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_input_as_handled"), &Viewport::set_input_as_handled);
 	ClassDB::bind_method(D_METHOD("is_input_handled"), &Viewport::is_input_handled);
 
-	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: game-role routing surface bound for scripts
-	BIND_ENUM_CONSTANT(GAME_INPUT_MODE_DISABLED);
-	BIND_ENUM_CONSTANT(GAME_INPUT_MODE_ENABLED);
+	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: game-role routing surface bound for scripts (R61: GameInputMode retired, the game-loop mute is the Player's)
 	BIND_ENUM_CONSTANT(UI_INPUT_MODE_DISABLED);
 	BIND_ENUM_CONSTANT(UI_INPUT_MODE_ENABLED);
 	BIND_ENUM_CONSTANT(UI_INPUT_MODE_PASSTHROUGH);
 
-	ClassDB::bind_method(D_METHOD("get_game_input_mode"), &Viewport::get_game_input_mode);
-	ClassDB::bind_method(D_METHOD("set_game_input_mode", "mode"), &Viewport::set_game_input_mode);
 	ClassDB::bind_method(D_METHOD("get_ui_input_mode"), &Viewport::get_ui_input_mode);
 	ClassDB::bind_method(D_METHOD("set_ui_input_mode", "mode"), &Viewport::set_ui_input_mode);
 	ClassDB::bind_method(D_METHOD("is_game_viewport"), &Viewport::is_game_viewport);
 
-	ADD_PROPERTY(PropertyInfo(Variant::INT, "game_input_mode", PROPERTY_HINT_ENUM, "Disabled,Enabled"), "set_game_input_mode", "get_game_input_mode");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "ui_input_mode", PROPERTY_HINT_ENUM, "Disabled,Enabled,PassThrough"), "set_ui_input_mode", "get_ui_input_mode");
 	// @KESH_CHANGE - END
 
