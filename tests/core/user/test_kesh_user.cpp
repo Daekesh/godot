@@ -152,11 +152,13 @@ TEST_CASE("[Kesh][User] the Last-Used history follows the reason and the seat") 
 	stranger->deactivate(KeshUserDeactivationReason::DEVICE_LOST);
 	CHECK(stranger->get_last_used_device_identity() == "kesh.test.guid.x");
 
-	// Re-seat then lose again: the stamp only ever grows, so latest binding wins.
+	// Re-seat then lose again: the stamp is the msec tick of the record, so
+	// latest binding wins never goes backwards - a re-record inside the same
+	// millisecond keeps the stamp, it never rolls it back.
 	carrier->activate(pad_x);
 	carrier->deactivate(KeshUserDeactivationReason::DEVICE_LOST);
 	CHECK(carrier->get_last_used_device_identity() == "kesh.test.guid.x");
-	CHECK(carrier->get_last_used_stamp() > carrier_stamp);
+	CHECK(carrier->get_last_used_stamp() >= carrier_stamp);
 
 	// Seating a DIFFERENT identity leaves the X record standing (and vice versa).
 	stranger->activate(pad_y);
@@ -170,6 +172,43 @@ TEST_CASE("[Kesh][User] the Last-Used history follows the reason and the seat") 
 
 	registry.disconnect_device(9);
 	registry.disconnect_device(10);
+}
+
+TEST_CASE("[Kesh][User] the Deactivation reason persists and the Reconnect wait answers from the record") {
+	KeshDeviceRegistry registry;
+	Ref<KeshDeviceInstance> pad = registry.connect_device(11, KeshDeviceType::GAMEPAD, "Pad W", "kesh.test.guid.w");
+	REQUIRE(pad.is_valid());
+
+	Ref<KeshUser> user = Engine::get_singleton()->create_user();
+	// A User never deactivated answers the neutral value: nothing waits.
+	CHECK(user->get_deactivation_reason() == KeshUserDeactivationReason::LEFT_SESSION);
+	CHECK_FALSE(user->is_reconnection_waiter(60.0));
+	CHECK_FALSE(user->is_waiting_for_device_reconnection()); // and with no Director in sight the prompt says the same
+
+	user->activate(pad);
+	CHECK_FALSE(user->is_reconnection_waiter(60.0)); // an active seat waits for nothing
+	user->deactivate(KeshUserDeactivationReason::DEVICE_LOST);
+	CHECK(user->get_deactivation_reason() == KeshUserDeactivationReason::DEVICE_LOST); // the news stays on record
+	CHECK(user->is_reconnection_waiter(60.0)); // fresh record: inside the span
+	CHECK_FALSE(user->is_reconnection_waiter(0.0)); // a zeroed window times every wait out at once
+
+	// Seating ends the wait WITHOUT any lapse: the record retires with the pairing.
+	user->activate(pad);
+	CHECK_FALSE(user->is_reconnection_waiter(60.0));
+
+	// Voluntary leave overwrites the last news and keeps no record.
+	user->deactivate(KeshUserDeactivationReason::LEFT_SESSION);
+	CHECK(user->get_deactivation_reason() == KeshUserDeactivationReason::LEFT_SESSION);
+	CHECK_FALSE(user->is_reconnection_waiter(60.0));
+
+	// Sign-out hygiene retires a standing wait (deactivate's door only opens for active Users).
+	user->activate(pad);
+	user->deactivate(KeshUserDeactivationReason::DEVICE_LOST);
+	REQUIRE(user->is_reconnection_waiter(60.0));
+	user->clear_last_used_device();
+	CHECK_FALSE(user->is_reconnection_waiter(60.0));
+
+	registry.disconnect_device(11);
 }
 
 TEST_CASE("[Kesh][User] Engine creates users and appends them to the process-wide list") {
@@ -194,9 +233,16 @@ TEST_CASE("[Kesh][User] the script surface carries the verbs, the signal, and th
 	CHECK(ClassDB::has_method("KeshUser", "deactivate"));
 	CHECK(ClassDB::has_method("KeshUser", "is_active"));
 	CHECK(ClassDB::has_method("KeshUser", "get_last_used_device_identity"));
+	CHECK(ClassDB::has_method("KeshUser", "get_deactivation_reason")); // R57 visibility
+	CHECK(ClassDB::has_method("KeshUser", "is_waiting_for_device_reconnection"));
 	CHECK(ClassDB::has_method("KeshUser", "clear_last_used_device"));
 	CHECK(ClassDB::has_property("KeshUser", "input_device")); // read-only: the three verbs are the only doors
 	CHECK(ClassDB::has_method("KeshDeviceInstance", "get_identity"));
+
+	// The reason words are script-visible (the deactivate default and the
+	// user_deactivated announcement both speak this enum).
+	CHECK(ClassDB::has_integer_constant("KeshUser", "LEFT_SESSION"));
+	CHECK(ClassDB::has_integer_constant("KeshUser", "DEVICE_LOST"));
 
 	CHECK(ClassDB::has_signal("KeshUser", KeshUserSignal::input_device_changed(), true));
 

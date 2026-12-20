@@ -3,11 +3,16 @@
 #include "core/input/kesh_input_consumer.h"
 
 #include "core/object/class_db.h"
+#include "scene/main/window.h"
 
-bool KeshInputConsumer::consume_raw(const Ref<InputEvent> &p_event)
+bool KeshInputConsumer::consume_raw(const Ref<InputEvent> &p_event, Window *p_window)
 {
 	bool handled = false;
-	if (GDVIRTUAL_CALL(_consume_raw, p_event, handled)) {
+	Variant window_variant;
+	if (p_window != nullptr) {
+		window_variant = p_window; // the script eye sees the Window it arrived on, or null
+	}
+	if (GDVIRTUAL_CALL(_consume_raw, p_event, window_variant, handled)) {
 		return handled;
 	}
 	return false;
@@ -60,12 +65,12 @@ bool KeshInputRegistration::is_active() const {
 
 void KeshInputConsumer::_bind_methods()
 {
-	ClassDB::bind_method(D_METHOD("consume_raw", "event"), &KeshInputConsumer::consume_raw);
+	ClassDB::bind_method(D_METHOD("consume_raw", "event", "window"), &KeshInputConsumer::consume_raw);
 	ClassDB::bind_method(D_METHOD("propagate_input", "event"), &KeshInputConsumer::propagate_input);
 	ClassDB::bind_method(D_METHOD("consume_input", "event"), &KeshInputConsumer::consume_input);
 	ClassDB::bind_method(D_METHOD("consume_action", "action_event"), &KeshInputConsumer::consume_action);
 
-	GDVIRTUAL_BIND(_consume_raw, "event");
+	GDVIRTUAL_BIND(_consume_raw, "event", "window");
 	GDVIRTUAL_BIND(_propagate_input, "event");
 	GDVIRTUAL_BIND(_consume_input, "event");
 	GDVIRTUAL_BIND(_consume_action, "action_event");
@@ -74,7 +79,6 @@ void KeshInputConsumer::_bind_methods()
 	BIND_ENUM_CONSTANT_EXT(KeshInputSeat::PRE_UI_HOOK, PRE_UI_HOOK);
 	BIND_ENUM_CONSTANT_EXT(KeshInputSeat::POST_UI_HOOK, POST_UI_HOOK);
 	BIND_ENUM_CONSTANT_EXT(KeshInputSeat::POST_GAME_HOOK, POST_GAME_HOOK);
-	BIND_ENUM_CONSTANT_EXT(KeshInputSeat::UI_FOCUS_CHAIN, UI_FOCUS_CHAIN);
 }
 
 void KeshInputRegistration::_bind_methods()

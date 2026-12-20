@@ -103,7 +103,7 @@ public:
 		return halt_action;
 	}
 
-	virtual bool consume_raw(const Ref<InputEvent> &p_event) override {
+	virtual bool consume_raw(const Ref<InputEvent> &p_event, Window *p_window) override {
 		if (log != nullptr) {
 			log->push_back(vformat("raw:%d", id));
 		}

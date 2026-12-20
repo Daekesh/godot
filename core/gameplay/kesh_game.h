@@ -15,11 +15,15 @@ class KeshDeviceInstance;
 class KeshInputBindings;
 class KeshPlayer;
 
-// The door's ask, broadcast once per device until a seat or a loss resolves
-// it: the name is defined once here, SNAME caching the one program-wide
-// instance.
+// The door's and the Users' news, broadcast to the Game (R57): join_requested
+// once per device until a seat or a loss resolves it, user_deactivated on every
+// Deactivation with its reason, and reconnection_wait_expired once per waiter
+// when the window lapses. The names are defined once here, SNAME caching the
+// one program-wide instance.
 namespace KeshGameSignal {
 inline const StringName &join_requested() { return SNAME("join_requested"); }
+inline const StringName &user_deactivated() { return SNAME("user_deactivated"); }
+inline const StringName &reconnection_wait_expired() { return SNAME("reconnection_wait_expired"); }
 } // namespace KeshGameSignal
 
 // The current session's umbrella object: the live Players, exactly one per
@@ -35,8 +39,8 @@ class KeshGame : public RefCounted
 	GDCLASS(KeshGame, RefCounted)
 
 public:
-	// Index duplicates across Players are legal data (different Windows may
-	// seat the same Index); Index Exclusivity bites at the Viewport link.
+	// Index duplicates across Players are legal data: the Index law (R55)
+	// strikes only when BOTH Players are seated (User-linked).
 	Ref<KeshPlayer> create_player(int p_player_index);
 	TypedArray<KeshPlayer> get_players() const;
 	void retire_player(const Ref<KeshPlayer> &p_player); // states die, registrations go
@@ -53,10 +57,21 @@ public:
 	void drain_pending_mutations(); // SceneTree calls this at the head of each frame until S7 re-homes it
 	void release_all_held(); // focus-out roll call (R11): every Player retires its held contributions
 
-	// The claim door (spec: Device Claiming), called from the Viewport routing
-	// pass before the hearing gate: unclaimed-device input is answered by the
-	// lanes Restore > Join > Auto-Switch, and a hand-off acts this very pass.
+	// The claim door (spec: Device Claiming), called from central dispatch
+	// before the sweep: lane policy is the Director's opt-in (R58) - a
+	// multi-local tenure runs Restore > Join on input, a single-local tenure
+	// runs Auto-Switch alone. A hand-off acts this very pass.
 	void claim_door_step(const Ref<InputEvent> &p_event);
+
+	// The Reconnect lane (R56): SceneTree forwards Input's device_connected
+	// here. Runs under EVERY Director, single-local included: a User whose
+	// DEVICE_LOST news stands inside device_reconnect_window re-activate()s
+	// onto the arriving instance AT CONNECT, before any press exists.
+	void reconnection_step(const Ref<KeshDeviceInstance> &p_instance);
+
+	// Engine-internal input-process tick (R57, SceneTree calls it once per
+	// frame): announces reconnection_wait_expired once per lapsed waiter.
+	void advance_reconnection_waits();
 
 	// Device-Loss Deactivation (spec): SceneTree forwards Input's
 	// device_disconnected here; every User holding this instance leaves with
@@ -79,7 +94,7 @@ private:
 	KeshActionRegistry *registry_override = nullptr;
 
 	friend class SceneTree; // the swap law: replacing the current Game retires this one's Players
-	friend class KeshPlayer; // the backlink and the Index Exclusivity roll call
+	friend class KeshPlayer; // the backlink and the Index law's roll call
 
 	void game_swapped(); // retires every Player; the Users they seated survive
 };

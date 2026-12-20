@@ -204,47 +204,56 @@ void KeshGame::claim_door_step(const Ref<InputEvent> &p_event)
 		}
 	}
 	const String identity = instance->get_identity();
-	// Lane 1 - Restore: the arriving hardware names a departed person. Only
-	// INACTIVE Users are candidates (a restore never hijacks an in-game seat),
-	// and the latest binding wins when stale records collide.
-	if (director->get_restore_last_used_devices() && !identity.is_empty()) {
-		Ref<KeshUser> target;
-		uint64_t latest_stamp = 0;
-		for (const Ref<KeshUser> &user : Engine::get_singleton()->get_users()) {
-			if (user.is_null() || user->is_active()) {
-				continue;
+	// Lane policy is the Director's opt-in (R58), never the live headcount:
+	// the same Game may ride a single-local Director on the menu and a
+	// multi-local one on the gameplay map. Reconnect is not here - it rides
+	// reconnection_step at device arrival, under every Director (R56).
+	if (director->is_multi_local()) {
+		// Lane 1 - Restore: the arriving hardware names a departed person.
+		// Candidates are the window-bound waiters (R57: inactive, DEVICE_LOST,
+		// record inside device_reconnect_window), so a restore never hijacks an
+		// in-game seat nor answers stale history; latest record wins collisions.
+		if (director->get_restore_last_used_devices() && !identity.is_empty()) {
+			Ref<KeshUser> target;
+			uint64_t latest_stamp = 0;
+			for (const Ref<KeshUser> &user : Engine::get_singleton()->get_users()) {
+				if (user.is_null() || !user->is_reconnection_waiter(director->get_device_reconnect_window())) {
+					continue;
+				}
+				if (user->get_last_used_device_identity() == identity && user->get_last_used_stamp() > latest_stamp) {
+					latest_stamp = user->get_last_used_stamp();
+					target = user;
+				}
 			}
-			if (user->get_last_used_device_identity() == identity && user->get_last_used_stamp() > latest_stamp) {
-				latest_stamp = user->get_last_used_stamp();
-				target = user;
+			if (target.is_valid()) {
+				target->activate(instance); // seating clears this identity's history everywhere, own record included
+				join_pending.erase(device_id);
+				print_verbose(vformat("Kesh: claim door restored a User to device %d (%s).", device_id, instance->get_description()));
+				mark_all_input_dirty();
+				drain_pending_mutations(); // Switch-and-Act: the very press that restored is answered this pass
+				return;
 			}
 		}
-		if (target.is_valid()) {
-			target->activate(instance); // seating clears this identity's history everywhere, own record included
-			join_pending.erase(device_id);
-			print_verbose(vformat("Kesh: claim door restored a User to device %d (%s).", device_id, instance->get_description()));
-			mark_all_input_dirty();
-			drain_pending_mutations(); // Switch-and-Act: the very press that restored is answered this pass
-			return;
+		// Lane 2 - Join: a press of a named code asks the Game for a seat; one
+		// notice per device until a seat or a loss resolves it (Join Pending).
+		if (trigger.press) {
+			Dictionary join_code;
+			if (director->matches_join_code(trigger.source_type, trigger.source_code, &join_code)) {
+				if (join_pending.has(device_id)) {
+					return; // already waiting on an answer; the Game must not be asked per-frame
+				}
+				join_pending.insert(device_id);
+				print_verbose(vformat("Kesh: claim door emitted join_requested for device %d (%s).", device_id, instance->get_description()));
+				emit_signal(KeshGameSignal::join_requested(), instance, join_code);
+				return;
+			}
 		}
+		return; // the single-local lane does not breathe under a multi-local tenure
 	}
-	// Lane 2 - Join: a press of a named code asks the Game for a seat; one
-	// notice per device until a seat or a loss resolves it (Join Pending).
-	if (trigger.press) {
-		Dictionary join_code;
-		if (director->matches_join_code(trigger.source_type, trigger.source_code, &join_code)) {
-			if (join_pending.has(device_id)) {
-				return; // already waiting on an answer; the Game must not be asked per-frame
-			}
-			join_pending.insert(device_id);
-			print_verbose(vformat("Kesh: claim door emitted join_requested for device %d (%s).", device_id, instance->get_description()));
-			emit_signal(KeshGameSignal::join_requested(), instance, join_code);
-			return;
-		}
-	}
-	// Lane 3 - Auto-Switch: exactly ONE Player seated to a User means one
-	// human on this machine, and their presses retarget their device. Zero
-	// seated people, or several, keep the lane silent.
+	// Lane 3 - Auto-Switch (single-local Directors alone): exactly ONE Player
+	// seated to a User means one human on this machine, and their presses
+	// retarget their device. Zero seated people, or several, keep the lane
+	// silent - the headcount picks the target; multi_local picked the lane.
 	if (!director->get_auto_switch_input_device()) {
 		return;
 	}
@@ -270,6 +279,50 @@ void KeshGame::claim_door_step(const Ref<InputEvent> &p_event)
 	print_verbose(vformat("Kesh: claim door switched its sole User %s device %d (%s).", was_active ? "to" : "on", device_id, instance->get_description()));
 	mark_all_input_dirty();
 	drain_pending_mutations(); // Switch-and-Act: the very press that switched is answered this pass
+}
+
+void KeshGame::reconnection_step(const Ref<KeshDeviceInstance> &p_instance)
+{
+	ERR_FAIL_NULL(p_instance);
+	if (director.is_null() || Engine::get_singleton() == nullptr || p_instance->get_identity().is_empty()) {
+		return; // no governance claims nothing (Reconnect included); identity-less hardware has no person to return to
+	}
+	// The Reconnect lane (R56): EVERY Director, single-local included - a
+	// waiter whose DEVICE_LOST news stands inside the window rides the arriving
+	// instance home AT CONNECT, before any press exists. The latest record wins
+	// collisions, as in Restore; with no waiter the connect stays silent and
+	// the input lanes decide.
+	Ref<KeshUser> waiter;
+	uint64_t latest_stamp = 0;
+	for (const Ref<KeshUser> &user : Engine::get_singleton()->get_users()) {
+		if (user.is_null() || !user->is_reconnection_waiter(director->get_device_reconnect_window()) || user->get_last_used_device_identity() != p_instance->get_identity()) {
+			continue;
+		}
+		if (user->get_last_used_stamp() > latest_stamp) {
+			latest_stamp = user->get_last_used_stamp();
+			waiter = user;
+		}
+	}
+	if (waiter.is_null()) {
+		return;
+	}
+	waiter->activate(p_instance); // seating clears the identity's history everywhere: the wait ends with the pairing
+	join_pending.erase(p_instance->get_id());
+	print_verbose(vformat("Kesh: the Reconnect lane re-paired a User to device %d (%s) at connect.", p_instance->get_id(), p_instance->get_description()));
+}
+
+void KeshGame::advance_reconnection_waits()
+{
+	if (Engine::get_singleton() == nullptr || director.is_null()) {
+		return; // no governance: no window policy, so no wait ever lapses and nothing is announced
+	}
+	// The input-process tick (R57): a lapsed Reconnect wait says so exactly
+	// once - the prompt reverts from "Reconnect Device" to "Press Start".
+	for (const Ref<KeshUser> &user : Engine::get_singleton()->get_users()) {
+		if (user.is_valid() && user->take_reconnection_wait_lapse()) {
+			emit_signal(KeshGameSignal::reconnection_wait_expired(), user);
+		}
+	}
 }
 
 void KeshGame::handle_device_lost(const Ref<KeshDeviceInstance> &p_instance)
@@ -316,4 +369,13 @@ void KeshGame::_bind_methods()
 	ADD_SIGNAL(MethodInfo(KeshGameSignal::join_requested(),
 			PropertyInfo(Variant::OBJECT, "device", PROPERTY_HINT_RESOURCE_TYPE, "KeshDeviceInstance"),
 			PropertyInfo(Variant::DICTIONARY, "join_code")));
+	// Every Deactivation, announced with the reason that drove it (R57) - the
+	// prompt law's news, carried for every Game type and every Director.
+	ADD_SIGNAL(MethodInfo(KeshGameSignal::user_deactivated(),
+			PropertyInfo(Variant::OBJECT, "user", PROPERTY_HINT_RESOURCE_TYPE, "KeshUser"),
+			PropertyInfo(Variant::INT, "reason")));
+	// One waiter's Reconnect wait lapsed with the record still standing (R57):
+	// fired once from the input-process tick as the window runs out.
+	ADD_SIGNAL(MethodInfo(KeshGameSignal::reconnection_wait_expired(),
+			PropertyInfo(Variant::OBJECT, "user", PROPERTY_HINT_RESOURCE_TYPE, "KeshUser")));
 }

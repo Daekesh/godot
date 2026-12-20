@@ -198,11 +198,10 @@ void KeshPlayer::set_player_index(int p_player_index)
 	if (already_applied || already_pending) {
 		return;
 	}
-	// Validate against the seat the Index would actually drive once queued
-	// changes land: the exclusivity check rides the effective values.
-	Viewport *seat = viewport_pending ? pending_viewport : viewport;
-	if (seat != nullptr && index_exclusivity_conflict(seat, p_player_index)) {
-		KeshPlayerPrivate::report_exclusivity_violation(vformat("Two Players on one Window cannot share Player Index %d: "
+	// The Index law rides the effective values: a queued Index is checked as if
+	// it had landed, against the Game's other seated Players (R55).
+	if (index_law_conflict(p_player_index, user.is_valid())) {
+		KeshPlayerPrivate::report_exclusivity_violation(vformat("Two seated Players cannot share Player Index %d: "
 																																 "the re-target was refused.", p_player_index));
 		return;
 	}
@@ -218,6 +217,15 @@ Ref<KeshUser> KeshPlayer::get_user() const
 
 void KeshPlayer::set_user(const Ref<KeshUser> &p_user)
 {
+	// Seating is the Index law's link point (R55): no two seated Players ever
+	// share an Index, whatever Window they view or device their User holds.
+	// Unseating is never refused - a seat leaving can only free the law up.
+	const int effective_index = index_pending ? pending_player_index : player_index;
+	if (index_law_conflict(effective_index, p_user.is_valid())) {
+		KeshPlayerPrivate::report_exclusivity_violation(vformat("Two seated Players cannot share Player Index %d: "
+																																 "the User link was refused.", effective_index));
+		return;
+	}
 	if (user.is_valid() && user_device_changed_callable.is_valid()) {
 		user->disconnect(KeshUserSignal::input_device_changed(), user_device_changed_callable);
 	}
@@ -254,19 +262,11 @@ void KeshPlayer::set_viewport(Viewport *p_viewport)
 	if (already_applied || already_pending) {
 		return;
 	}
-	// Linking to null (leaving the seat) is always allowed; a new link that
-	// would put two Players on one Index on one Viewport is fatal and refused.
-	// Comparing Viewport pointers is the core-side law: resolving a child
-	// Viewport to its owning Window happens scene-side when windows fan out.
-	const int effective_index = index_pending ? pending_player_index : player_index;
-	if (p_viewport != nullptr && index_exclusivity_conflict(p_viewport, effective_index)) {
-		KeshPlayerPrivate::report_exclusivity_violation(vformat("Two Players on one Window cannot share Player Index %d: "
-																																 "the link was refused.", effective_index));
-		return;
-	}
+	// The pairing slot is free (R54): many Players may pair one Viewport and no
+	// law consults the slot, so the queue carries it unexamined - a Director
+	// convenience, not a seat.
 	pending_viewport = p_viewport;
 	viewport_pending = true;
-	mark_input_dirty();
 }
 
 Ref<KeshInputStackEntry> KeshPlayer::add_action_list(const Ref<KeshActionList> &p_list, int p_priority)
@@ -466,25 +466,19 @@ void KeshPlayer::apply_pending_and_reconcile()
 
 	if (index_pending) {
 		index_pending = false;
-		Viewport *seat = viewport_pending ? pending_viewport : viewport;
-		if (!index_exclusivity_conflict(seat, pending_player_index)) {
+		if (!index_law_conflict(pending_player_index, user.is_valid())) {
 			player_index = pending_player_index;
 		} else {
 			// A same-pass race the call-time check could not see (two Players
-			// queued at each other's chord): this change is dropped, the other
-			// Player's queue lands, and exactly one seat holder exists.
-			KeshPlayerPrivate::report_exclusivity_violation(vformat("Two Players on one Window cannot share Player Index %d: "
+			// queued at each other's Index): this change is dropped, the other
+			// Player's queue lands, and exactly one seated Player holds it.
+			KeshPlayerPrivate::report_exclusivity_violation(vformat("Two seated Players cannot share Player Index %d: "
 					"the queued re-target was dropped at the drain.", pending_player_index));
 		}
 	}
 	if (viewport_pending) {
 		viewport_pending = false;
-		if (!index_exclusivity_conflict(pending_viewport, player_index)) {
-			viewport = pending_viewport;
-		} else {
-			KeshPlayerPrivate::report_exclusivity_violation(vformat("Two Players on one Window cannot share Player Index %d: "
-					"the queued link was dropped at the drain.", player_index));
-		}
+		viewport = pending_viewport; // the pairing slot lands unexamined (R54): no law consults it
 		pending_viewport = nullptr;
 	}
 
@@ -1072,18 +1066,22 @@ void KeshPlayer::release_all_held()
 	}
 }
 
-bool KeshPlayer::index_exclusivity_conflict(Viewport *p_viewport, int p_player_index) const
+bool KeshPlayer::index_law_conflict(int p_player_index, bool p_self_seated) const
 {
-	if (game == nullptr || p_viewport == nullptr) {
+	// The Player Index law is GENERAL (R55): among the Game's SEATED Players
+	// (User-linked) no two share an Index - no Window qualifier, no device
+	// qualifier. An unseated Player holds no Index privilege to clash with,
+	// so the question is always "after this change, would two seated Players
+	// stand on one Index?" - p_self_seated is this seat's standing afterwards.
+	if (game == nullptr || !p_self_seated) {
 		return false;
 	}
 	for (const Ref<KeshPlayer> &other : game->players) {
 		if (other.ptr() == this || other.is_null()) {
 			continue;
 		}
-		const Viewport *their_seat = other->viewport_pending ? (const Viewport *)other->pending_viewport : (const Viewport *)other->viewport;
 		const int their_index = other->index_pending ? other->pending_player_index : other->player_index;
-		if (their_seat == p_viewport && their_index == p_player_index) {
+		if (their_index == p_player_index && other->user.is_valid()) {
 			return true;
 		}
 	}

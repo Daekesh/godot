@@ -35,10 +35,6 @@
 #include "servers/display/display_server_enums.h"
 #include "servers/rendering/rendering_server_enums.h"
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the Viewport owns the Routing Sequence's registration table
-#include "core/input/kesh_input_registry.h"
-// @KESH_CHANGE - END
-
 class AudioListener2D;
 class AudioStream;
 class AudioStreamPlayer;
@@ -46,11 +42,6 @@ class Camera2D;
 class CanvasItem;
 class CanvasLayer;
 class Control;
-
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the Players linked to this Viewport answer its Device Hearing query
-class KeshPlayer;
-// @KESH_CHANGE - END
-
 class Label;
 class SceneTreeTimer;
 class Viewport;
@@ -320,10 +311,9 @@ private:
 	bool propagate_shortcuts_to_parent = false;
 	bool shortcut_use_focus_owner = true;
 
-	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: per-Viewport input-mode gates and the Routing Sequence registration table
+	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: per-Viewport input-mode gates (round #7 R51: the Routing Sequence's seat table retired - hooks live on the current Game's KeshInputBindings)
 	GameInputMode game_input_mode = GAME_INPUT_MODE_ENABLED;
 	UIInputMode ui_input_mode = UI_INPUT_MODE_ENABLED;
-	KeshInputBindingHolder input_registrations; // hook, post-game, and UI focus chain seats (R15/R30)
 	// @KESH_CHANGE - END
 
 	Ref<World2D> world_2d;
@@ -724,25 +714,14 @@ public:
 	void set_handle_input_locally(bool p_enable);
 	bool is_handling_input_locally() const;
 
-	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: game-role routing surface: role, modes, and derived Device Hearing
+	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: game-role routing surface: role and modes (round #7: Viewports are Player-ignorant, R53 - links, rosters, queries and per-Viewport seats are all retired; hooks are the current Game's global table)
 	GameInputMode get_game_input_mode() const;
 	void set_game_input_mode(GameInputMode p_game_input_mode);
 	UIInputMode get_ui_input_mode() const;
 	void set_ui_input_mode(UIInputMode p_ui_input_mode);
 
 	bool is_game_viewport() const; // derived from the tree's game-role flag; only these Viewports take the new consume path
-	bool has_device(int p_device_instance) const; // derived hearing: a Player linked here has a User holding this instance
-	Vector<KeshPlayer *> get_linked_players() const; // applied seats on this Viewport, in Game creation order (C++ only)
-	bool has_player_at_index(int p_player_index) const; // the Index Exclusivity query: which Indices hold a seat here (siblings across Windows may share one)
-	Ref<KeshPlayer> get_implicit_player() const; // the implicit default seat: the Index-0 Player linked here, or null - the query never creates one (R34: the solo game's door)
-
-	Ref<KeshInputRegistration> add_pre_ui_hook(const Ref<KeshInputConsumer> &p_consumer, int p_priority);
-	Ref<KeshInputRegistration> add_post_ui_hook(const Ref<KeshInputConsumer> &p_consumer, int p_priority);
-	Ref<KeshInputRegistration> add_post_game_hook(const Ref<KeshInputConsumer> &p_consumer, int p_priority);
-	Ref<KeshInputRegistration> add_ui_focus_chain_consumer(const Ref<KeshInputConsumer> &p_consumer, int p_priority);
-
-	KeshInputBindingHolder &get_input_registrations(); // engine-internal routing surface: seats, drain, dispatch
-	bool route_game_input(const Ref<InputEvent> &p_event); // engine-internal: this Window's consume path (Routing Sequence) once game-role
+	bool kesh_focus_path(const Ref<InputEvent> &p_event); // engine-internal: the focus-path callee the central pass calls on the provided Window - the widget hand-off and the focus owner's typing lane (round #7, R52/R53)
 	bool _is_routing_game_input() const; // engine-internal: the compound game-role predicate shared by the consume gate and the deprecated push_unhandled_input bypass
 	// @KESH_CHANGE - END
 

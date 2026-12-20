@@ -34,6 +34,7 @@
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: input system layers hosted on the Input singleton
 #include "core/input/kesh_action_list.h"
 #include "core/input/kesh_action_registry.h"
+#include "core/input/kesh_action_state_transaction.h"
 #include "core/input/kesh_device_registry.h"
 #include "core/input/kesh_input_bindings.h"
 #include "core/variant/dictionary.h" // binding configs cross the script slice as Dictionaries
@@ -62,6 +63,33 @@ inline const StringName &input_bindings_changed() { return SNAME("input_bindings
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: forward declarations for the D4 query context the script poll mirrors route through (value layer S8d)
 class KeshPlayer;
 class KeshActionStateTransaction;
+// @KESH_CHANGE - END
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the Central Dispatch seam's carrier type
+class Window;
+// @KESH_CHANGE - END
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the central sweep of one event pass (round #7, R50) - the seated-Player iteration with the device filter, its shared in-flight transaction and Action Events, and the one commit and sole discard the event's consume passes share
+struct KeshPassSweep {
+	KeshActionStateTransaction transaction; // the shared in-flight activations (D7): visible to every in-pass query, applied only at the commit
+	Vector<Ref<KeshActionEvent>> action_events; // every swept Player's, in seat order
+	bool committed = false;  // the one commit (D7): the sole commit point of the pass
+	bool discarded = false;  // the sole discard (the post-game barrier): those activations were never applied
+
+	void commit(uint64_t p_frame) {
+		if (!committed && !discarded) {
+			transaction.commit(p_frame);
+			committed = true;
+		}
+	}
+
+	void discard() {
+		if (!committed) {
+			transaction.discard();
+			discarded = true;
+		}
+	}
+};
 // @KESH_CHANGE - END
 
 namespace InputClassEnums {
@@ -274,6 +302,7 @@ private:
 	KeshInputBindings input_bindings;
 	KeshPlayer *kesh_query_player = nullptr;                      // D4 query context (S8d): set only while a consume pass resolves
 	KeshActionStateTransaction *kesh_query_transaction = nullptr; // the open pass's transaction: its provisional activations read active
+	KeshPassSweep *kesh_pass_sweep = nullptr; // the current event's central sweep results (round #7, R50): replaced at every pass head
 	void _kesh_on_joy_connection_changed(int p_idx, bool p_connected);
 // @KESH_CHANGE - END
 
@@ -468,6 +497,11 @@ public:
 	double get_action_value(const StringName &p_action) const;   // the resolving Player's Bool 1/0 or Axis1D composed x
 	Vector2 get_action_vector(const StringName &p_action) const; // the resolving Player's Axis2D composed answer
 	double get_action_axis_value(const StringName &p_action, int p_axis) const; // component read
+// @KESH_CHANGE - END
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Central Dispatch seam - the one pass head per event, drain, door and the global sweep included (round #7, R49/R50)
+	bool dispatch_kesh(const Ref<InputEvent> &p_event, Window *p_window); // engine-internal, main thread: opens the pass; the carrier may be null (pump-style head-only passes)
+	KeshPassSweep *get_kesh_pass_sweep() const { return kesh_pass_sweep; } // engine-internal: this event's sweep results for the consume passes; null when no Game ran
 // @KESH_CHANGE - END
 
 	Vector3 get_gravity() const;

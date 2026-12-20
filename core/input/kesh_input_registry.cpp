@@ -94,13 +94,13 @@ void KeshInputBindingHolder::compact(KeshInputSeat p_seat)
 	}
 }
 
-bool KeshInputBindingHolder::dispatch_raw(KeshInputSeat p_seat, const Ref<InputEvent> &p_event)
+bool KeshInputBindingHolder::dispatch_raw(KeshInputSeat p_seat, const Ref<InputEvent> &p_event, Window *p_window)
 {
 	pass_in_progress = true;
 	const Vector<Resolved> responders = collect(p_seat);
 	bool handled = false;
 	for (const Resolved &responder : responders) {
-		if (responder.consumer->consume_raw(p_event)) {
+		if (responder.consumer->consume_raw(p_event, p_window)) {
 			handled = true;
 			break;
 		}

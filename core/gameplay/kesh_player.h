@@ -23,10 +23,13 @@ class KeshInputBindings;
 class Viewport;
 
 // One player's seat in a Game: which Player Index drives it (the Index its
-// Input Stack filters BindingConfigs by), which User it answers to (null =
-// unseated, input-inert), and which Viewport it is linked to (the link is the
-// seat; two Players linked to one Viewport may never share an Index - Index
-// Exclusivity, fatal on violation). Owns the derived truth: the Resolution
+// Input Stack filters BindingConfigs by), which User it answers to (the User
+// link IS the seat: null = unseated, input-inert), and - optionally - which
+// Viewport it is paired to via the Director-managed view slot (R54: a
+// convenience, in no way the Player's purpose; many Players may pair one
+// Viewport). The Player Index law is GENERAL (R55): no two seated Players
+// ever share an Index, whatever Windows they view or devices their Users
+// hold - refused at the User link. Owns the derived truth: the Resolution
 // Table and the Action States, both rebuilt from scratch under Reconciliation.
 // Viewport is only ever held as an opaque pointer - scene-side code drives
 // every call on it, never this class.
@@ -36,16 +39,17 @@ class KeshPlayer : public RefCounted
 
 public:
 	int get_player_index() const;
-	void set_player_index(int p_player_index); // queued; Index Exclusivity re-checked at apply
+	void set_player_index(int p_player_index); // queued; the Index law re-checked at apply
 
 	Ref<KeshUser> get_user() const;
-	// null == unseated; a swap wakes every Player. Seating also subscribes this
-	// Player to the User's input_device_changed: the dirty-wake that lets a
-	// device swap reach Reconciliation, and the seat's forwarded signal.
+	// null == unseated; a swap wakes every Player. Seating is refused when the
+	// Player Index law would seat two Players at one Index (R55). Seating also
+	// subscribes this Player to the User's input_device_changed: the dirty-wake
+	// that lets a device swap reach Reconciliation, and the seat's forwarded signal.
 	void set_user(const Ref<KeshUser> &p_user);
 
-	Viewport *get_viewport() const; // C++ only: the script surface reaches the link through SceneTree
-	void set_viewport(Viewport *p_viewport);   // queued; FATAL on an Index Exclusivity violation
+	Viewport *get_viewport() const; // the applied Director slot (the script surface rides KeshGameDirector)
+	void set_viewport(Viewport *p_viewport); // queued; the pairing slot is free - the Index law never consults it (R54)
 
 	Ref<KeshInputStackEntry> add_action_list(const Ref<KeshActionList> &p_list, int p_priority);
 	void remove_action_list(const Ref<KeshActionList> &p_list); // the ui entry: not removable
@@ -118,7 +122,7 @@ public:
 	// physical pad Axis this Player's winning Bindings cover, still values
 	// stamped repeat. Delivery is scene-side - core/gameplay never includes
 	// scene - and SceneTree's once-per-frame pump pass does exactly that,
-	// pushing each tick through the Player's seat, the normal consume path.
+	// pushing each tick at the central dispatcher, the null-window rule.
 	void collect_pump_ticks(Vector<Ref<InputEvent>> &r_ticks);
 
 	// The Player-targeted Injection door (R38, the remote/AI lane): duplicates,
@@ -146,7 +150,7 @@ private:
 	int player_index = 0;
 	Ref<KeshUser> user;
 	Callable user_device_changed_callable; // the live subscription to the seated User (empty = none)
-	Viewport *viewport = nullptr;
+	Viewport *viewport = nullptr; // the Director-managed view slot (R54): optional pairing, read by no law
 	Viewport *pending_viewport = nullptr;
 	bool viewport_pending = false;
 	int pending_player_index = 0;
@@ -185,7 +189,7 @@ private:
 	double polled_action_value(const StringName &p_action, const KeshActionStateTransaction *p_pass) const;
 	Vector2 polled_action_vector(const StringName &p_action, const KeshActionStateTransaction *p_pass) const;
 	double polled_action_axis_value(const StringName &p_action, int p_axis, const KeshActionStateTransaction *p_pass) const;
-	bool index_exclusivity_conflict(Viewport *p_viewport, int p_player_index) const;
+	bool index_law_conflict(int p_player_index, bool p_self_seated) const; // R55: one Index among the Game's seated Players, no Window or device qualifier
 	// Seat-subscription handler: the seated User's device changes wake this
 	// Player's Reconciliation and speak on the seat's forwarded signal.
 	void _kesh_on_user_device_changed(const Ref<KeshDeviceInstance> &p_device);

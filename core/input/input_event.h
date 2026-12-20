@@ -66,6 +66,10 @@ class InputEvent : public Resource {
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Synthetic provenance stamp (R21) - born only at the Injection doors (pump, dispatch, inject); OS arrival never bears it and scripts cannot forge it; grants no routing privilege - resolve, commit and Fresh Press are identical to hardware
 	bool kesh_synthetic = false;
 // @KESH_CHANGE - END
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Central Dispatch pass stamps - one central pass per event object, and the carrier stamp marks the Window that ran it, so a stamped push into a different tower is a chain-fed entry answered by that tower's focus path (round #7, R49/R53)
+	bool kesh_pass_head_run = false;
+	ObjectID kesh_pass_carrier;
+// @KESH_CHANGE - END
 
 protected:
 	bool canceled = false;
@@ -96,6 +100,12 @@ public:
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Synthetic eye - engine-internal setter (the doors stamp), the script eye bound read-only as is_synthetic; a clone never carries the stamp - the door restamps what it routes, so handing an OS event to a door cannot smuggle provenance into the hardware lanes
 	void set_kesh_synthetic(bool p_synthetic) { kesh_synthetic = p_synthetic; }
 	bool is_kesh_synthetic() const { return kesh_synthetic; }
+// @KESH_CHANGE - END
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: pass-head eye - Central Dispatch stamps it as it runs (engine-internal) together with the carrier Window, so later entries for the same event skip the pass and a stamped push into another tower reads as chain-fed (round #7, R49/R53)
+	void set_kesh_pass_head_run(bool p_run) { kesh_pass_head_run = p_run; }
+	bool is_kesh_pass_head_run() const { return kesh_pass_head_run; }
+	void set_kesh_pass_carrier(ObjectID p_carrier) { kesh_pass_carrier = p_carrier; }
+	ObjectID get_kesh_pass_carrier() const { return kesh_pass_carrier; }
 // @KESH_CHANGE - END
 
 	bool is_action(const StringName &p_action, bool p_exact_match = false) const;

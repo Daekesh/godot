@@ -6,18 +6,23 @@
 #include "core/input/kesh_action_event.h"
 #include "core/object/ref_counted.h"
 
+class Window;
+
 // Every seat of the Routing Sequence invokes this one interface; the seat a
 // Consumer occupies and the priority it holds there are decided by where it
-// registers (Player game-broadcast seats, Viewport hook/state/focus seats).
-// Answering true halts the event for everything downstream in that step.
-// C++ consumers override the virtuals; scripts override the _-prefixed
+// registers (the dispatcher's hook seats, the Player game-broadcast seat, the
+// Viewport focus chain). Answering true halts the event for everything
+// downstream in that step. The raw step carries the Window the event arrived
+// on (null for non-window-borne Synthetic input, round #7); the script eye
+// receives that Window as a Variant, because core headers cannot name scene
+// types. C++ consumers override the virtuals; scripts override the _-prefixed
 // GDVIRTUALs and default to false on every seat they do not implement.
 class KeshInputConsumer : public RefCounted
 {
 	GDCLASS(KeshInputConsumer, RefCounted)
 
 public:
-	virtual bool consume_raw(const Ref<InputEvent> &p_event);
+	virtual bool consume_raw(const Ref<InputEvent> &p_event, Window *p_window);
 	virtual bool propagate_input(const Ref<InputEvent> &p_event);
 	virtual bool consume_input(const Ref<InputEvent> &p_event);
 	virtual bool consume_action(const Ref<KeshActionEvent> &p_action_event);
@@ -25,7 +30,7 @@ public:
 protected:
 	static void _bind_methods();
 
-	GDVIRTUAL1RC(bool, _consume_raw, Ref<InputEvent>)
+	GDVIRTUAL2RC(bool, _consume_raw, Ref<InputEvent>, Variant)
 	GDVIRTUAL1RC(bool, _propagate_input, Ref<InputEvent>)
 	GDVIRTUAL1RC(bool, _consume_input, Ref<InputEvent>)
 	GDVIRTUAL1RC(bool, _consume_action, Ref<KeshActionEvent>)
@@ -34,11 +39,10 @@ protected:
 enum class KeshInputSeat : uint8_t
 {
 	GAME_BROADCAST,       // Player: the game notification loop
-	PRE_UI_HOOK,          // Viewport: hooks_pre
-	POST_UI_HOOK,         // Viewport: hooks_post
-	POST_GAME_HOOK,       // Viewport: the raw barrier after resolution (the sole discard)
-	UI_FOCUS_CHAIN,       // Viewport: the focus path list for propagate_input
-	COUNT,
+	PRE_UI_HOOK,          // global (the Game's KeshInputBindings): hooks_pre
+	POST_UI_HOOK,         // global (the Game's KeshInputBindings): hooks_post
+	POST_GAME_HOOK,       // global (the Game's KeshInputBindings): the raw barrier after resolution (the sole discard)
+	COUNT,                // keep last: the per-Viewport UI focus-chain seat retired at round #7 (R51) - the widget chain IS the Focus Path
 };
 
 inline constexpr int kKeshInputSeatCount = static_cast<int>(KeshInputSeat::COUNT);

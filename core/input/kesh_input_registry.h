@@ -10,8 +10,8 @@
 // dropped handle or a dead Consumer retires a registration without any state
 // ever changing. Registrations made mid-pass join at the next apply_pending();
 // dead entries are skipped during a pass and compacted only after it.
-// Players own one holder (the game broadcast seat); Viewports own one (hooks,
-// the post-game hook, the UI focus chain).
+// Players own one holder (the game broadcast seat); the central dispatcher
+// owns the hook seats (round #7); a Viewport owns its focus chain's.
 class KeshInputBindingHolder
 {
 public:
@@ -25,7 +25,7 @@ public:
 
 	// Priority order (ties: earlier registration first) until one consumer halts
 	// the event; the live set is fixed when the pass starts.
-	bool dispatch_raw(KeshInputSeat p_seat, const Ref<InputEvent> &p_event);
+	bool dispatch_raw(KeshInputSeat p_seat, const Ref<InputEvent> &p_event, Window *p_window);
 	bool dispatch_action(KeshInputSeat p_seat, const Ref<KeshActionEvent> &p_action_event);
 	bool dispatch_state(KeshInputSeat p_seat, const Ref<InputEvent> &p_event);
 	bool dispatch_propagation(KeshInputSeat p_seat, const Ref<InputEvent> &p_event);

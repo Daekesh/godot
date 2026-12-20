@@ -102,6 +102,10 @@
 #include "scene/main/canvas_layer.h"
 #include "scene/main/http_request.h"
 #include "scene/main/instance_placeholder.h"
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Viewport-Widget classes (round #7, R53)
+#include "scene/main/kesh_viewport_widget.h"
+#include "scene/main/kesh_window_widget.h"
+// @KESH_CHANGE - END
 #include "scene/main/missing_node.h"
 #include "scene/main/multiplayer_api.h"
 #include "scene/main/resource_preloader.h"
@@ -564,6 +568,11 @@ void register_scene_types() {
 	GDREGISTER_CLASS(CharFXTransform);
 
 	GDREGISTER_CLASS(SubViewportContainer);
+	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Viewport-Widget classes (round #7, R53); the base is the shared hand-off, never a scene item on its own
+	GDREGISTER_VIRTUAL_CLASS(KeshViewportWidget);
+	GDREGISTER_CLASS(KeshViewWidget);
+	GDREGISTER_CLASS(KeshWindowWidget);
+	// @KESH_CHANGE - END
 	GDREGISTER_CLASS(SplitContainer);
 	GDREGISTER_CLASS(HSplitContainer);
 	GDREGISTER_CLASS(VSplitContainer);

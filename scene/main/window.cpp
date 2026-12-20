@@ -2089,12 +2089,15 @@ void Window::_window_input(const Ref<InputEvent> &p_ev) {
 	// filters out internal events.
 	_input_from_window(p_ev);
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the roster's extra surfaces hear the same OS event, fully parallel (R35)
-	// Every roster member except this Window gets its consume pass here, ahead of
-	// this Window's own pass at the foot of this function. A halt is local; the OR
-	// is Window bookkeeping, and OS arrival ends at this call site.
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: OS arrival opens the central pass; Fan-Out retired from input (round #7, R49)
+	// Central Dispatch owns the pass: the drain, the claim door, the global
+	// hooks, this Window's focus path and the sweep all run inside it, once per
+	// OS event, ahead of any legacy handling. The roster's carried members no
+	// longer hear here - the focus path reaches towers through the chain (R53).
 	if (is_game_viewport() && p_ev->get_device() != InputEvent::DEVICE_ID_INTERNAL && is_inside_tree()) {
-		_dispatch_fan_out(p_ev, /* p_include_self = */ false);
+		if (Input::get_singleton()->dispatch_kesh(p_ev, this)) {
+			set_input_as_handled(); // the central pass consumed: the bookkeeping the old root pass did at the push gate
+		}
 	}
 // @KESH_CHANGE - END
 
@@ -2118,68 +2121,7 @@ void Window::_window_input(const Ref<InputEvent> &p_ev) {
 	}
 }
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Fan-Out dispatch roster implementation (R35)
-bool Window::_dispatch_fan_out(const Ref<InputEvent> &p_event, bool p_include_self) {
-	ERR_FAIL_COND_V_MSG(!p_event.is_valid(), false, "The dispatch roster needs a valid event.");
-	ERR_FAIL_COND_V_MSG(!is_game_viewport(), false, "The dispatch roster belongs to game-role Windows; the editor's tree keeps the legacy path.");
-
-	if (kesh_dispatch_members.is_empty()) {
-		// The default roster is {root}: this Window is the only member.
-		return p_include_self ? route_game_input(p_event) : false;
-	}
-
-	bool consumed = false;
-
-	// Fan-Out law: carried members hear first, in roster order, the carrier last.
-	// The snapshot keeps a pass from seeing mid-pass roster changes, and keeps
-	// dead-entry compaction from skipping a member.
-	const Vector<ObjectID> roster = kesh_dispatch_members;
-	for (const ObjectID &id : roster) {
-		Viewport *member = ObjectDB::get_instance<Viewport>(id);
-		if (member == nullptr || !member->is_inside_tree()) {
-			kesh_dispatch_members.erase(id); // dead entries compact out of the live roster
-			continue;
-		}
-		if (member == this) {
-			continue; // the carrier hears once, at the foot of this function
-		}
-		consumed = member->route_game_input(p_event) || consumed; // full roster: no early exit, a halt is local
-	}
-	if (p_include_self) {
-		consumed = route_game_input(p_event) || consumed; // the script door's carrier pass rides last
-	}
-	return consumed;
-}
-
-void Window::set_viewports(const Array &p_viewports) {
-	ERR_MAIN_THREAD_GUARD;
-	ERR_FAIL_COND_MSG(!is_game_viewport(), "The dispatch roster belongs to game-role Windows; the editor's tree keeps the legacy path.");
-
-	Vector<ObjectID> roster;
-	for (int i = 0; i < p_viewports.size(); i++) {
-		Viewport *member = Object::cast_to<Viewport>(p_viewports[i]);
-		ERR_FAIL_COND_MSG(member == nullptr, vformat("The dispatch roster takes Viewports only; entry %d is not one, and the whole call is refused.", i));
-		ERR_FAIL_COND_MSG(!member->is_inside_tree(), vformat("The dispatch roster takes in-tree Viewports only; entry %d is outside a tree, and the whole call is refused.", i));
-		const ObjectID id = member->get_instance_id();
-		if (!roster.has(id)) {
-			roster.push_back(id); // dedup: one consume pass per member
-		}
-	}
-	kesh_dispatch_members = roster; // whole-roster replace: a refused call never leaves a half-set roster
-}
-
-Array Window::get_viewports() const {
-	Array roster;
-	ERR_READ_THREAD_GUARD_V(roster);
-	for (const ObjectID &id : kesh_dispatch_members) {
-		Viewport *member = ObjectDB::get_instance<Viewport>(id);
-		if (member != nullptr && member->is_inside_tree()) {
-			roster.push_back(member); // dead members report as absent
-		}
-	}
-	return roster;
-}
-
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the script door - the Window forwards to the central pass (the dispatch roster retired at round #7 T6: Fan-Out is out of input, R49; the chain and the sweep own every landing)
 bool Window::dispatch_input(const Ref<InputEvent> &p_event) {
 	ERR_MAIN_THREAD_GUARD_V(false);
 	Ref<InputEvent> injected = p_event;
@@ -2187,7 +2129,11 @@ bool Window::dispatch_input(const Ref<InputEvent> &p_event) {
 		injected = p_event->duplicate(); // R21: the script door stamps its OWN pass; the caller's object - possibly a captured OS event - stays unstamped
 		injected->set_kesh_synthetic(true);
 	}
-	return _dispatch_fan_out(injected, /* p_include_self = */ true); // script dispatch is the pure Fan-Out law
+
+	// The script door is the spec's arrival point: the Window forwards to the
+	// central pass with self-reference and returns its answer (R49) - the
+	// roster's carried members hear nothing here any more; the chain does.
+	return Input::get_singleton()->dispatch_kesh(injected, this);
 }
 // @KESH_CHANGE - END
 
@@ -3849,9 +3795,7 @@ void Window::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "theme", PROPERTY_HINT_RESOURCE_TYPE, Theme::get_class_static()), "set_theme", "get_theme");
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "theme_type_variation", PROPERTY_HINT_ENUM_SUGGESTION), "set_theme_type_variation", "get_theme_type_variation");
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Fan-Out dispatch roster bound surface (R35)
-	ClassDB::bind_method(D_METHOD("set_viewports", "viewports"), &Window::set_viewports);
-	ClassDB::bind_method(D_METHOD("get_viewports"), &Window::get_viewports);
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the script door onto Central Dispatch (the roster surface retired at round #7 T6)
 	ClassDB::bind_method(D_METHOD("dispatch_input", "event"), &Window::dispatch_input);
 // @KESH_CHANGE - END
 

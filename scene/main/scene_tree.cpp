@@ -691,22 +691,19 @@ void SceneTree::iteration_end() {
 }
 
 bool SceneTree::process(double p_time) {
-	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: the Frame Refresh pump (R19) runs once per frame - each seated Player's covered pad Axes answer with a synthetic tick (a still value repeat-marked) pushed through the Player's seat, the normal consume path (the mutation drain is NOT here: its one home is the consume-pass head)
+	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: the Frame Refresh pump (R19) runs once per frame - each seated Player's covered pad Axes answer with a synthetic tick (a still value repeat-marked) pushed through the Player's seat, the normal consume path (the mutation drain is NOT here: its one home is the consume-pass head); the same tick rolls the Reconnect waits (R57: a lapse announces once)
 	if (current_game.is_valid()) {
+		current_game->advance_reconnection_waits(); // the input-process tick's visibility duty (R57)
 		const TypedArray<KeshPlayer> players = current_game->get_players();
 		for (int i = 0; i < players.size(); i++) {
 			Ref<KeshPlayer> player = players[i];
 			if (player.is_null()) {
 				continue;
 			}
-			Viewport *seat = player->get_viewport();
-			if (seat == nullptr) {
-				continue; // an unseated Player covers no routing to pump into
-			}
 			Vector<Ref<InputEvent>> ticks;
 			player->collect_pump_ticks(ticks);
 			for (const Ref<InputEvent> &tick : ticks) {
-				seat->push_input(tick, true);
+				Input::get_singleton()->dispatch_kesh(tick, nullptr); // ticks are synthetic input: the null-window rule runs their door, hooks and sweep, and the focus path is skipped (R53)
 			}
 		}
 	}
@@ -1965,6 +1962,7 @@ void SceneTree::set_current_game(const Ref<KeshGame> &p_game) {
 	}
 	const Callable handler = callable_mp(this, &SceneTree::kesh_on_bindings_changed);
 	const Callable loss_handler = callable_mp(this, &SceneTree::kesh_on_input_device_lost);
+	const Callable arrival_handler = callable_mp(this, &SceneTree::kesh_on_input_device_connected);
 	if (current_game.is_valid()) {
 		if (!input->is_connected(KeshInputSignal::input_bindings_changed(), handler)) {
 			input->connect(KeshInputSignal::input_bindings_changed(), handler);
@@ -1972,12 +1970,18 @@ void SceneTree::set_current_game(const Ref<KeshGame> &p_game) {
 		if (!input->is_connected(KeshInputSignal::device_disconnected(), loss_handler)) {
 			input->connect(KeshInputSignal::device_disconnected(), loss_handler); // the Game is the one door from Input's news to the Users
 		}
+		if (!input->is_connected(KeshInputSignal::device_connected(), arrival_handler)) {
+			input->connect(KeshInputSignal::device_connected(), arrival_handler); // the Reconnect lane answers arrival the same one-door way (R56)
+		}
 	} else {
 		if (input->is_connected(KeshInputSignal::input_bindings_changed(), handler)) {
 			input->disconnect(KeshInputSignal::input_bindings_changed(), handler);
 		}
 		if (input->is_connected(KeshInputSignal::device_disconnected(), loss_handler)) {
 			input->disconnect(KeshInputSignal::device_disconnected(), loss_handler);
+		}
+		if (input->is_connected(KeshInputSignal::device_connected(), arrival_handler)) {
+			input->disconnect(KeshInputSignal::device_connected(), arrival_handler);
 		}
 	}
 }
@@ -2000,14 +2004,10 @@ void SceneTree::kesh_on_input_device_lost(const Ref<KeshDeviceInstance> &p_devic
 	}
 }
 
-Viewport *SceneTree::get_player_viewport(const Ref<KeshPlayer> &p_player) const {
-	ERR_FAIL_NULL_V(p_player, nullptr);
-	return p_player->get_viewport();
-}
-
-void SceneTree::set_player_viewport(const Ref<KeshPlayer> &p_player, Viewport *p_viewport) {
-	ERR_FAIL_NULL(p_player);
-	p_player->set_viewport(p_viewport); // Index Exclusivity is enforced in core; scene code only carries the pointer
+void SceneTree::kesh_on_input_device_connected(const Ref<KeshDeviceInstance> &p_device) {
+	if (current_game.is_valid()) {
+		current_game->reconnection_step(p_device); // the Reconnect lane (R56): every Director - the waiting seat re-pairs AT CONNECT, before any press
+	}
 }
 
 bool SceneTree::is_game_tree() const {
@@ -2098,8 +2098,6 @@ void SceneTree::_bind_methods() {
 	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: script-visible game hosting surface
 	ClassDB::bind_method(D_METHOD("get_current_game"), &SceneTree::get_current_game);
 	ClassDB::bind_method(D_METHOD("set_current_game", "game"), &SceneTree::set_current_game);
-	ClassDB::bind_method(D_METHOD("get_player_viewport", "player"), &SceneTree::get_player_viewport);
-	ClassDB::bind_method(D_METHOD("set_player_viewport", "player", "viewport"), &SceneTree::set_player_viewport);
 	// @KESH_CHANGE - END
 	ClassDB::bind_method(D_METHOD("is_multiplayer_poll_enabled"), &SceneTree::is_multiplayer_poll_enabled);
 

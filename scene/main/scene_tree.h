@@ -48,7 +48,6 @@ class InputEvent;
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: the hosted Game and the Players whose Viewport link crosses scene-side
 class KeshDeviceInstance;
 class KeshGame;
-class KeshPlayer;
 // @KESH_CHANGE - END
 class Material;
 class MultiplayerAPI;
@@ -469,20 +468,19 @@ public:
 	void set_multiplayer_poll_enabled(bool p_enabled);
 	bool is_multiplayer_poll_enabled() const;
 
-	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: game hosting surface: the current Game, its swap, and the Viewport link only scene code may cross
+	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: game hosting surface: the current Game and its swap (the Player pairing retired to the Director's view slot, round #7 R54)
 	Ref<KeshGame> get_current_game() const;
 	void set_current_game(const Ref<KeshGame> &p_game);
 	void ensure_current_game(); // used by Main::start, don't use otherwise
 
-	Viewport *get_player_viewport(const Ref<KeshPlayer> &p_player) const; // the Player's applied seat
-	void set_player_viewport(const Ref<KeshPlayer> &p_player, Viewport *p_viewport); // queued; Index Exclusivity applies at the core link
-
 	bool is_game_tree() const;
 	void set_is_game_tree(bool p_is_game_tree); // boot-only door: game mode flags its tree before any Viewport consumes input
 
-	// Input's device_disconnected listener: Device-Loss Deactivation reaches
-	// Users only through the hosted Game, and this tree is the one wire.
+	// Input's device news listeners: Device-Loss Deactivation reaches Users
+	// only through the hosted Game, and this tree is the one wire - the
+	// Reconnect lane (R56) rides the connect half of that news.
 	void kesh_on_input_device_lost(const Ref<KeshDeviceInstance> &p_device);
+	void kesh_on_input_device_connected(const Ref<KeshDeviceInstance> &p_device);
 	// @KESH_CHANGE - END
 
 	static void add_idle_callback(IdleCallback p_callback);
