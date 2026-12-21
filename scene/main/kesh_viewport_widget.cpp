@@ -41,7 +41,7 @@ KeshViewportWidget::KeshViewportWidget() {
 
 void KeshViewportWidget::set_held_viewport(Viewport *p_viewport) {
 	held_viewport_id = (p_viewport != nullptr) ? p_viewport->get_instance_id() : ObjectID();
-	kesh_sync_held_size();
+	sync_held_size();
 }
 
 Viewport *KeshViewportWidget::get_held_viewport() const {
@@ -56,7 +56,7 @@ bool KeshViewportWidget::is_input_pass_through() const {
 	return input_pass_through;
 }
 
-bool KeshViewportWidget::kesh_hand_ui_focus_input(const Ref<InputEvent> &p_event) {
+bool KeshViewportWidget::hand_ui_focus_input(const Ref<InputEvent> &p_event) {
 	if (!is_visible_in_tree() || !is_enabled()) {
 		return false; // a sleeping widget's world view is no chain: the parent's remaining lanes hear as if the widget stood nowhere
 	}
@@ -64,14 +64,14 @@ bool KeshViewportWidget::kesh_hand_ui_focus_input(const Ref<InputEvent> &p_event
 	if (held == nullptr) {
 		return false; // no world view, no hand-off
 	}
-	const bool claimed = held->kesh_focus_path(p_event); // the held chain's own gates (UIInputMode, descent law) decide within
+	const bool claimed = held->routing_focus_path(p_event); // the held chain's own gates (UIInputMode, descent law) decide within
 	if (!claimed && !input_pass_through) {
 		return true; // the widget is a boundary: what its world view refused does not leak back to the parent's lanes
 	}
 	return claimed;
 }
 
-void KeshViewportWidget::kesh_sync_held_size() {
+void KeshViewportWidget::sync_held_size() {
 	// The transform's base duty: the held world view's size follows the widget's
 	// layout. A held Window sizes itself (its canvas IS its Viewport-ness), and a
 	// Control's own canvas needs no sync - only the widget-owned world view does.
@@ -89,7 +89,7 @@ void KeshViewportWidget::_notification(int p_notification) {
 	switch (p_notification) {
 		case NOTIFICATION_ENTER_TREE:
 		case NOTIFICATION_RESIZED:
-			kesh_sync_held_size();
+			sync_held_size();
 			break;
 	}
 }

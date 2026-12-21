@@ -60,7 +60,7 @@ public:
 	bool source_answers_action = false; // the D4-minimal in-pass answer, sampled during the broadcast
 	const char *facade_action = nullptr; // S8d: when set, the seat polls the Input facade mid-pass
 	double facade_value = NAN;
-	bool raw_synthetic = false; // S11: the raw step samples the Injection provenance of the event it answered
+	bool raw_from_device = true; // S11: the raw step samples the Injection provenance of the event it answered
 	// S12b D4 samples: when d4_song names a GAME-filtered Action, the seat asks the
 	// legacy singleton and memberless event copies mid-pass. The answers must come
 	// from the pass context; the global map is never a game-side source.
@@ -122,7 +122,7 @@ public:
 		if (log != nullptr) {
 			log->push_back(vformat("raw:%d", id));
 		}
-		raw_synthetic = p_event.is_valid() && p_event->is_kesh_synthetic(); // the provenance sample (S11)
+		raw_from_device = p_event.is_valid() && p_event->is_from_device(); // the provenance sample (S11)
 		return halt_raw;
 	}
 
@@ -1072,7 +1072,7 @@ static void run_pump_frame(const Ref<KeshPlayer> &p_player) {
 	Vector<Ref<InputEvent>> ticks;
 	p_player->collect_pump_ticks(ticks);
 	for (const Ref<InputEvent> &tick : ticks) {
-		Input::get_singleton()->dispatch_kesh(tick, nullptr);
+		Input::get_singleton()->dispatch_routing_pass(tick, nullptr);
 	}
 }
 
@@ -1375,16 +1375,16 @@ TEST_CASE("[SceneTree][KeshGame] clones shed every Kesh stamp") {
 	// private, never-exported members. The payload properties do ride.
 	const Ref<InputEventKey> key = key_event(42, true);
 	key->set_routing_player(player.ptr());
-	key->set_kesh_pump_repeat(true);
-	key->set_kesh_synthetic(true);
+	key->set_pump_repeat(true);
+	key->set_from_device(false);
 
 	const Ref<InputEventKey> clone = key->duplicate(); // the line_edit.cpp:1044 idiom
 	CHECK(clone->get_keycode() == key->get_keycode()); // the payload rides
 	CHECK(clone->is_pressed());
 	CHECK(clone->get_device() == key->get_device());
 	CHECK(clone->get_routing_player() == nullptr);
-	CHECK_FALSE(clone->is_kesh_pump_repeat());
-	CHECK_FALSE(clone->is_kesh_synthetic());
+	CHECK_FALSE(clone->is_pump_repeat());
+	CHECK(clone->is_from_device()); // the clone sheds the door's stamp: device-born is the reset default
 
 	Ref<InputEventMouseButton> button;
 	button.instantiate();
@@ -1392,16 +1392,16 @@ TEST_CASE("[SceneTree][KeshGame] clones shed every Kesh stamp") {
 	button->set_button_index(MouseButton::LEFT);
 	button->set_pressed(true);
 	button->set_routing_player(player.ptr());
-	button->set_kesh_pump_repeat(true);
-	button->set_kesh_synthetic(true);
+	button->set_pump_repeat(true);
+	button->set_from_device(false);
 
 	Ref<InputEventMouseButton> moved = button->xformed_by(Transform2D()); // the Viewport's own transform clone
 	CHECK(moved->get_routing_player() == nullptr);
-	CHECK_FALSE(moved->is_kesh_pump_repeat());
-	CHECK_FALSE(moved->is_kesh_synthetic());
+	CHECK_FALSE(moved->is_pump_repeat());
+	CHECK(moved->is_from_device());
 
 	// Only the clone sheds: the stamped original keeps its provenance until it dies.
-	CHECK(key->is_kesh_synthetic());
+	CHECK_FALSE(key->is_from_device());
 
 	tree->set_current_game(Ref<KeshGame>());
 	tree->set_is_game_tree(false);
@@ -1957,7 +1957,7 @@ TEST_CASE("[SceneTree][KeshGame] the Injection doors stamp and the hardware lane
 	// push_input is the transport OS arrival rides: through the same route, unstamped (R21).
 	root->push_input(key_event(65, true), true);
 	CHECK(player->is_state_pressed("stamp_song"));
-	CHECK_FALSE(hook->raw_synthetic);
+	CHECK(hook->raw_from_device); // hardware transport: the event answers the device
 	root->push_input(key_event(65, false), true);
 	CHECK_FALSE(player->is_state_pressed("stamp_song"));
 
@@ -1965,14 +1965,14 @@ TEST_CASE("[SceneTree][KeshGame] the Injection doors stamp and the hardware lane
 	Ref<InputEventKey> mine = key_event(65, true);
 	root->dispatch_input(mine);
 	CHECK(player->is_state_pressed("stamp_song")); // the stamp changed nothing: resolution is identical to hardware (R21)
-	CHECK(hook->raw_synthetic);
-	CHECK_FALSE(mine->is_kesh_synthetic());
+	CHECK_FALSE(hook->raw_from_device); // the script door's pass answers no device
+	CHECK(mine->is_from_device()); // and the caller's object still answers the device
 	root->dispatch_input(key_event(65, false));
 	CHECK_FALSE(player->is_state_pressed("stamp_song"));
 
 	// The stamp has no script-side setter to forge it (R21; the inject door's own
 	// stamped-notice leg lives in the player suite, beside the door itself).
-	CHECK_FALSE(mine->has_method("set_kesh_synthetic"));
+	CHECK_FALSE(mine->has_method("set_from_device"));
 	CHECK_FALSE(mine->has_method("set_synthetic"));
 
 	h_hook = Ref<KeshInputRegistration>();

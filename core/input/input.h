@@ -300,10 +300,10 @@ private:
 	KeshDeviceRegistry device_registry;
 	KeshActionRegistry action_registry;
 	KeshInputBindings input_bindings;
-	KeshPlayer *kesh_query_player = nullptr;                      // D4 query context (S8d): set only while a consume pass resolves
-	KeshActionStateTransaction *kesh_query_transaction = nullptr; // the open pass's transaction: its provisional activations read active
-	KeshPassSweep *kesh_pass_sweep = nullptr; // the current event's central sweep results (round #7, R50): replaced at every pass head
-	void _kesh_on_joy_connection_changed(int p_idx, bool p_connected);
+	KeshPlayer *query_player = nullptr;                      // D4 query context (S8d): set only while a consume pass resolves
+	KeshActionStateTransaction *query_transaction = nullptr; // the open pass's transaction: its provisional activations read active
+	KeshPassSweep *pass_sweep = nullptr; // the current event's central sweep results (round #7, R50): replaced at every pass head
+	void on_joy_connection_changed(int p_idx, bool p_connected);
 // @KESH_CHANGE - END
 
 	HashSet<uint32_t> ignored_device_ids;
@@ -491,17 +491,17 @@ public:
 // @KESH_CHANGE - END
 
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: script poll mirrors hosted here (value layer S8d): mid-pass polls route through the resolving Player; a context-less poll is a logged developer error (D4)
-	void set_kesh_query_context(KeshPlayer *p_player, KeshActionStateTransaction *p_transaction); // engine-internal: the Viewport's routing pass and the Player's inject pass
-	KeshPlayer *get_kesh_query_player() const;                      // engine-internal: the open pass's Player (null outside one)
-	KeshActionStateTransaction *get_kesh_query_transaction() const; // engine-internal: the open pass's provisional transaction (null when none is open)
+	void set_query_context(KeshPlayer *p_player, KeshActionStateTransaction *p_transaction); // engine-internal: the Viewport's routing pass and the Player's inject pass
+	KeshPlayer *get_query_player() const;                      // engine-internal: the open pass's Player (null outside one)
+	KeshActionStateTransaction *get_query_transaction() const; // engine-internal: the open pass's provisional transaction (null when none is open)
 	double get_action_value(const StringName &p_action) const;   // the resolving Player's Bool 1/0 or Axis1D composed x
 	Vector2 get_action_vector(const StringName &p_action) const; // the resolving Player's Axis2D composed answer
 	double get_action_axis_value(const StringName &p_action, int p_axis) const; // component read
 // @KESH_CHANGE - END
 
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Central Dispatch seam - the one pass head per event, drain, door and the global sweep included (round #7, R49/R50)
-	bool dispatch_kesh(const Ref<InputEvent> &p_event, Window *p_window); // engine-internal, main thread: opens the pass; the carrier may be null (pump-style head-only passes)
-	KeshPassSweep *get_kesh_pass_sweep() const { return kesh_pass_sweep; } // engine-internal: this event's sweep results for the consume passes; null when no Game ran
+	bool dispatch_routing_pass(const Ref<InputEvent> &p_event, Window *p_window); // engine-internal, main thread: opens the pass; the carrier may be null (pump-style head-only passes)
+	KeshPassSweep *get_pass_sweep() const { return pass_sweep; } // engine-internal: this event's sweep results for the consume passes; null when no Game ran
 // @KESH_CHANGE - END
 
 	Vector3 get_gravity() const;

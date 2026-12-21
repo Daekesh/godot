@@ -714,7 +714,7 @@ public:
 	void set_ui_input_mode(UIInputMode p_ui_input_mode);
 
 	bool is_game_viewport() const; // derived from the tree's game-role flag; only these Viewports take the new consume path
-	bool kesh_focus_path(const Ref<InputEvent> &p_event); // engine-internal: the focus-path callee the central pass calls on the provided Window - the widget hand-off and the focus owner's typing lane (round #7, R52/R53)
+	bool routing_focus_path(const Ref<InputEvent> &p_event); // engine-internal: the focus-path callee the central pass calls on the provided Window - the widget hand-off and the focus owner's typing lane (round #7, R52/R53)
 	bool _is_routing_game_input() const; // engine-internal: the compound game-role predicate shared by the consume gate and the deprecated push_unhandled_input bypass
 	// @KESH_CHANGE - END
 

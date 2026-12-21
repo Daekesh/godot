@@ -107,7 +107,7 @@ bool event_reads_as_repeat(const Ref<InputEvent> &p_event) {
 	if (key.is_valid() && key->is_echo()) {
 		return true;
 	}
-	return p_event->is_kesh_pump_repeat();
+	return p_event->is_pump_repeat();
 }
 
 // The contribution's value from the arriving event and the winning row: pad
@@ -234,7 +234,7 @@ void KeshPlayer::set_user(const Ref<KeshUser> &p_user)
 	if (user.is_valid()) {
 		// The seat listens to its person: device swaps dirty-wake through this
 		// subscription, so a script-side verb needs no Game-side bookkeeping.
-		user_device_changed_callable = callable_mp(this, &KeshPlayer::_kesh_on_user_device_changed);
+		user_device_changed_callable = callable_mp(this, &KeshPlayer::on_user_device_changed);
 		user->connect(KeshUserSignal::input_device_changed(), user_device_changed_callable);
 	}
 	// A re-seated person changes who hears which devices: every Player in
@@ -244,7 +244,7 @@ void KeshPlayer::set_user(const Ref<KeshUser> &p_user)
 	}
 }
 
-void KeshPlayer::_kesh_on_user_device_changed(const Ref<KeshDeviceInstance> &p_device)
+void KeshPlayer::on_user_device_changed(const Ref<KeshDeviceInstance> &p_device)
 {
 	mark_input_dirty();
 	emit_signal(KeshUserSignal::input_device_changed(), p_device);
@@ -422,8 +422,8 @@ double KeshPlayer::get_action_axis_value(const StringName &p_action, int p_axis)
 bool KeshPlayer::is_action_pressed(const StringName &p_action) const
 {
 	const Input *input = Input::get_singleton();
-	const KeshActionStateTransaction *pass = (input != nullptr && input->get_kesh_query_player() == this)
-			? input->get_kesh_query_transaction() : nullptr;
+	const KeshActionStateTransaction *pass = (input != nullptr && input->get_query_player() == this)
+			? input->get_query_transaction() : nullptr;
 
 	if (pass != nullptr && pass->queries_activation(this, p_action)) {
 		return true; // provisional union: an activation committing later this pass reads pressed now
@@ -435,8 +435,8 @@ bool KeshPlayer::is_action_pressed(const StringName &p_action) const
 bool KeshPlayer::is_action_just_pressed(const StringName &p_action) const
 {
 	const Input *input = Input::get_singleton();
-	const KeshActionStateTransaction *pass = (input != nullptr && input->get_kesh_query_player() == this)
-			? input->get_kesh_query_transaction() : nullptr;
+	const KeshActionStateTransaction *pass = (input != nullptr && input->get_query_player() == this)
+			? input->get_query_transaction() : nullptr;
 
 	if (pass != nullptr && pass->queries_activation(this, p_action)) {
 		return true; // an activation provisioned this pass is by definition this frame's press
@@ -769,8 +769,8 @@ void KeshPlayer::collect_pump_ticks(Vector<Ref<InputEvent>> &r_ticks)
 		last_pump_values.insert(source, value);
 
 		Ref<InputEventJoypadMotion> tick = InputEventJoypadMotion::create_reference(axis, value, pad);
-		tick->set_kesh_pump_repeat(still); // the pump lane's own stamp: first sighting and any moved value stay fresh
-		tick->set_kesh_synthetic(true); // R21: the engine pump is an Injection too - ticks are born stamped
+		tick->set_pump_repeat(still); // the pump lane's own stamp: first sighting and any moved value stay fresh
+		tick->set_from_device(false); // R21: the engine pump is an Injection too - its ticks answer no device
 		r_ticks.push_back(tick);
 	}
 }
@@ -784,21 +784,21 @@ void KeshPlayer::inject_input_event(const Ref<InputEvent> &p_event) {
 	game->drain_pending_player_mutations(); // an inject pass is a consume pass: the drain-at-head law rides unchanged
 
 	Ref<InputEvent> injected = p_event->duplicate();
-	injected->set_kesh_synthetic(true); // R21: the door stamps its own pass, never the caller's object
+	injected->set_from_device(false); // R21: the door stamps its own pass, never the caller's object
 
 	Input *input = Input::get_singleton(); // the D4 facade lane rides only when Input exists (the core test context runs without it)
 	struct QueryContextScope { // the D4 lane's discipline mirrors the route's: every exit clears it
 		Input *input = nullptr;
 		~QueryContextScope() {
 			if (input != nullptr) {
-				input->set_kesh_query_context(nullptr, nullptr);
+				input->set_query_context(nullptr, nullptr);
 			}
 		}
 	} query_context_scope{ input };
 
 	KeshActionStateTransaction transaction;
 	if (input != nullptr) {
-		input->set_kesh_query_context(this, &transaction); // provisional reads answer at this door too (S8d lane)
+		input->set_query_context(this, &transaction); // provisional reads answer at this door too (S8d lane)
 	}
 	injected->set_routing_player(this); // the copy dies with the pass: the stamped context never outlives it
 

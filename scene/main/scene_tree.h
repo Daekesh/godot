@@ -294,7 +294,7 @@ private:
 
 	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: the one Game this tree hosts; swap retires its Players, Users survive process-wide
 	Ref<KeshGame> current_game;
-	void kesh_on_bindings_changed(); // wakes the hosted Game when stored bindings move
+	void on_input_bindings_changed(); // wakes the hosted Game when stored bindings move
 	bool game_tree = false; // this tree runs game role: its Viewports take the new input pipeline (Main::start sets it once in game mode)
 	// @KESH_CHANGE - END
 
@@ -479,8 +479,8 @@ public:
 	// Input's device news listeners: Device-Loss Deactivation reaches Users
 	// only through the hosted Game, and this tree is the one wire - the
 	// Reconnect lane (R56) rides the connect half of that news.
-	void kesh_on_input_device_lost(const Ref<KeshDeviceInstance> &p_device);
-	void kesh_on_input_device_connected(const Ref<KeshDeviceInstance> &p_device);
+	void on_input_device_lost(const Ref<KeshDeviceInstance> &p_device);
+	void on_input_device_connected(const Ref<KeshDeviceInstance> &p_device);
 	// @KESH_CHANGE - END
 
 	static void add_idle_callback(IdleCallback p_callback);

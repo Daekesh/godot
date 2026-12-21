@@ -52,7 +52,7 @@ KeshPlayer *query_player_for(const InputEvent *p_event) { // the routing member 
 	if (KeshPlayer *routed = p_event->get_routing_player()) {
 		return routed;
 	}
-	return Input::get_singleton() != nullptr ? Input::get_singleton()->get_kesh_query_player() : nullptr;
+	return Input::get_singleton() != nullptr ? Input::get_singleton()->get_query_player() : nullptr;
 }
 
 bool ui_eligible(const StringName &p_action) { // R5: a GAME-only Action never answers on the GUI path
@@ -199,8 +199,8 @@ void InputEvent::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("is_echo"), &InputEvent::is_echo);
 
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: R21 provenance eye and the pump's repeat eye - read-only from scripts by design: no setter is ever bound
-	ClassDB::bind_method(D_METHOD("is_synthetic"), &InputEvent::is_kesh_synthetic);
-	ClassDB::bind_method(D_METHOD("is_repeat"), &InputEvent::is_kesh_pump_repeat);
+	ClassDB::bind_method(D_METHOD("is_from_device"), &InputEvent::is_from_device);
+	ClassDB::bind_method(D_METHOD("is_repeat"), &InputEvent::is_pump_repeat);
 // @KESH_CHANGE - END
 
 	ClassDB::bind_method(D_METHOD("as_text"), &InputEvent::as_text);

@@ -3578,11 +3578,11 @@ void Viewport::push_input(RequiredParam<InputEvent> p_event, bool p_local_coords
 			event_count++;
 			return; // round #7, R53: a Viewport under a Window holds no dispatch of its own - the chain's hand-off calls its focus-path callee directly, nothing else feeds it - and the legacy lanes stay dead on it
 		}
-		if (!ev->is_kesh_pass_head_run()) {
-			if (Input::get_singleton()->dispatch_kesh(ev, get_window())) { // raw pushes are doors onto the central pass
+		if (!ev->is_pass_head_run()) {
+			if (Input::get_singleton()->dispatch_routing_pass(ev, get_window())) { // raw pushes are doors onto the central pass
 				set_input_as_handled();
 			}
-		} else if (get_instance_id() != ev->get_kesh_pass_carrier() && kesh_focus_path(ev)) {
+		} else if (get_instance_id() != ev->get_pass_carrier() && routing_focus_path(ev)) {
 			set_input_as_handled(); // the pass already ran: this Window was fed by another tower's chain, and its own focus path answers
 		}
 		event_count++;
@@ -4118,7 +4118,7 @@ bool Viewport::_is_routing_game_input() const {
 // post-UI and post-game table and the dispatcher is its only caller - the
 // per-Viewport seats and their delegations retired at T6 (R51).
 
-bool Viewport::kesh_focus_path(const Ref<InputEvent> &p_event) {
+bool Viewport::routing_focus_path(const Ref<InputEvent> &p_event) {
 	// The focus-path callee (round #7, R52/R53): the central pass calls this on
 	// the provided Window only - the widget hand-off descends into widget-owned
 	// world views, then the keyboard focus owner's typing lane answers what the
@@ -4133,7 +4133,7 @@ bool Viewport::kesh_focus_path(const Ref<InputEvent> &p_event) {
 	// this Viewport's internally focused widget holds a Viewport, the hand-off
 	// descends into its chain - the widget forwards, the mode gates inside.
 	if (KeshViewportWidget *carrier = Object::cast_to<KeshViewportWidget>(gui_get_focus_owner())) {
-		if (carrier->kesh_hand_ui_focus_input(p_event)) {
+		if (carrier->hand_ui_focus_input(p_event)) {
 			p_event->set_routing_player(nullptr);
 			return true; // the child chain consumed (or the widget's boundary gate closed): the halt propagates outward
 		}

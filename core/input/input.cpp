@@ -430,14 +430,14 @@ bool Input::is_joy_button_pressed(int p_device, JoyButton p_button) const {
 }
 
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #D4 - BEGIN: the D4 lane - while a consume pass is open the pass Player's Action State answers the legacy singleton queries; reading the global map mid-pass is the split-brain this system exists to kill
-static bool _kesh_lane_active(KeshPlayer *p_player, const KeshActionStateTransaction *p_pass, const StringName &p_action) {
+static bool lane_active(KeshPlayer *p_player, const KeshActionStateTransaction *p_pass, const StringName &p_action) {
 	if (p_pass != nullptr && p_pass->queries_activation(p_player, p_action)) {
 		return true; // provisional union: an activation committing later this pass reads pressed now
 	}
 	return p_player->is_state_pressed(p_action);
 }
 
-static bool _kesh_lane_just_pressed(KeshPlayer *p_player, const KeshActionStateTransaction *p_pass, const StringName &p_action) {
+static bool lane_just_pressed(KeshPlayer *p_player, const KeshActionStateTransaction *p_pass, const StringName &p_action) {
 	if (p_pass != nullptr && p_pass->queries_activation(p_player, p_action)) {
 		return true; // an activation provisioned this pass is by definition this frame's press
 	}
@@ -445,15 +445,15 @@ static bool _kesh_lane_just_pressed(KeshPlayer *p_player, const KeshActionStateT
 	return state != nullptr && state->is_just_pressed(Engine::get_singleton()->get_frames_drawn());
 }
 
-static bool _kesh_lane_just_released(KeshPlayer *p_player, const StringName &p_action) {
+static bool lane_just_released(KeshPlayer *p_player, const StringName &p_action) {
 	const KeshActionState *state = p_player->find_action_state(p_action);
 	return state != nullptr && state->is_just_released(Engine::get_singleton()->get_frames_drawn());
 }
 
 // Exact-match is moot in every lane here: a Kesh press exists only if a fully
 // matched chord caused it, so there is no half-matched state to distinguish.
-static double _kesh_lane_strength(KeshPlayer *p_player, const KeshActionStateTransaction *p_pass, const StringName &p_action) {
-	if (!_kesh_lane_active(p_player, p_pass, p_action)) {
+static double lane_strength(KeshPlayer *p_player, const KeshActionStateTransaction *p_pass, const StringName &p_action) {
+	if (!lane_active(p_player, p_pass, p_action)) {
 		return 0.0;
 	}
 	const KeshActionState *state = p_player->find_action_state(p_action);
@@ -482,8 +482,8 @@ static void _kesh_report_dropped_action_write() {
 
 bool Input::is_action_pressed(const StringName &p_action, bool p_exact) const {
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #D4 - BEGIN: mid-pass the pass Player answers; the global map would be a split-brain read
-	if (KeshPlayer *ctx = kesh_query_player) {
-		return !disable_input && _kesh_lane_active(ctx, kesh_query_transaction, p_action);
+	if (KeshPlayer *ctx = query_player) {
+		return !disable_input && lane_active(ctx, query_transaction, p_action);
 	}
 // @KESH_CHANGE - END
 	ERR_FAIL_COND_V_MSG(!InputMap::get_singleton()->has_action(p_action), false, InputMap::get_singleton()->suggest_actions(p_action));
@@ -502,8 +502,8 @@ bool Input::is_action_pressed(const StringName &p_action, bool p_exact) const {
 
 bool Input::is_action_just_pressed(const StringName &p_action, bool p_exact) const {
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #D4 - BEGIN: the pass's own frame stamp answers mid-pass; legacy frame semantics collapse onto the single Kesh transition clock
-	if (KeshPlayer *ctx = kesh_query_player) {
-		return !disable_input && _kesh_lane_just_pressed(ctx, kesh_query_transaction, p_action);
+	if (KeshPlayer *ctx = query_player) {
+		return !disable_input && lane_just_pressed(ctx, query_transaction, p_action);
 	}
 // @KESH_CHANGE - END
 	ERR_FAIL_COND_V_MSG(!InputMap::get_singleton()->has_action(p_action), false, InputMap::get_singleton()->suggest_actions(p_action));
@@ -533,9 +533,9 @@ bool Input::is_action_just_pressed(const StringName &p_action, bool p_exact) con
 
 bool Input::is_action_just_pressed_by_event(const StringName &p_action, RequiredParam<InputEvent> p_event, bool p_exact) const {
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #D4 - BEGIN: mid-pass the event resolves against the pass Player and the pass's frame stamp answers; a null event fails like upstream
-	if (KeshPlayer *ctx = kesh_query_player) {
+	if (KeshPlayer *ctx = query_player) {
 		EXTRACT_PARAM_OR_FAIL_V(ctx_event, p_event, false);
-		return !disable_input && ctx->resolves_event_to(ctx_event, p_action) && _kesh_lane_just_pressed(ctx, kesh_query_transaction, p_action);
+		return !disable_input && ctx->resolves_event_to(ctx_event, p_action) && lane_just_pressed(ctx, query_transaction, p_action);
 	}
 // @KESH_CHANGE - END
 	ERR_FAIL_COND_V_MSG(!InputMap::get_singleton()->has_action(p_action), false, InputMap::get_singleton()->suggest_actions(p_action));
@@ -570,8 +570,8 @@ bool Input::is_action_just_pressed_by_event(const StringName &p_action, Required
 
 bool Input::is_action_just_released(const StringName &p_action, bool p_exact) const {
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #D4 - BEGIN: release bypasses the transaction (it is information, never contended): the state's transition stamp answers
-	if (KeshPlayer *ctx = kesh_query_player) {
-		return !disable_input && _kesh_lane_just_released(ctx, p_action);
+	if (KeshPlayer *ctx = query_player) {
+		return !disable_input && lane_just_released(ctx, p_action);
 	}
 // @KESH_CHANGE - END
 	ERR_FAIL_COND_V_MSG(!InputMap::get_singleton()->has_action(p_action), false, InputMap::get_singleton()->suggest_actions(p_action));
@@ -601,9 +601,9 @@ bool Input::is_action_just_released(const StringName &p_action, bool p_exact) co
 
 bool Input::is_action_just_released_by_event(const StringName &p_action, RequiredParam<InputEvent> p_event, bool p_exact) const {
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #D4 - BEGIN: mid-pass the event resolves against the pass Player and the state's transition stamp answers; a null event fails like upstream
-	if (KeshPlayer *ctx = kesh_query_player) {
+	if (KeshPlayer *ctx = query_player) {
 		EXTRACT_PARAM_OR_FAIL_V(ctx_event, p_event, false);
-		return !disable_input && ctx->resolves_event_to(ctx_event, p_action) && _kesh_lane_just_released(ctx, p_action);
+		return !disable_input && ctx->resolves_event_to(ctx_event, p_action) && lane_just_released(ctx, p_action);
 	}
 // @KESH_CHANGE - END
 	ERR_FAIL_COND_V_MSG(!InputMap::get_singleton()->has_action(p_action), false, InputMap::get_singleton()->suggest_actions(p_action));
@@ -638,8 +638,8 @@ bool Input::is_action_just_released_by_event(const StringName &p_action, Require
 
 float Input::get_action_strength(const StringName &p_action, bool p_exact) const {
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #D4 - BEGIN: mid-pass the pass Player's raw composed magnitude answers (strength is the active-state value; RAW per R23)
-	if (KeshPlayer *ctx = kesh_query_player) {
-		return !disable_input ? (float)_kesh_lane_strength(ctx, kesh_query_transaction, p_action) : 0.0f;
+	if (KeshPlayer *ctx = query_player) {
+		return !disable_input ? (float)lane_strength(ctx, query_transaction, p_action) : 0.0f;
 	}
 // @KESH_CHANGE - END
 	ERR_FAIL_COND_V_MSG(!InputMap::get_singleton()->has_action(p_action), 0.0, InputMap::get_singleton()->suggest_actions(p_action));
@@ -662,8 +662,8 @@ float Input::get_action_strength(const StringName &p_action, bool p_exact) const
 
 float Input::get_action_raw_strength(const StringName &p_action, bool p_exact) const {
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #D4 - BEGIN: same answer as get_action_strength - Kesh composes once, so raw and composed share the stored value
-	if (KeshPlayer *ctx = kesh_query_player) {
-		return !disable_input ? (float)_kesh_lane_strength(ctx, kesh_query_transaction, p_action) : 0.0f;
+	if (KeshPlayer *ctx = query_player) {
+		return !disable_input ? (float)lane_strength(ctx, query_transaction, p_action) : 0.0f;
 	}
 // @KESH_CHANGE - END
 	ERR_FAIL_COND_V_MSG(!InputMap::get_singleton()->has_action(p_action), 0.0, InputMap::get_singleton()->suggest_actions(p_action));
@@ -872,7 +872,7 @@ KeshDeviceRegistry &Input::get_device_registry() {
 	return device_registry;
 }
 
-void Input::_kesh_on_joy_connection_changed(int p_idx, bool p_connected) {
+void Input::on_joy_connection_changed(int p_idx, bool p_connected) {
 	// Deferred slot of the thread-safe funnel, so main thread here; the
 	// registry is only ever mutated from this lane.
 	if (p_connected) {
@@ -1009,62 +1009,62 @@ void Input::restore_action_list_defaults(const Ref<KeshActionList> &p_list) {
 // @KESH_CHANGE - END
 
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: script poll mirrors and the D4 query context (value layer S8d)
-void Input::set_kesh_query_context(KeshPlayer *p_player, KeshActionStateTransaction *p_transaction) {
+void Input::set_query_context(KeshPlayer *p_player, KeshActionStateTransaction *p_transaction) {
 	// All-or-nothing: the value lanes deref the transaction whenever a Player is
 	// pinned, so a half-set context is refused here rather than read downstream.
 	ERR_FAIL_COND_MSG((p_player == nullptr) != (p_transaction == nullptr),
 			"The Kesh query context sets a Player and its transaction together: pass both or neither.");
-	kesh_query_player = p_player;
-	kesh_query_transaction = p_transaction;
+	query_player = p_player;
+	query_transaction = p_transaction;
 }
 
-KeshPlayer *Input::get_kesh_query_player() const {
-	return kesh_query_player;
+KeshPlayer *Input::get_query_player() const {
+	return query_player;
 }
 
-KeshActionStateTransaction *Input::get_kesh_query_transaction() const {
-	return kesh_query_transaction;
+KeshActionStateTransaction *Input::get_query_transaction() const {
+	return query_transaction;
 }
 
 double Input::get_action_value(const StringName &p_action) const {
-	if (kesh_query_player == nullptr) {
+	if (query_player == nullptr) {
 		ERR_PRINT(vformat("Input::get_action_value('%s'): no routing pass is resolving a Player, so no context answers the poll; NAN is returned and never a lying 0. Poll the Action through its KeshPlayer mirror.", String(p_action)));
 		return NAN;
 	}
-	return kesh_query_player->get_pass_action_value(p_action, *kesh_query_transaction);
+	return query_player->get_pass_action_value(p_action, *query_transaction);
 }
 
 Vector2 Input::get_action_vector(const StringName &p_action) const {
-	if (kesh_query_player == nullptr) {
+	if (query_player == nullptr) {
 		ERR_PRINT(vformat("Input::get_action_vector('%s'): no routing pass is resolving a Player, so no context answers the poll; NAN is returned and never a lying zero vector. Poll the Action through its KeshPlayer mirror.", String(p_action)));
 		return Vector2(NAN, NAN);
 	}
-	return kesh_query_player->get_pass_action_vector(p_action, *kesh_query_transaction);
+	return query_player->get_pass_action_vector(p_action, *query_transaction);
 }
 
 double Input::get_action_axis_value(const StringName &p_action, int p_axis) const {
-	if (kesh_query_player == nullptr) {
+	if (query_player == nullptr) {
 		ERR_PRINT(vformat("Input::get_action_axis_value('%s', %d): no routing pass is resolving a Player, so no context answers the poll; NAN is returned and never a lying 0. Poll the Action through its KeshPlayer mirror.", String(p_action), p_axis));
 		return NAN;
 	}
-	return kesh_query_player->get_pass_action_axis_value(p_action, p_axis, *kesh_query_transaction);
+	return query_player->get_pass_action_axis_value(p_action, p_axis, *query_transaction);
 }
 // @KESH_CHANGE - END
 
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Central Dispatch - the Routing Sequence's one home: drain, door, global hooks, focus path, sweep, legs, barrier, Commit and broadcast run here as the pass's single body (round #7, R49-R53)
-bool Input::dispatch_kesh(const Ref<InputEvent> &p_event, Window *p_window) {
+bool Input::dispatch_routing_pass(const Ref<InputEvent> &p_event, Window *p_window) {
 	ERR_FAIL_COND_V_MSG(p_event.is_null(), false, "Central Dispatch needs a real event to open a pass.");
-	if (p_event->is_kesh_pass_head_run()) {
+	if (p_event->is_pass_head_run()) {
 		return false; // event-object identity (R49): one central pass per event. A stamped re-entry is
 					  // a chain-fed arrival answered by the receiving tower's focus path, not a second pass.
 	}
-	p_event->set_kesh_pass_head_run(true);
-	p_event->set_kesh_pass_carrier((p_window != nullptr) ? p_window->get_instance_id() : ObjectID());
+	p_event->set_pass_head_run(true);
+	p_event->set_pass_carrier((p_window != nullptr) ? p_window->get_instance_id() : ObjectID());
 
 	SceneTree *tree = (p_window != nullptr) ? p_window->get_tree() : SceneTree::get_singleton();
 	if (tree == nullptr) {
-		memdelete(kesh_pass_sweep);
-		kesh_pass_sweep = nullptr; // no tree: nothing to drain, no Director to ask, and the last event's sweep is retired
+		memdelete(pass_sweep);
+		pass_sweep = nullptr; // no tree: nothing to drain, no Director to ask, and the last event's sweep is retired
 		return false;
 	}
 
@@ -1081,9 +1081,9 @@ bool Input::dispatch_kesh(const Ref<InputEvent> &p_event, Window *p_window) {
 		}
 	}
 
-	memdelete(kesh_pass_sweep);
+	memdelete(pass_sweep);
 	KeshPassSweep *const sweep = memnew(KeshPassSweep);
-	kesh_pass_sweep = sweep;
+	pass_sweep = sweep;
 
 	// The global sweep (round #7, R50): the seated Players are visited EXACTLY
 	// ONCE, whatever links or Windows exist - the device filter replaces every
@@ -1104,7 +1104,7 @@ bool Input::dispatch_kesh(const Ref<InputEvent> &p_event, Window *p_window) {
 				continue; // the device filter: this seat does not answer to the arriving Index
 			}
 			p_event->set_routing_player(player.ptr());
-			set_kesh_query_context(player.ptr(), &sweep->transaction); // the D4 query context rides the sweep (S8d)
+			set_query_context(player.ptr(), &sweep->transaction); // the D4 query context rides the sweep (S8d)
 			for (const Ref<KeshActionEvent> &action_event : player->resolve_event(p_event, sweep->transaction)) {
 				sweep->action_events.push_back(action_event);
 			}
@@ -1130,7 +1130,7 @@ bool Input::dispatch_kesh(const Ref<InputEvent> &p_event, Window *p_window) {
 		// is seated (R53's finder); with none, the Window's canvas - its
 		// Viewport-ness - is the chain's root, which is the same chain.
 		KeshWindowWidget *widget = KeshWindowWidget::find_for(p_window);
-		consumed = (widget != nullptr) ? widget->kesh_hand_ui_focus_input(p_event) : p_window->kesh_focus_path(p_event);
+		consumed = (widget != nullptr) ? widget->hand_ui_focus_input(p_event) : p_window->routing_focus_path(p_event);
 	}
 	if (!consumed && hooks != nullptr && hooks->dispatch_raw(KeshInputSeat::POST_UI_HOOK, p_event, p_window)) {
 		consumed = true; // a post hook halted the event (R51)
@@ -1162,7 +1162,7 @@ bool Input::dispatch_kesh(const Ref<InputEvent> &p_event, Window *p_window) {
 				const Ref<KeshPlayer> owner = action_event->get_player();
 				if (owner.is_valid()) {
 					// several swept Players leave the last one pinned: re-pin so polls answer from this event's Player
-					set_kesh_query_context(owner.ptr(), &sweep->transaction);
+					set_query_context(owner.ptr(), &sweep->transaction);
 				}
 				// The window's Action leg is the GLOBAL hook seats: the
 				// per-Viewport focus-chain seat retired with R51 - the widget
@@ -1207,7 +1207,7 @@ bool Input::dispatch_kesh(const Ref<InputEvent> &p_event, Window *p_window) {
 				}
 				const Ref<KeshPlayer> player = action_event->get_player();
 				if (player.is_valid() && !player->is_game_input_disabled()) {
-					set_kesh_query_context(player.ptr(), &sweep->transaction); // broadcast polls answer from the announcing Player, never a sibling
+					set_query_context(player.ptr(), &sweep->transaction); // broadcast polls answer from the announcing Player, never a sibling
 					player->broadcast_notify(action_event); // shotgun broadcast; the holder already marked an answered event
 				}
 			}
@@ -1215,7 +1215,7 @@ bool Input::dispatch_kesh(const Ref<InputEvent> &p_event, Window *p_window) {
 	}
 
 	p_event->set_routing_player(nullptr);
-	set_kesh_query_context(nullptr, nullptr); // the D4-minimal context lives exactly as long as the pass
+	set_query_context(nullptr, nullptr); // the D4-minimal context lives exactly as long as the pass
 
 	return consumed || !sweep->action_events.is_empty(); // even a no-op Action Event consumes, per Window
 }
@@ -1974,7 +1974,7 @@ Point2 Input::warp_mouse_motion(const Ref<InputEventMouseMotion> &p_motion, cons
 
 void Input::action_press(const StringName &p_action, float p_strength) {
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #D4 - BEGIN: a mid-pass write to the global map is the split-brain; the write is dropped (Action State is written by Resolution and Injection only)
-	if (kesh_query_player != nullptr) {
+	if (query_player != nullptr) {
 		_kesh_report_dropped_action_write();
 		return;
 	}
@@ -1998,7 +1998,7 @@ void Input::action_press(const StringName &p_action, float p_strength) {
 
 void Input::action_release(const StringName &p_action) {
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #D4 - BEGIN: a mid-pass write to the global map is the split-brain; the write is dropped (Action State is written by Resolution and Injection only)
-	if (kesh_query_player != nullptr) {
+	if (query_player != nullptr) {
 		_kesh_report_dropped_action_write();
 		return;
 	}
@@ -2981,12 +2981,12 @@ Input::Input() {
 	GLOBAL_DEF("kesh_input/action_scan_dirs", PackedStringArray());
 // @KESH_CHANGE - END
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: device lifecycle rides the legacy funnel's deferred emit to reach the main thread
-	connect(SNAME("joy_connection_changed"), callable_mp(this, &Input::_kesh_on_joy_connection_changed), CONNECT_DEFERRED);
+	connect(SNAME("joy_connection_changed"), callable_mp(this, &Input::on_joy_connection_changed), CONNECT_DEFERRED);
 // @KESH_CHANGE - END
 }
 
 Input::~Input() {
-	memdelete(kesh_pass_sweep); // the last event's central sweep (round #7): the center owns that pointer until the next head
+	memdelete(pass_sweep); // the last event's central sweep (round #7): the center owns that pointer until the next head
 	singleton = nullptr;
 }
 

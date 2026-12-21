@@ -61,14 +61,14 @@ class InputEvent : public Resource {
 	ObjectID kesh_routing_player;
 // @KESH_CHANGE - END
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Frame Refresh pump tick carries its stillness verdict (R19)
-	bool kesh_pump_repeat = false;
+	bool pump_repeat = false;
 // @KESH_CHANGE - END
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Synthetic provenance stamp (R21) - born only at the Injection doors (pump, dispatch, inject); OS arrival never bears it and scripts cannot forge it; grants no routing privilege - resolve, commit and Fresh Press are identical to hardware
-	bool kesh_synthetic = false;
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Provenance stamp (R21) - every event is device-born; only the Injection doors (pump, dispatch, inject) stamp otherwise, OS arrival never loses it and scripts cannot forge the loss; grants no routing privilege - resolve, commit and Fresh Press are identical to hardware
+	bool from_device = true;
 // @KESH_CHANGE - END
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Central Dispatch pass stamps - one central pass per event object, and the carrier stamp marks the Window that ran it, so a stamped push into a different tower is a chain-fed entry answered by that tower's focus path (round #7, R49/R53)
-	bool kesh_pass_head_run = false;
-	ObjectID kesh_pass_carrier;
+	bool pass_head_run = false;
+	ObjectID pass_carrier;
 // @KESH_CHANGE - END
 
 protected:
@@ -94,18 +94,18 @@ public:
 	KeshPlayer *get_routing_player() const;              // null outside the new consume path; the full routing context arrives with the action-state layer
 // @KESH_CHANGE - END
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: pump repeat-marker - the Frame Refresh pump's own lane stamps it (engine-internal setter; the script eye is read-only, bound as is_repeat); survives no clone - the clone audit is S12's
-	void set_kesh_pump_repeat(bool p_repeat) { kesh_pump_repeat = p_repeat; }
-	bool is_kesh_pump_repeat() const { return kesh_pump_repeat; }
+	void set_pump_repeat(bool p_repeat) { pump_repeat = p_repeat; }
+	bool is_pump_repeat() const { return pump_repeat; }
 // @KESH_CHANGE - END
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Synthetic eye - engine-internal setter (the doors stamp), the script eye bound read-only as is_synthetic; a clone never carries the stamp - the door restamps what it routes, so handing an OS event to a door cannot smuggle provenance into the hardware lanes
-	void set_kesh_synthetic(bool p_synthetic) { kesh_synthetic = p_synthetic; }
-	bool is_kesh_synthetic() const { return kesh_synthetic; }
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Provenance eye - engine-internal setter (the doors stamp away from the device), the script eye bound read-only as is_from_device; a clone never carries the stamp - the door restamps what it routes, so handing an OS event to a door cannot smuggle provenance into the hardware lanes
+	void set_from_device(bool p_from_device) { from_device = p_from_device; }
+	bool is_from_device() const { return from_device; }
 // @KESH_CHANGE - END
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: pass-head eye - Central Dispatch stamps it as it runs (engine-internal) together with the carrier Window, so later entries for the same event skip the pass and a stamped push into another tower reads as chain-fed (round #7, R49/R53)
-	void set_kesh_pass_head_run(bool p_run) { kesh_pass_head_run = p_run; }
-	bool is_kesh_pass_head_run() const { return kesh_pass_head_run; }
-	void set_kesh_pass_carrier(ObjectID p_carrier) { kesh_pass_carrier = p_carrier; }
-	ObjectID get_kesh_pass_carrier() const { return kesh_pass_carrier; }
+	void set_pass_head_run(bool p_run) { pass_head_run = p_run; }
+	bool is_pass_head_run() const { return pass_head_run; }
+	void set_pass_carrier(ObjectID p_carrier) { pass_carrier = p_carrier; }
+	ObjectID get_pass_carrier() const { return pass_carrier; }
 // @KESH_CHANGE - END
 
 	bool is_action(const StringName &p_action, bool p_exact_match = false) const;

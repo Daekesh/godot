@@ -703,7 +703,7 @@ bool SceneTree::process(double p_time) {
 			Vector<Ref<InputEvent>> ticks;
 			player->collect_pump_ticks(ticks);
 			for (const Ref<InputEvent> &tick : ticks) {
-				Input::get_singleton()->dispatch_kesh(tick, nullptr); // ticks are synthetic input: the null-window rule runs their door, hooks and sweep, and the focus path is skipped (R53)
+				Input::get_singleton()->dispatch_routing_pass(tick, nullptr); // ticks are synthetic input: the null-window rule runs their door, hooks and sweep, and the focus path is skipped (R53)
 			}
 		}
 	}
@@ -1960,9 +1960,9 @@ void SceneTree::set_current_game(const Ref<KeshGame> &p_game) {
 	if (input == nullptr) {
 		return; // no config layer yet, so nothing can wake the tower this early
 	}
-	const Callable handler = callable_mp(this, &SceneTree::kesh_on_bindings_changed);
-	const Callable loss_handler = callable_mp(this, &SceneTree::kesh_on_input_device_lost);
-	const Callable arrival_handler = callable_mp(this, &SceneTree::kesh_on_input_device_connected);
+	const Callable handler = callable_mp(this, &SceneTree::on_input_bindings_changed);
+	const Callable loss_handler = callable_mp(this, &SceneTree::on_input_device_lost);
+	const Callable arrival_handler = callable_mp(this, &SceneTree::on_input_device_connected);
 	if (current_game.is_valid()) {
 		if (!input->is_connected(KeshInputSignal::input_bindings_changed(), handler)) {
 			input->connect(KeshInputSignal::input_bindings_changed(), handler);
@@ -1992,19 +1992,19 @@ void SceneTree::ensure_current_game() {
 	}
 }
 
-void SceneTree::kesh_on_bindings_changed() {
+void SceneTree::on_input_bindings_changed() {
 	if (current_game.is_valid()) {
 		current_game->mark_all_input_dirty();
 	}
 }
 
-void SceneTree::kesh_on_input_device_lost(const Ref<KeshDeviceInstance> &p_device) {
+void SceneTree::on_input_device_lost(const Ref<KeshDeviceInstance> &p_device) {
 	if (current_game.is_valid()) {
 		current_game->handle_device_lost(p_device); // Device-Loss Deactivation and its Join Pending cleanup live in the Game
 	}
 }
 
-void SceneTree::kesh_on_input_device_connected(const Ref<KeshDeviceInstance> &p_device) {
+void SceneTree::on_input_device_connected(const Ref<KeshDeviceInstance> &p_device) {
 	if (current_game.is_valid()) {
 		current_game->device_reconnection_step(p_device); // the Reconnect lane (R56): every Director - the waiting seat re-pairs AT CONNECT, before any press
 	}
@@ -2370,8 +2370,8 @@ SceneTree::SceneTree() {
 SceneTree::~SceneTree() {
 	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: the Input singleton must not outlive this tree holding a Callable bound to it
 	Input *input = Input::get_singleton();
-	if (input != nullptr && input->is_connected(KeshInputSignal::input_bindings_changed(), callable_mp(this, &SceneTree::kesh_on_bindings_changed))) {
-		input->disconnect(KeshInputSignal::input_bindings_changed(), callable_mp(this, &SceneTree::kesh_on_bindings_changed));
+	if (input != nullptr && input->is_connected(KeshInputSignal::input_bindings_changed(), callable_mp(this, &SceneTree::on_input_bindings_changed))) {
+		input->disconnect(KeshInputSignal::input_bindings_changed(), callable_mp(this, &SceneTree::on_input_bindings_changed));
 	}
 	// @KESH_CHANGE - END
 

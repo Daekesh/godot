@@ -256,11 +256,11 @@ TEST_CASE("[SceneTree][KeshGame] the null window opens a pass that never touches
 	root->push_input(key_event(65, false), true); // the warm-up release
 
 	const Ref<InputEventKey> press = key_event(65, true);
-	CHECK(Input::get_singleton()->dispatch_kesh(press, nullptr)); // the game leg ran: resolution and broadcast stand with no carrier
+	CHECK(Input::get_singleton()->dispatch_routing_pass(press, nullptr)); // the game leg ran: resolution and broadcast stand with no carrier
 	CHECK(line->get_text() == String()); // the focus path alone was skipped - nothing typed
 	CHECK(player->is_state_pressed("type_song"));
 
-	CHECK_FALSE(Input::get_singleton()->dispatch_kesh(press, root)); // the same object is spent: a carrier cannot re-open its pass
+	CHECK_FALSE(Input::get_singleton()->dispatch_routing_pass(press, root)); // the same object is spent: a carrier cannot re-open its pass
 	CHECK(line->get_text() == String());
 
 	const Ref<InputEventKey> fresh = key_event(65, true);

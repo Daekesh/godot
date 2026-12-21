@@ -18,7 +18,7 @@
 				Stacks [param action_list] at [param priority] and returns the stack entry. The list must already be registered with [method Input.register_action_list]. Higher priority wins chord conflicts on this Player. Queued: applied at the head of the next consume pass.
 			</description>
 		</method>
-		<method name="add_notify_consumer">
+		<method name="add_game_notify_consumer">
 			<return type="KeshInputRegistration" />
 			<param index="0" name="consumer" type="KeshInputConsumer" />
 			<param index="1" name="priority" type="int" />
@@ -73,11 +73,11 @@
 				[code]true[/code] while [param action_list] is on this Player's stack (a queued add counts once a pass has applied it).
 			</description>
 		</method>
-		<method name="inject_event">
+		<method name="inject_input_event">
 			<return type="void" />
 			<param index="0" name="event" type="InputEvent" />
 			<description>
-				Runs [param event] through this Player's resolution as the scripted injection door: the pass is stamped synthetic and every Action Event it produces carries the event as provenance (see [method KeshActionEvent.get_source_event]). Legacy input state is untouched. Returns whether the Player consumed the event.
+				Runs [param event] through this Player's resolution as the scripted injection door: the carried pass answers no device (see [method InputEvent.is_from_device]) and every Action Event it produces carries the event as provenance (see [method KeshActionEvent.get_source_event]). Legacy input state is untouched.
 			</description>
 		</method>
 		<method name="is_action_just_pressed" qualifiers="const">

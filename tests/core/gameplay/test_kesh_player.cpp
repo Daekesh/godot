@@ -1536,7 +1536,7 @@ TEST_CASE("[Kesh][Player] the inject door runs the identical pipeline (R38, R21)
 	CHECK(log == Vector<String>({ "action:1" }));
 	REQUIRE(seat->last_event.is_valid());
 	CHECK(seat->last_event->get_source_event().is_valid()); // the notice carries the injected event - the provenance window (owner ruling S11)
-	CHECK(seat->last_event->get_source_event()->is_kesh_synthetic());
+	CHECK_FALSE(seat->last_event->get_source_event()->is_from_device());
 
 	player->inject_input_event(key_event(65, true)); // a second press on an active state is no edge: identical to hardware
 	CHECK(log == Vector<String>({ "action:1" }));
@@ -1546,7 +1546,7 @@ TEST_CASE("[Kesh][Player] the inject door runs the identical pipeline (R38, R21)
 	player->inject_input_event(key_event(65, false)); // the release retires through the same door
 	CHECK_FALSE(player->is_state_pressed("inj_song"));
 	CHECK(log == Vector<String>({ "action:1" }));
-	CHECK(seat->last_event->get_source_event()->is_kesh_synthetic());
+	CHECK_FALSE(seat->last_event->get_source_event()->is_from_device());
 
 	// The negative law (R38): Action Events and Action State are no door's fare,
 	// and the Synthetic stamp has no script-side forgery path (R21).
@@ -1555,7 +1555,7 @@ TEST_CASE("[Kesh][Player] the inject door runs the identical pipeline (R38, R21)
 	CHECK_FALSE(player->has_method("set_state_pressed"));
 	CHECK_FALSE(player->has_method("set_action_value"));
 	Ref<InputEventKey> bare = key_event(65, true);
-	CHECK_FALSE(bare->has_method("set_kesh_synthetic"));
+	CHECK_FALSE(bare->has_method("set_from_device"));
 	CHECK_FALSE(bare->has_method("set_synthetic"));
 
 	h_seat = Ref<KeshInputRegistration>();

@@ -84,6 +84,12 @@
 				[b]Note:[/b] The rate at which echo events are sent is typically around 20 events per second (after holding down the key for roughly half a second). However, the key repeat delay/speed can be changed by the user or disabled entirely in the operating system settings. To ensure your project works correctly on all configurations, do not assume the user has a specific key repeat configuration in your project's behavior.
 			</description>
 		</method>
+		<method name="is_from_device" qualifiers="const">
+			<return type="bool" />
+			<description>
+				[code]false[/code] when the pass carrying this event was made by an engine door - the repeat pump, [method Window.dispatch_input], or [method KeshPlayer.inject_input_event] - instead of arriving from the operating system. Grants no routing privilege: resolution, commit and Fresh Press are identical to hardware.
+			</description>
+		</method>
 		<method name="is_match" qualifiers="const">
 			<return type="bool" />
 			<param index="0" name="event" type="InputEvent" />
@@ -111,12 +117,6 @@
 			<return type="bool" />
 			<description>
 				[code]true[/code] when the event redelivers a chord that is already held - a key echo or a still-value refresh tick - rather than a new intent. Only Actions with [member KeshInputAction.responder] see repeats at all.
-			</description>
-		</method>
-		<method name="is_synthetic" qualifiers="const">
-			<return type="bool" />
-			<description>
-				[code]true[/code] when the pass carrying this event was made by an engine door - the repeat pump, [method Window.dispatch_input], or [method KeshPlayer.inject_event] - instead of arriving from the operating system.
 			</description>
 		</method>
 		<method name="xformed_by" qualifiers="const">

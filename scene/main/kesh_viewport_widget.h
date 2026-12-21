@@ -56,12 +56,12 @@ public:
 	// Viewport's own focus path (its UIInputMode gates inside). True = the held
 	// chain consumed, or this widget is a boundary and what it held refused
 	// (input_pass_through false); refusal with the gate open leaks onward by law.
-	virtual bool kesh_hand_ui_focus_input(const Ref<InputEvent> &p_event);
+	virtual bool hand_ui_focus_input(const Ref<InputEvent> &p_event);
 
 	// The transform's seat: where this widget's canvas places the held Viewport.
 	// The base keeps the held world view's size in step with the widget; the
 	// mouse-coordinate transform rides the deferred mouse lane (ruling).
-	virtual void kesh_sync_held_size();
+	virtual void sync_held_size();
 };
 
 // The world-view widget (round #7, R53): fresh over Control, NOT over

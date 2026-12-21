@@ -202,7 +202,7 @@ private:
 	bool index_law_conflict(int p_player_index, bool p_self_seated) const; // R55: one Index among the Game's seated Players, no Window or device qualifier
 	// Seat-subscription handler: the seated User's device changes wake this
 	// Player's Reconciliation and speak on the seat's forwarded signal.
-	void _kesh_on_user_device_changed(const Ref<KeshDeviceInstance> &p_device);
+	void on_user_device_changed(const Ref<KeshDeviceInstance> &p_device);
 
 	KeshPlayer() = default; // raw script ghosts stay inert: only a Game seats a Player
 	~KeshPlayer();          // clears every handle's owner link before the seat is gone

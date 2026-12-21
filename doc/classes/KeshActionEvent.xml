@@ -31,7 +31,7 @@
 		<method name="get_source_event" qualifiers="const">
 			<return type="InputEvent" />
 			<description>
-				The [InputEvent] whose resolution drove this crossing. Use it for the exact physical detail ([method InputEvent.is_synthetic], [method InputEvent.is_repeat], position, pressure) - it is never null for engine-produced events.
+				The [InputEvent] whose resolution drove this crossing. Use it for the exact physical detail ([method InputEvent.is_from_device], [method InputEvent.is_repeat], position, pressure) - it is never null for engine-produced events.
 			</description>
 		</method>
 		<method name="get_value" qualifiers="const">
