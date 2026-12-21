@@ -32,7 +32,6 @@
 
 #include "scene/main/window.h"
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the Window Widget implementation (round #7, R53)
 KeshWindowWidget *KeshWindowWidget::find_for(Window *p_window) {
 	if (p_window == nullptr) {
 		return nullptr;
@@ -54,7 +53,6 @@ KeshWindowWidget *KeshWindowWidget::find_for(Window *p_window) {
 
 void KeshWindowWidget::_bind_methods() {
 }
-// @KESH_CHANGE - END
 // The hand-off needs no override: the base answers the held Viewport's focus
 // path, and for this widget the held Viewport IS the Window - its canvas is the
 // chain's root (spec, Topology). It draws nothing into itself: Control draws

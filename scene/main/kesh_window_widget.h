@@ -34,7 +34,6 @@
 
 class Window;
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the Window Widget (round #7, R53) - the rendering side's root: it answers its own canvas as its held Viewport (the Window's canvas IS its Viewport-ness) and renders nothing into itself
 class KeshWindowWidget : public KeshViewportWidget {
 	GDCLASS(KeshWindowWidget, KeshViewportWidget);
 
@@ -49,4 +48,3 @@ public:
 	// canvas answers as the chain's root, which is the same chain.
 	static KeshWindowWidget *find_for(Window *p_window);
 };
-// @KESH_CHANGE - END

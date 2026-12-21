@@ -32,7 +32,6 @@
 
 #include "scene/gui/control.h"
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Viewport-Widget law (round #7, R53) - below a Window the tree is widgets, a world-view Viewport exists only widget-owned; the base owns the shared ui-focus hand-off, the transform and the pass-through gate
 class KeshViewportWidget : public Control {
 	GDCLASS(KeshViewportWidget, Control);
 
@@ -74,4 +73,3 @@ protected:
 	static void _bind_methods();
 	void _notification(int p_notification);
 };
-// @KESH_CHANGE - END

@@ -34,7 +34,6 @@
 #include "core/object/class_db.h"
 #include "scene/main/viewport.h"
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Viewport-Widget base and world-view widget implementation (round #7, R53)
 KeshViewportWidget::KeshViewportWidget() {
 	set_focus_mode(FOCUS_ALL); // the Focus Path descends through the focused widget: a world-view container is focusable by law (R52)
 }
@@ -117,4 +116,3 @@ void KeshViewWidget::_notification(int p_notification) {
 
 void KeshViewWidget::_bind_methods() {
 }
-// @KESH_CHANGE - END
