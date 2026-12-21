@@ -68,6 +68,7 @@ void KeshInputConsumer::_bind_methods()
 	BIND_ENUM_CONSTANT_EXT(KeshInputSeat::PRE_UI_HOOK, PRE_UI_HOOK);
 	BIND_ENUM_CONSTANT_EXT(KeshInputSeat::POST_UI_HOOK, POST_UI_HOOK);
 	BIND_ENUM_CONSTANT_EXT(KeshInputSeat::POST_GAME_HOOK, POST_GAME_HOOK);
+	BIND_ENUM_CONSTANT_EXT(KeshInputSeat::COUNT, COUNT); // the exposure law: an exposed family is exposed whole, COUNT included
 }
 
 void KeshInputRegistration::_bind_methods()

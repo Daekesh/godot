@@ -144,5 +144,9 @@
 		<constant name="DEVICE_ID_MOUSE" value="32">
 			Device ID used for input from a mouse. This can be used to distinguish mouse input events from joypad input events.
 		</constant>
+		<constant name="DEVICE_ID_INTERNAL" value="-2">
+		</constant>
+		<constant name="DEVICE_ID_KEYBOARD_AND_MOUSE" value="48">
+		</constant>
 	</constants>
 </class>

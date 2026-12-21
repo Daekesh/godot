@@ -42,4 +42,18 @@
 			</description>
 		</method>
 	</methods>
+	<constants>
+		<constant name="NONE" value="0" enum="KeshDeviceType">
+		</constant>
+		<constant name="KEYBOARD_MOUSE" value="1" enum="KeshDeviceType">
+		</constant>
+		<constant name="GAMEPAD" value="2" enum="KeshDeviceType">
+		</constant>
+		<constant name="JOYSTICK" value="3" enum="KeshDeviceType">
+		</constant>
+		<constant name="TOUCH" value="4" enum="KeshDeviceType">
+		</constant>
+		<constant name="REMOTE" value="5" enum="KeshDeviceType">
+		</constant>
+	</constants>
 </class>

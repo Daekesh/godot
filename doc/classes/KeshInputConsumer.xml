@@ -68,5 +68,7 @@
 		<constant name="POST_GAME_HOOK" value="3" enum="KeshInputSeat">
 			The global raw barrier ([method Input.add_post_game_hook]), consulted only when no UI consumer answered the event's Actions. Its halt is the sole discard: resolved state dies uncommitted.
 		</constant>
+		<constant name="COUNT" value="4" enum="KeshInputSeat">
+		</constant>
 	</constants>
 </class>

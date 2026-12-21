@@ -18,4 +18,4 @@ enum class KeshDeviceType : uint8_t
 	REMOTE,
 };
 
-VARIANT_ENUM_CAST(KeshDeviceType); // scripts speak it as ints today; named script constants are not bound yet
+VARIANT_ENUM_CAST(KeshDeviceType); // the named script constants live on KeshDeviceInstance

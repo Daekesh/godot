@@ -220,6 +220,7 @@ void KeshKeys::_bind_methods()
 	BIND_ENUM_CONSTANT_EXT(KeshKeyDevice::JOYSTICK, JOYSTICK);
 	BIND_ENUM_CONSTANT_EXT(KeshKeyDevice::TOUCH, TOUCH);
 	BIND_ENUM_CONSTANT_EXT(KeshKeyDevice::REMOTE, REMOTE);
+	BIND_ENUM_CONSTANT_EXT(KeshKeyDevice::MAX, MAX); // the exposure law: an exposed family is exposed whole, MAX included
 
 	BIND_ENUM_CONSTANT_EXT(KeshInputDeviceSet::AXIS, AXIS);
 	BIND_ENUM_CONSTANT_EXT(KeshInputDeviceSet::BUTTON, BUTTON);

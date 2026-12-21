@@ -13,6 +13,7 @@ TEST_FORCE_LINK(test_kesh_central_dispatch)
 #include "core/input/kesh_input_action.h"
 #include "core/input/kesh_input_bindings.h"
 #include "core/input/kesh_input_consumer.h"
+#include "core/object/class_db.h"
 #include "core/user/kesh_user.h"
 #include "scene/gui/line_edit.h"
 #include "scene/main/scene_tree.h"
@@ -367,6 +368,15 @@ TEST_CASE("[SceneTree][KeshGame] the Input door seats hooks on the center's own 
 	CHECK(Input::get_singleton()->has_method("add_pre_ui_hook")); // script-visible doors
 	CHECK(Input::get_singleton()->has_method("add_post_ui_hook"));
 	CHECK(Input::get_singleton()->has_method("add_post_game_hook"));
+
+	// The exposure law (owner, 2026-12-21): a constant family scripts speak is
+	// a family scripts may name WHOLE - COUNT and MAX members included.
+	CHECK(ClassDB::has_integer_constant("InputEvent", "DEVICE_ID_KEYBOARD_AND_MOUSE")); // authored events name the composite a game Window stamps
+	CHECK(ClassDB::has_integer_constant("InputEvent", "DEVICE_ID_INTERNAL"));
+	CHECK(ClassDB::has_integer_constant("KeshInputConsumer", "COUNT"));
+	CHECK(ClassDB::has_integer_constant("KeshKeys", "MAX"));
+	CHECK(ClassDB::has_integer_constant("KeshDeviceInstance", "GAMEPAD")); // no device-type literals for scripts
+	CHECK(ClassDB::get_integer_constant("KeshInputConsumer", "POST_GAME_HOOK") == static_cast<int64_t>(KeshInputSeat::POST_GAME_HOOK)); // and the names answer the real values
 
 	Input::get_singleton()->get_action_registry().register_action(make_action("cd_door_song", KeshInputAction::Filter::GAME), "test");
 	Ref<KeshActionList> list = make_list("cd_door_song", 8801); // anonymous: the rows never reach the config file

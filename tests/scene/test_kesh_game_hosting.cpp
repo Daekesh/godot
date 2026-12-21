@@ -457,6 +457,7 @@ TEST_CASE("[KeshGame] Seat constants are script-visible words pinned to their va
 	const Pin expected[] = {
 		{ "GAME_BROADCAST", 0 }, { "PRE_UI_HOOK", 1 }, { "POST_UI_HOOK", 2 },
 		{ "POST_GAME_HOOK", 3 }, // the UI focus-chain seat retired at round #7 (R51): the widget chain IS the Focus Path
+		{ "COUNT", 4 }, // the exposure law (owner, 2026-12-21): an exposed family is exposed whole, COUNT included
 	};
 	for (const Pin &pin : expected) {
 		bool ok = false;
@@ -465,7 +466,6 @@ TEST_CASE("[KeshGame] Seat constants are script-visible words pinned to their va
 		CHECK(bound == pin.value); // the wire ints behind get_seat(): stable across the rename
 		CHECK(ClassDB::get_integer_constant_enum("KeshInputConsumer", pin.name) == "KeshInputSeat");
 	}
-	CHECK_FALSE(ClassDB::has_integer_constant("KeshInputConsumer", "COUNT")); // the sentinel stays C++-only
 }
 
 TEST_CASE("[SceneTree][KeshGame] mid-pass polls answer each event's Player, not the last swept one") {

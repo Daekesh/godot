@@ -218,6 +218,10 @@ void InputEvent::_bind_methods() {
 	BIND_CONSTANT(DEVICE_ID_EMULATION);
 	BIND_CONSTANT(DEVICE_ID_KEYBOARD);
 	BIND_CONSTANT(DEVICE_ID_MOUSE);
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the whole device-id family is script-visible - authored events must name the composite a game Window stamps
+	BIND_CONSTANT(DEVICE_ID_INTERNAL);
+	BIND_CONSTANT(DEVICE_ID_KEYBOARD_AND_MOUSE);
+// @KESH_CHANGE - END
 }
 
 ///////////////////////////////////
