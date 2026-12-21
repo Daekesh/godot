@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="KeshWindowWidget" inherits="KeshViewportWidget" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		The widget seat for a [Window]: the Window's own canvas is the held Viewport, so the widget renders nothing into itself.
+	</brief_description>
+	<description>
+		The rendering side's root under an OS (or embedded) Window: hold the [Window] in [member KeshViewportWidget.held_viewport] and the widget stakes that tower's seat in the widget tree. The Window's canvas IS its Viewport-ness - it answers its own canvas as the Focus Path's root and sizes itself, so this widget draws nothing and the base's size sync simply never engages. When the central dispatcher is given this Window, the pass is answered by the Window's own focus path, not the embedder's chain.
+	</description>
+	<tutorials>
+	</tutorials>
+</class>

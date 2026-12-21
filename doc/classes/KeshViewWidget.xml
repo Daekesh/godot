@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="KeshViewWidget" inherits="KeshViewportWidget" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		A world-view widget holding a [SubViewport]: its texture is drawn at this widget's rect.
+	</brief_description>
+	<description>
+		The concrete view seat of the Viewport-Widget law: hold a [SubViewport] in [member KeshViewportWidget.held_viewport] and the widget keeps the view's size in step with its own layout and draws the view's texture at its rect. Built fresh from [Control] - NOT from [SubViewportContainer], which stays untouched upstream as the legacy sibling.
+	</description>
+	<tutorials>
+	</tutorials>
+</class>

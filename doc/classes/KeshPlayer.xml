@@ -4,7 +4,7 @@
 		One input seat: stacks Action lists, hears its User's device, and owns its own Action states.
 	</brief_description>
 	<description>
-		Each Player links to one [Viewport] at a time and holds a Player Index on it; the occupant of Index [code]0[/code] is the game's implicit default Player (see [method Viewport.get_implicit_player]).
+		Each Player holds one Player Index within its Game. No two seated Players ever share an Index - whatever Window they view and whatever devices their Users hold - and a clashing link is dropped with an error. A Player may carry a Director-managed Viewport slot (see [method KeshGameDirector.get_player_view_slot]); usually it carries none: an unslotted Player is still swept, resolved and broadcast, and the slot adds only a UI world. The occupant of Index [code]0[/code] is the game's implicit default Player, and the [code]ui_*[/code] rows live at that index alone.
 		A Player hears only the device held by its current [KeshUser]: with no User it is silent - it resolves nothing and answers every query as if at rest. Structural changes (linking, Player Index, stack edits) queue and land at the head of the next consume pass, so a read taken right after a change still answers the old truth until a pass drains it.
 	</description>
 	<tutorials>
@@ -101,6 +101,12 @@
 				Whether [param action_name] is active for this Player. Inside this Player's own consume pass (a consumer or door callback) this answers the provisional truth the pass is computing; otherwise the committed truth. Unregistered names answer [code]false[/code] and never error.
 			</description>
 		</method>
+		<method name="is_game_input_disabled" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Whether this Player's game-input mute is on - see [method set_game_input_disabled].
+			</description>
+		</method>
 		<method name="is_state_pressed" qualifiers="const">
 			<return type="bool" />
 			<param index="0" name="action" type="StringName" />
@@ -115,11 +121,18 @@
 				Takes [param action_list] off the stack: contributions it established release with proper deactivations. Queued. The implicit UI entry is not removable.
 			</description>
 		</method>
+		<method name="set_game_input_disabled">
+			<return type="void" />
+			<param index="0" name="disabled" type="bool" />
+			<description>
+				Queues this Player's game-input mute. A disabled seat still resolves its Bindings and commits Action State exactly as before - only its game-side legs fall silent: no Action Event reaches its notify consumers. Raw hooks and the UI lanes run normally for a disabled seat. Enabled by default.
+			</description>
+		</method>
 		<method name="set_player_index">
 			<return type="void" />
 			<param index="0" name="player_index" type="int" />
 			<description>
-				Targets [param player_index] on the linked Viewport. Queued: if another Player holds that index once the change lands, this one is dropped with an error. See [method Viewport.has_player_at_index].
+				Targets [param player_index] within this Player's Game. Queued: no two seated Players ever share an Index, so if another Player holds [param player_index] once the change lands, this one is dropped with an error.
 			</description>
 		</method>
 		<method name="set_user">

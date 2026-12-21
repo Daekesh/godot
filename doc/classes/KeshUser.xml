@@ -33,6 +33,12 @@
 				[param reason] decides the Last-Used history's fate: the default voluntary leave ([code]LEFT_SESSION[/code]) [b]erases[/b] it, so the device is genuinely new for the next person; [code]DEVICE_LOST[/code] (involuntary, posted by the Game when the device disconnects) [b]records[/b] the released device's hardware identity so the claim door can carry this User back to it when it returns. A device with no identity ([method KeshDeviceInstance.get_identity] empty) can never be restored, so a loss records nothing for it.
 			</description>
 		</method>
+		<method name="get_deactivation_reason" qualifiers="const">
+			<return type="int" enum="KeshUserDeactivationReason" />
+			<description>
+				The reason this User was last deactivated - a [enum KeshUserDeactivationReason] value. Answers [code]LEFT_SESSION[/code] while this User has never been deactivated.
+			</description>
+		</method>
 		<method name="get_last_used_device_identity" qualifiers="const">
 			<return type="String" />
 			<description>
@@ -43,6 +49,12 @@
 			<return type="bool" />
 			<description>
 				Whether this User holds a device — the invariant [code]is_active() == (get_input_device() != null)[/code]. Only active Users hear anything.
+			</description>
+		</method>
+		<method name="is_waiting_for_device_reconnection" qualifiers="const">
+			<return type="bool" />
+			<description>
+				[code]true[/code] while this User awaits the return of a released device: the last Deactivation was [code]DEVICE_LOST[/code], the Last-Used record holds a hardware identity, and [member KeshGameDirector.device_reconnect_window] has not lapsed. A returning device whose identity matches re-seats this User at connect; seating this User or clearing the record ([method KeshUser.clear_last_used_device]) ends the wait, and a lapse rings [signal KeshGame.device_reconnection_wait_expired] once.
 			</description>
 		</method>
 		<method name="set_input_device">
@@ -66,4 +78,12 @@
 			</description>
 		</signal>
 	</signals>
+	<constants>
+		<constant name="LEFT_SESSION" value="0" enum="KeshUserDeactivationReason">
+			The User left by choice: the Last-Used record is erased, so the released device is genuinely new for the next person.
+		</constant>
+		<constant name="DEVICE_LOST" value="1" enum="KeshUserDeactivationReason">
+			The User's device disconnected: the released device's hardware identity is recorded so the Reconnect lane can carry this User back to it within [member KeshGameDirector.device_reconnect_window].
+		</constant>
+	</constants>
 </class>

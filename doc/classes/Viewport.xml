@@ -21,38 +21,6 @@
 		<link title="3D Resolution Scaling Demo">https://store.godotengine.org/asset/godot-foundation/viewport-3d-resolution-scaling-demo/</link>
 	</tutorials>
 	<methods>
-		<method name="add_post_game_hook">
-			<return type="KeshInputRegistration" />
-			<param index="0" name="consumer" type="KeshInputConsumer" />
-			<param index="1" name="priority" type="int" />
-			<description>
-				Registers [param consumer] at this Viewport's post-game hook seat: consulted with the raw event only when no UI consumer answered its Actions; [method KeshInputConsumer._consume_input] returning [code]true[/code] consumes the event - the sole halt that discards resolved-but-uncommitted state. The focused Control's input handling is this seat's default occupant.
-			</description>
-		</method>
-		<method name="add_post_ui_hook">
-			<return type="KeshInputRegistration" />
-			<param index="0" name="consumer" type="KeshInputConsumer" />
-			<param index="1" name="priority" type="int" />
-			<description>
-				Registers [param consumer] as a post-UI hook of this Viewport: raw events are offered after the focus chain and resolution steps, before legacy fallthrough. Same halt contract and handle law as [method add_pre_ui_hook].
-			</description>
-		</method>
-		<method name="add_pre_ui_hook">
-			<return type="KeshInputRegistration" />
-			<param index="0" name="consumer" type="KeshInputConsumer" />
-			<param index="1" name="priority" type="int" />
-			<description>
-				Registers [param consumer] as a pre-UI hook of this Viewport: offered every event before the focus chain and resolution steps; [method KeshInputConsumer._consume_raw] returning [code]true[/code] halts the event there. Returns a [KeshInputRegistration] - drop it to unregister.
-			</description>
-		</method>
-		<method name="add_ui_focus_chain_consumer">
-			<return type="KeshInputRegistration" />
-			<param index="0" name="consumer" type="KeshInputConsumer" />
-			<param index="1" name="priority" type="int" />
-			<description>
-				Registers [param consumer] at this Viewport's UI focus chain seat: offered every UI-lane event in priority order; [method KeshInputConsumer.propagate_input] returning [code]true[/code] consumes the event instead of the focused Control. The first consumer to halt wins; unconsumed events keep traveling to controls.
-			</description>
-		</method>
 		<method name="find_world_2d" qualifiers="const">
 			<return type="World2D" />
 			<description>
@@ -109,17 +77,6 @@
 			<return type="Transform2D" />
 			<description>
 				Returns the transform from the viewport's coordinate system to the embedder's coordinate system.
-			</description>
-		</method>
-		<method name="get_implicit_player" qualifiers="const">
-			<return type="KeshPlayer" />
-			<description>
-				The Player occupying Player Index [code]0[/code] - the game's implicit default seat - or [code]null[/code] while no occupant is linked. The query never creates a Player, and a just-linked occupant only surfaces once the link has drained (the head of the next consume pass). The solo-game device grant, after a Player has been seated at startup:
-				[codeblock]
-				var user := Engine.create_user()
-				user.input_device = Input.get_keyboard_mouse_instance()
-				get_viewport().get_implicit_player().set_user(user)
-				[/codeblock]
 			</description>
 		</method>
 		<method name="get_mouse_position" qualifiers="const">
@@ -254,24 +211,10 @@
 				Sets the human-readable description of the drag data to [param description], used for assistive apps.
 			</description>
 		</method>
-		<method name="has_device" qualifiers="const">
-			<return type="bool" />
-			<param index="0" name="device_instance_id" type="int" />
-			<description>
-				[code]true[/code] when any Player seated here hears the device id [param device_instance_id] (its User holds that device). Events from an unheard id are not consumed by this Viewport at all.
-			</description>
-		</method>
-		<method name="has_player_at_index" qualifiers="const">
-			<return type="bool" />
-			<param index="0" name="player_index" type="int" />
-			<description>
-				[code]true[/code] while a Player occupies [param player_index] on this Viewport.
-			</description>
-		</method>
 		<method name="is_game_viewport" qualifiers="const">
 			<return type="bool" />
 			<description>
-				[code]true[/code] when this Viewport consumes input through the Player routing path instead of the legacy dispatch chain. Game roots are game-role; a child Viewport joins routing once a Player seats on it.
+				[code]true[/code] when this Viewport's tree is the game tree - game-role comes from tree membership alone, never from a Player link (the Viewport is Player-ignorant). Game-role Windows consume through the central dispatcher instead of the legacy dispatch chain; the editor play window keeps legacy dispatch.
 			</description>
 		</method>
 		<method name="is_input_handled" qualifiers="const">
@@ -312,6 +255,7 @@
 				- [method Node._unhandled_input]
 				If an earlier method marks the input as handled via [method set_input_as_handled], any later method in this list will not be called.
 				If none of the methods handle the event and [member physics_object_picking] is [code]true[/code], the event is used for physics object picking.
+				[b]Note:[/b] On a game-tree [Window] none of the chain above runs: an unstamped event opens one pass at the central dispatcher (as in [method Window.dispatch_input]) and the game's hooks, focus path and Player sweep answer it; a stamped event arriving at a Window other than its pass's carrier is answered by that Window's own focus path alone. A game-role child Viewport under a Window holds no dispatch of its own - its chain is fed by its widget's hand-off (see [KeshViewportWidget]).
 			</description>
 		</method>
 		<method name="push_text_input">
@@ -335,6 +279,7 @@
 				If an earlier method marks the input as handled via [method set_input_as_handled], any later method in this list will not be called.
 				If none of the methods handle the event and [member physics_object_picking] is [code]true[/code], the event is used for physics object picking.
 				[b]Note:[/b] This method doesn't propagate input events to embedded [Window]s or [SubViewport]s.
+				[b]Note:[/b] On a game-role Viewport this bypass stays off: the legacy callbacks above are never resurrected here - see the note on [method push_input] for what answers instead.
 			</description>
 		</method>
 		<method name="set_canvas_cull_mask_bit">
@@ -410,9 +355,6 @@
 		<member name="fsr_sharpness" type="float" setter="set_fsr_sharpness" getter="get_fsr_sharpness" default="0.2">
 			Determines how sharp the upscaled image will be when using the FSR upscaling mode. Sharpness halves with every whole number. Values go from 0.0 (sharpest) to 2.0. Values above 2.0 won't make a visible difference.
 			To control this property on the root viewport, set the [member ProjectSettings.rendering/scaling_3d/fsr_sharpness] project setting.
-		</member>
-		<member name="game_input_mode" type="int" setter="set_game_input_mode" getter="get_game_input_mode" enum="Viewport.GameInputMode" default="1">
-			Gates this game-role Viewport's game notification loop. [code]GAME_INPUT_MODE_DISABLED[/code] mutes the broadcast of Action Events to the Players' notify seats only: Binding resolution, Player state commits and this Viewport's UI lanes still run, and resolved events still consume. Players stay linked while disabled.
 		</member>
 		<member name="global_canvas_transform" type="Transform2D" setter="set_global_canvas_transform" getter="get_global_canvas_transform">
 			The global canvas transform of the viewport. The canvas transform is relative to this.
@@ -597,12 +539,6 @@
 		</signal>
 	</signals>
 	<constants>
-		<constant name="GAME_INPUT_MODE_DISABLED" value="0" enum="GameInputMode">
-			The game notification loop is silent: Action Events resolved here are not broadcast. Resolution, state commits and the UI lanes are unaffected.
-		</constant>
-		<constant name="GAME_INPUT_MODE_ENABLED" value="1" enum="GameInputMode">
-			The game notification loop is live: Action Events resolved here reach the Players' notify seats (the default).
-		</constant>
 		<constant name="UI_INPUT_MODE_DISABLED" value="0" enum="UIInputMode">
 			The UI lane and the focus chain below it sleep.
 		</constant>

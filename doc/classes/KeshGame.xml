@@ -37,12 +37,25 @@
 		</member>
 	</members>
 	<signals>
+		<signal name="device_reconnection_wait_expired">
+			<param index="0" name="user" type="KeshUser" />
+			<description>
+				Rings once for a [param user] whose device-reconnection wait lapsed - [member KeshGameDirector.device_reconnect_window] passed with the device still away. The wait is over: a returning device no longer re-seats this User by itself, and its first press follows the ordinary claim lanes.
+			</description>
+		</signal>
 		<signal name="join_requested">
 			<param index="0" name="device" type="KeshDeviceInstance" />
 			<param index="1" name="join_code" type="Dictionary" />
 			<description>
 				Emitted by the claim door when a press of a [member KeshGameDirector.join_codes]-named code arrives on a device no User holds — a person asking in to play. [param device] is the asking instance; [param join_code] is the matching row.
 				One notice per device until a seat or a loss resolves it (Join Pending): further presses while pending are silent, seating the device or losing it lets the next ask through. The Game decides what a join means; seating is not automatic.
+			</description>
+		</signal>
+		<signal name="user_deactivated">
+			<param index="0" name="user" type="KeshUser" />
+			<param index="1" name="reason" type="int" />
+			<description>
+				Announces every Deactivation of a [param user] in this Game's roster, after the device was released. [param reason] is a [enum KeshUser.KeshUserDeactivationReason] value: [code]LEFT_SESSION[/code] for a voluntary leave, [code]DEVICE_LOST[/code] when the device disconnected - the latter starts the reconnection wait (see [method KeshUser.is_waiting_for_device_reconnection]).
 			</description>
 		</signal>
 	</signals>

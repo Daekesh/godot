@@ -5,7 +5,7 @@
 	</brief_description>
 	<description>
 		Inherit and override the [code]_*[/code] virtuals; return [code]true[/code] to halt the event or Action Event at this seat. The public verbs are the engine's dispatch - calling one just invokes its [code]_*[/code] virtual.
-		Each seat family is offered one verb: raw hooks get [method _consume_raw], the post-game hook seat gets [method _consume_input], the UI focus chain gets [method _propagate_input], and Action Event deliveries (the UI notification loop and each Player's broadcast) get [method _consume_action].
+		Each seat family is offered one verb: the global raw hooks get [method _consume_raw], the post-game barrier gets [method _consume_input], and Action Event deliveries (the UI notification loop and each Player's broadcast) get [method _consume_action]. The hook seats are GLOBAL - they sit on the central binding layer and see every event crossing the central dispatcher, whatever Window it arrived on.
 	</description>
 	<tutorials>
 	</tutorials>
@@ -21,21 +21,22 @@
 			<return type="bool" />
 			<param index="0" name="event" type="InputEvent" />
 			<description>
-				Override to handle a raw event at the post-game hook seat: the last gate before state is committed for this Viewport. Return [code]true[/code] to veto it.
+				Override to handle a raw event at the post-game barrier: the last gate before resolved state is committed. Return [code]true[/code] to discard it - the sole halt that discards.
 			</description>
 		</method>
 		<method name="_consume_raw" qualifiers="virtual const">
 			<return type="bool" />
 			<param index="0" name="event" type="InputEvent" />
+			<param index="1" name="window" type="Variant" />
 			<description>
-				Override to handle a raw event at a pre-UI or post-UI hook seat of a Viewport, before/after the focus chain and resolution steps. Return [code]true[/code] to halt the event there.
+				Override to handle a raw event at a global pre-UI or post-UI hook seat, before or after the arrival Window's focus path and the Player sweep. [param window] is the Window the event arrived on, or [code]null[/code] for a carrier-less injected pass. Return [code]true[/code] to halt the whole pass - the focus path and sweep do not run.
 			</description>
 		</method>
 		<method name="_propagate_input" qualifiers="virtual const">
 			<return type="bool" />
 			<param index="0" name="event" type="InputEvent" />
 			<description>
-				Override to handle an event offered through the UI focus chain seat. Return [code]true[/code] to consume it and stop it reaching the focused Control.
+				Override to handle an event offered through a focus-path seat. Return [code]true[/code] to consume it and stop it reaching the focused Control. Note: under Central Dispatch the focus path descends through the Viewport widgets (see [KeshViewportWidget]); no engine seat offers this verb any more - it remains part of the Consumer interface.
 			</description>
 		</method>
 		<method name="consume_action">
@@ -55,6 +56,7 @@
 		<method name="consume_raw">
 			<return type="bool" />
 			<param index="0" name="event" type="InputEvent" />
+			<param index="1" name="window" type="Window" />
 			<description>
 				Engine dispatch for the raw hook seats; invokes [method _consume_raw].
 			</description>
@@ -63,25 +65,22 @@
 			<return type="bool" />
 			<param index="0" name="event" type="InputEvent" />
 			<description>
-				Engine dispatch for the focus-chain seat; invokes [method _propagate_input].
+				Engine dispatch for the focus-path seat; invokes [method _propagate_input]. See the seat note on [method _propagate_input].
 			</description>
 		</method>
 	</methods>
 	<constants>
 		<constant name="GAME_BROADCAST" value="0" enum="KeshInputSeat">
-			The Player's notification seat: receives this Viewport's game-lane Action Events ([method KeshPlayer.add_notify_consumer]).
+			The Player's notification seat: receives this Player's game-side Action Event broadcast ([method KeshPlayer.add_game_notify_consumer]).
 		</constant>
 		<constant name="PRE_UI_HOOK" value="1" enum="KeshInputSeat">
-			A Viewport raw hook offered events before the focus chain and resolution steps ([method Viewport.add_pre_ui_hook]). Also answers the UI notification loop.
+			A GLOBAL raw hook on the central binding layer, offered every event before the arrival Window's focus path and resolution steps. Also answers the UI notification loop.
 		</constant>
 		<constant name="POST_UI_HOOK" value="2" enum="KeshInputSeat">
-			A Viewport raw hook offered events after the focus chain and resolution steps ([method Viewport.add_post_ui_hook]). Also answers the UI notification loop.
+			A GLOBAL raw hook on the central binding layer, offered every event after the arrival Window's focus path and resolution steps. Also answers the UI notification loop.
 		</constant>
 		<constant name="POST_GAME_HOOK" value="3" enum="KeshInputSeat">
-			The Viewport raw barrier, consulted only when no UI consumer answered the event's Actions ([method Viewport.add_post_game_hook]). Its halt is the sole discard: resolved state dies uncommitted.
-		</constant>
-		<constant name="UI_FOCUS_CHAIN" value="4" enum="KeshInputSeat">
-			The Viewport's focus path seat: hears UI-lane events ahead of the focused Control ([method Viewport.add_ui_focus_chain_consumer]). Also answers the UI notification loop.
+			The global raw barrier, consulted only when no UI consumer answered the event's Actions. Its halt is the sole discard: resolved state dies uncommitted.
 		</constant>
 	</constants>
 </class>

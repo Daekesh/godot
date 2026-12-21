@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="KeshViewportWidget" inherits="Control" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		Seat for a world-view Viewport: the widget's canvas is where that world's input and image stand.
+	</brief_description>
+	<description>
+		Under a [Window] the scene tree is widgets: a world-view [Viewport] exists only widget-owned (the Viewport-Widget law). This base owns the shared duties of the seat - the ui-focus hand-off (the parent's Focus Path hands the raw event into the held Viewport's own focus path, gated by that Viewport's [member Viewport.ui_input_mode]), the size transform (the held world view follows the widget's layout size), and the pass-through gate. The base starts focusable ([member Control.focus_mode] [code]FOCUS_ALL[/code]) by law: the Focus Path descends through the focused widget.
+		The base is usable directly, but the concrete seats are [KeshViewWidget] (holds a [SubViewport] and draws it) and [KeshWindowWidget] (holds a [Window] whose canvas answers itself).
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="focus_mode" type="int" setter="set_focus_mode" getter="get_focus_mode" overrides="Control" enum="Control.FocusMode" default="2" />
+		<member name="held_viewport" type="Viewport" setter="set_held_viewport" getter="get_held_viewport">
+			The Viewport this widget is the seat for. The hold is weak: the tree owns the Viewport, the widget never frees it, and once the held Viewport is gone this reads [code]null[/code].
+		</member>
+		<member name="input_pass_through" type="bool" setter="set_input_pass_through" getter="is_input_pass_through" default="true">
+			Whether events the held chain refused leak onward to the parent's remaining lanes (the default). With [code]false[/code] this widget is a boundary: what its held chain refused stops here.
+		</member>
+	</members>
+</class>

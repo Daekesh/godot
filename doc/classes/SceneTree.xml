@@ -155,13 +155,6 @@
 				Returns an [Array] containing all nodes inside this tree, that have been added to the given [param group], in scene hierarchy order.
 			</description>
 		</method>
-		<method name="get_player_viewport" qualifiers="const">
-			<return type="Viewport" />
-			<param index="0" name="player" type="KeshPlayer" />
-			<description>
-				The Viewport [param player] is linked to, or [code]null[/code].
-			</description>
-		</method>
 		<method name="get_processed_tweens">
 			<return type="Tween[]" />
 			<description>
@@ -265,14 +258,6 @@
 				Sets a custom [MultiplayerAPI] with the given [param root_path] (controlling also the relative subpaths), or override the default one if [param root_path] is empty.
 				[b]Note:[/b] No [MultiplayerAPI] must be configured for the subpath containing [param root_path], nested custom multiplayers are not allowed. I.e. if one is configured for [code]"/root/Foo"[/code] setting one for [code]"/root/Foo/Bar"[/code] will cause an error.
 				[b]Note:[/b] [method set_multiplayer] should be called [i]before[/i] the child nodes are ready at the given [param root_path]. If multiplayer nodes like [MultiplayerSpawner] or [MultiplayerSynchronizer] are added to the tree before the custom multiplayer API is set, they will not work.
-			</description>
-		</method>
-		<method name="set_player_viewport">
-			<return type="void" />
-			<param index="0" name="player" type="KeshPlayer" />
-			<param index="1" name="viewport" type="Viewport" />
-			<description>
-				Seats [param player] on [param viewport] at its Player Index. Queued: the link surfaces at the head of the next consume pass (or an explicit drain), never before. Two Players cannot share one (Viewport, Player Index): the conflicting change is dropped with an error. See [method Viewport.get_implicit_player].
 			</description>
 		</method>
 		<method name="unload_current_scene">

@@ -9,12 +9,38 @@
 	</description>
 	<tutorials>
 	</tutorials>
+	<methods>
+		<method name="get_player_view_slot" qualifiers="const">
+			<return type="Viewport" />
+			<param index="0" name="player" type="KeshPlayer" />
+			<description>
+				The Viewport slotted for [param player], or [code]null[/code] - the default and usual answer. A Player needs no Viewport to be swept, resolved and broadcast; the slot adds only a UI world for it. The slot is a Director-side record: nothing structural links the Viewport to the Player.
+			</description>
+		</method>
+		<method name="set_player_view_slot">
+			<return type="void" />
+			<param index="0" name="player" type="KeshPlayer" />
+			<param index="1" name="viewport" type="Viewport" />
+			<description>
+				Slots [param viewport] for [param player], or clears the slot with [code]null[/code]. This is the only pairing surface: the retired SceneTree door and every Viewport-side Player link live here now. The Viewport registers nothing - it stays Player-ignorant.
+			</description>
+		</method>
+	</methods>
 	<members>
 		<member name="auto_switch_input_device" type="bool" setter="set_auto_switch_input_device" getter="get_auto_switch_input_device" default="true">
 			Whether unclaimed presses and past-deadzone motions retarget the Game's device: an active sole User is switched, an inactive one is seated. The lane only runs when exactly [b]one[/b] Player is seated to a User — with nobody seated, or several people local, the lane stays silent rather than guess. Motion never darkens the door below the deadzone, releases never do at all, and neither ever asks the Join lane (presses only).
 		</member>
+		<member name="device_reconnect_window" type="float" setter="set_device_reconnect_window" getter="get_device_reconnect_window" default="60.0">
+			Seconds a device-reconnection wait stays alive after a [code]DEVICE_LOST[/code] Deactivation. Inside the window, a returning device whose hardware identity matches re-seats its User at connect (the Reconnect lane, every Director); when it lapses, [signal KeshGame.device_reconnection_wait_expired] rings once and the wait ends. Negative values are refused.
+		</member>
 		<member name="join_codes" type="Array" setter="set_join_codes" getter="get_join_codes" default="[]">
 			Rows of [Dictionary]s of two INT keys — [code]source_type[/code] (a [KeshDeviceType] value) and [code]source_code[/code] (the same encoded source code bindings carry, e.g. an encoded button index) — naming the presses that emit [signal KeshGame.join_requested] for an unclaimed device. Rows missing either key or holding non-ints are logged and skipped at assignment; the door keeps answering from the sound rows. An empty array (the default) means the Join lane never asks.
+		</member>
+		<member name="multi_local" type="bool" setter="set_multi_local" getter="is_multi_local" default="false">
+			Which claim lanes run on input. With [code]false[/code] (single-local, the default) only Auto-Switch runs on input; with [code]true[/code] the Last-Used restoration and Join lanes run on input too. The Reconnect lane runs under both settings. These lanes follow this opt-in - never the live seated headcount - so a map swap that swaps Directors swaps lane policy for free.
+		</member>
+		<member name="pause_on_device_lost" type="bool" setter="set_pause_on_device_lost" getter="get_pause_on_device_lost" default="true">
+			Whether Device-Loss news means the game should pause. The engine carries the setting and the news ([signal KeshGame.user_deactivated]) only - pausing itself is game-side.
 		</member>
 		<member name="restore_last_used_devices" type="bool" setter="set_restore_last_used_devices" getter="get_restore_last_used_devices" default="true">
 			Whether an arriving device whose [member KeshDeviceInstance.get_identity] matches a [KeshUser]'s Last-Used record re-seats that User. Only inactive Users are candidates — a restore never hijacks an in-game seat — and when several stale records match, the latest binding wins. Seating clears the identity's record everywhere.
