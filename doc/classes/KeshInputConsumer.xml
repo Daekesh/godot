@@ -32,13 +32,6 @@
 				Override to handle a raw event at a global pre-UI or post-UI hook seat, before or after the arrival Window's focus path and the Player sweep. [param window] is the Window the event arrived on, or [code]null[/code] for a carrier-less injected pass. Return [code]true[/code] to halt the whole pass - the focus path and sweep do not run.
 			</description>
 		</method>
-		<method name="_propagate_input" qualifiers="virtual const">
-			<return type="bool" />
-			<param index="0" name="event" type="InputEvent" />
-			<description>
-				Override to handle an event offered through a focus-path seat. Return [code]true[/code] to consume it and stop it reaching the focused Control. Note: under Central Dispatch the focus path descends through the Viewport widgets (see [KeshViewportWidget]); no engine seat offers this verb any more - it remains part of the Consumer interface.
-			</description>
-		</method>
 		<method name="consume_action">
 			<return type="bool" />
 			<param index="0" name="action_event" type="KeshActionEvent" />
@@ -59,13 +52,6 @@
 			<param index="1" name="window" type="Window" />
 			<description>
 				Engine dispatch for the raw hook seats; invokes [method _consume_raw].
-			</description>
-		</method>
-		<method name="propagate_input">
-			<return type="bool" />
-			<param index="0" name="event" type="InputEvent" />
-			<description>
-				Engine dispatch for the focus-path seat; invokes [method _propagate_input]. See the seat note on [method _propagate_input].
 			</description>
 		</method>
 	</methods>

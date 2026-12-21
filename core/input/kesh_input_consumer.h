@@ -10,20 +10,20 @@ class Window;
 
 // Every seat of the Routing Sequence invokes this one interface; the seat a
 // Consumer occupies and the priority it holds there are decided by where it
-// registers (the dispatcher's hook seats, the Player game-broadcast seat, the
-// Viewport focus chain). Answering true halts the event for everything
-// downstream in that step. The raw step carries the Window the event arrived
-// on (null for non-window-borne Synthetic input, round #7); the script eye
-// receives that Window as a Variant, because core headers cannot name scene
-// types. C++ consumers override the virtuals; scripts override the _-prefixed
-// GDVIRTUALs and default to false on every seat they do not implement.
+// registers (the dispatcher's GLOBAL hook seats and the Player game-broadcast
+// seat - the Focus Path is the widget chain, not a Consumer seat, round #7).
+// Answering true halts the event for everything downstream in that step. The
+// raw step carries the Window the event arrived on (null for non-window-borne
+// Synthetic input, round #7); the script eye receives that Window as a
+// Variant, because core headers cannot name scene types. C++ consumers
+// override the virtuals; scripts override the _-prefixed GDVIRTUALs and
+// default to false on every seat they do not implement.
 class KeshInputConsumer : public RefCounted
 {
 	GDCLASS(KeshInputConsumer, RefCounted)
 
 public:
 	virtual bool consume_raw(const Ref<InputEvent> &p_event, Window *p_window);
-	virtual bool propagate_input(const Ref<InputEvent> &p_event);
 	virtual bool consume_input(const Ref<InputEvent> &p_event);
 	virtual bool consume_action(const Ref<KeshActionEvent> &p_action_event);
 
@@ -31,7 +31,6 @@ protected:
 	static void _bind_methods();
 
 	GDVIRTUAL2RC(bool, _consume_raw, Ref<InputEvent>, Variant)
-	GDVIRTUAL1RC(bool, _propagate_input, Ref<InputEvent>)
 	GDVIRTUAL1RC(bool, _consume_input, Ref<InputEvent>)
 	GDVIRTUAL1RC(bool, _consume_action, Ref<KeshActionEvent>)
 };

@@ -142,19 +142,3 @@ bool KeshInputBindingHolder::dispatch_state(KeshInputSeat p_seat, const Ref<Inpu
 	pass_in_progress = false;
 	return handled;
 }
-
-bool KeshInputBindingHolder::dispatch_propagation(KeshInputSeat p_seat, const Ref<InputEvent> &p_event)
-{
-	pass_in_progress = true;
-	const Vector<Resolved> responders = collect(p_seat);
-	bool handled = false;
-	for (const Resolved &responder : responders) {
-		if (responder.consumer->propagate_input(p_event)) {
-			handled = true;
-			break;
-		}
-	}
-	compact(p_seat);
-	pass_in_progress = false;
-	return handled;
-}

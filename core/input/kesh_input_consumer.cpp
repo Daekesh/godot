@@ -18,15 +18,6 @@ bool KeshInputConsumer::consume_raw(const Ref<InputEvent> &p_event, Window *p_wi
 	return false;
 }
 
-bool KeshInputConsumer::propagate_input(const Ref<InputEvent> &p_event)
-{
-	bool handled = false;
-	if (GDVIRTUAL_CALL(_propagate_input, p_event, handled)) {
-		return handled;
-	}
-	return false;
-}
-
 bool KeshInputConsumer::consume_input(const Ref<InputEvent> &p_event)
 {
 	bool handled = false;
@@ -66,12 +57,10 @@ bool KeshInputRegistration::is_active() const {
 void KeshInputConsumer::_bind_methods()
 {
 	ClassDB::bind_method(D_METHOD("consume_raw", "event", "window"), &KeshInputConsumer::consume_raw);
-	ClassDB::bind_method(D_METHOD("propagate_input", "event"), &KeshInputConsumer::propagate_input);
 	ClassDB::bind_method(D_METHOD("consume_input", "event"), &KeshInputConsumer::consume_input);
 	ClassDB::bind_method(D_METHOD("consume_action", "action_event"), &KeshInputConsumer::consume_action);
 
 	GDVIRTUAL_BIND(_consume_raw, "event", "window");
-	GDVIRTUAL_BIND(_propagate_input, "event");
 	GDVIRTUAL_BIND(_consume_input, "event");
 	GDVIRTUAL_BIND(_consume_action, "action_event");
 

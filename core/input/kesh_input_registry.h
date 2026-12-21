@@ -28,7 +28,6 @@ public:
 	bool dispatch_raw(KeshInputSeat p_seat, const Ref<InputEvent> &p_event, Window *p_window);
 	bool dispatch_action(KeshInputSeat p_seat, const Ref<KeshActionEvent> &p_action_event);
 	bool dispatch_state(KeshInputSeat p_seat, const Ref<InputEvent> &p_event);
-	bool dispatch_propagation(KeshInputSeat p_seat, const Ref<InputEvent> &p_event);
 
 private:
 	struct Entry

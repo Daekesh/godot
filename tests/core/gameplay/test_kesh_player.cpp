@@ -80,7 +80,6 @@ public:
 	bool halt_action = false;
 	bool halt_raw = false;
 	bool halt_state = false;
-	bool halt_propagation = false;
 	Vector<String> *log = nullptr;
 
 	KeshPlayer *mid_pass_register = nullptr;  // set to register from inside consume_action
@@ -115,13 +114,6 @@ public:
 			log->push_back(vformat("state:%d", id));
 		}
 		return halt_state;
-	}
-
-	virtual bool propagate_input(const Ref<InputEvent> &p_event) override {
-		if (log != nullptr) {
-			log->push_back(vformat("propagate:%d", id));
-		}
-		return halt_propagation;
 	}
 };
 

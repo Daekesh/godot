@@ -54,7 +54,6 @@ public:
 	bool halt_action = false;
 	bool halt_raw = false;
 	bool halt_state = false;
-	bool halt_propagation = false;
 	Vector<String> *log = nullptr;
 	Ref<KeshActionEvent> last_event; // the routing test inspects what the seat received
 	bool source_answers_action = false; // the D4-minimal in-pass answer, sampled during the broadcast
@@ -134,13 +133,6 @@ public:
 			facade_value = Input::get_singleton()->get_action_value(StringName(facade_action)); // the mid-pass facade sample, Barrier leg (S8d)
 		}
 		return halt_state;
-	}
-
-	virtual bool propagate_input(const Ref<InputEvent> &p_event) override {
-		if (log != nullptr) {
-			log->push_back(vformat("propagate:%d", id));
-		}
-		return halt_propagation;
 	}
 };
 
