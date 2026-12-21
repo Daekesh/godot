@@ -145,8 +145,10 @@
 			Device ID used for input from a mouse. This can be used to distinguish mouse input events from joypad input events.
 		</constant>
 		<constant name="DEVICE_ID_INTERNAL" value="-2">
+			Device ID reserved for events the engine authors itself. Never carried by keyboard, mouse or joypad input, so an event bearing it never claims a player device.
 		</constant>
 		<constant name="DEVICE_ID_KEYBOARD_AND_MOUSE" value="48">
+			Device ID under which keyboard and mouse route as [b]one[/b] device instance - the stamp a game Window's central dispatch carries. Events authored by scripts must stamp this on [member device] to be heard as keyboard/mouse input; stamping [constant DEVICE_ID_KEYBOARD] or [constant DEVICE_ID_MOUSE] alone names no seated device and dies at the sweep's device filter.
 		</constant>
 	</constants>
 </class>

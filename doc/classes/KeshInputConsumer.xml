@@ -69,6 +69,7 @@
 			The global raw barrier ([method Input.add_post_game_hook]), consulted only when no UI consumer answered the event's Actions. Its halt is the sole discard: resolved state dies uncommitted.
 		</constant>
 		<constant name="COUNT" value="4" enum="KeshInputSeat">
+			Number of seats. An end-of-enum sentinel, not a seat a Consumer can hold.
 		</constant>
 	</constants>
 </class>

@@ -44,16 +44,22 @@
 	</methods>
 	<constants>
 		<constant name="NONE" value="0" enum="KeshDeviceType">
+			Enum-safety zero: a constructed instance always carries a real type.
 		</constant>
 		<constant name="KEYBOARD_MOUSE" value="1" enum="KeshDeviceType">
+			The physical keyboard and mouse, routed as [b]one[/b] device ([constant InputEvent.DEVICE_ID_KEYBOARD_AND_MOUSE]).
 		</constant>
 		<constant name="GAMEPAD" value="2" enum="KeshDeviceType">
+			A gamepad with buttons and sticks (XInput-style or DInput-style).
 		</constant>
 		<constant name="JOYSTICK" value="3" enum="KeshDeviceType">
+			A standalone joystick or flight stick.
 		</constant>
 		<constant name="TOUCH" value="4" enum="KeshDeviceType">
+			A touchscreen or touchpad.
 		</constant>
 		<constant name="REMOTE" value="5" enum="KeshDeviceType">
+			A remote-control-class device.
 		</constant>
 	</constants>
 </class>

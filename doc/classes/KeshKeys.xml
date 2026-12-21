@@ -85,6 +85,7 @@
 			Reserved; the remote table arrives with that device's round.
 		</constant>
 		<constant name="MAX" value="6" enum="KeshKeyDevice">
+			Number of key devices. An end-of-enum sentinel, not a device to query.
 		</constant>
 		<constant name="AXIS" value="0" enum="KeshInputDeviceSet">
 			The code numbers a pollable axis.
