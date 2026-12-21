@@ -79,15 +79,15 @@ TEST_CASE("[Kesh][BindingResolution] the higher Priority wins a contested chord;
 	Ref<KeshPlayer> player = game->create_player(0);
 
 	const Ref<KeshInputStackEntry> low_handle = player->add_action_list(low, 0);
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 	CHECK(winner_of(player, 5) == "kesh_br_lo");
 
 	player->add_action_list(high, 1); // higher Priority arrives later and takes the chord
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 	CHECK(winner_of(player, 5) == "kesh_br_hi");
 
 	low_handle->set_priority(1); // raised to a tie: the elder entry reclaims the chord it yielded only to a strictly higher Priority
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 	CHECK(winner_of(player, 5) == "kesh_br_lo");
 }
 
@@ -111,7 +111,7 @@ TEST_CASE("[Kesh][BindingResolution] equal Priority on one chord keeps the first
 	Ref<KeshPlayer> player = game->create_player(0);
 	player->add_action_list(first, 0);
 	player->add_action_list(second, 0);
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 	CHECK(winner_of(player, 6) == "kesh_br_first"); // tie: whichever joined the Stack first
 }
 
@@ -131,7 +131,7 @@ TEST_CASE("[Kesh][BindingResolution] a Filter NONE action is a blocker, not a wi
 	game->set_action_registry(&registry);
 	Ref<KeshPlayer> player = game->create_player(0);
 	player->add_action_list(list, 0);
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 
 	CHECK(player->get_binding_table().find(chord_for(7)) == nullptr);
 	CHECK(player->get_binding_table().get_winner_count() == 0);
@@ -156,7 +156,7 @@ TEST_CASE("[Kesh][BindingResolution] each Logical Axis leg counts as its own cho
 	game->set_action_registry(&registry);
 	Ref<KeshPlayer> player = game->create_player(0);
 	player->add_action_list(list, 0);
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 
 	CHECK(winner_of(player, 11) == "kesh_br_axis");
 	CHECK(winner_of(player, 12) == "kesh_br_axis");
@@ -182,7 +182,7 @@ TEST_CASE("[Kesh][BindingResolution] the Stack reads the bindings sliced at the 
 	Ref<KeshPlayer> two = game->create_player(1);
 	one->add_action_list(list, 0);
 	two->add_action_list(list, 0);
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 
 	CHECK(winner_of(one, 8) == "kesh_br_slice"); // index 0 sees its slice only
 	CHECK(winner_of(one, 9).is_empty());

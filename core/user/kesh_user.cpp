@@ -64,7 +64,7 @@ void KeshUser::deactivate(KeshUserDeactivationReason p_reason) {
 	}
 }
 
-bool KeshUser::is_reconnection_waiter(double p_window_seconds) const {
+bool KeshUser::is_device_reconnection_waiter(double p_window_seconds) const {
 	if (is_active() || deactivation_reason != KeshUserDeactivationReason::DEVICE_LOST || last_used_identity.is_empty() || last_used_stamp == 0) {
 		return false; // the wait needs an empty seat and DEVICE_LOST news still on record
 	}
@@ -86,10 +86,10 @@ bool KeshUser::is_waiting_for_device_reconnection() const {
 	if (director.is_null()) {
 		return false; // no lane policy present: nothing could receive the device, so nothing waits
 	}
-	return is_reconnection_waiter(director->get_device_reconnect_window());
+	return is_device_reconnection_waiter(director->get_device_reconnect_window());
 }
 
-bool KeshUser::take_reconnection_wait_lapse() {
+bool KeshUser::take_device_reconnection_wait_lapse() {
 	if (reconnect_lapse_announced || is_waiting_for_device_reconnection()) {
 		return false; // no wait armed, or the window still stands
 	}

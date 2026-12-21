@@ -2,7 +2,7 @@
 
 // The claim door (spec: Device Claiming): the door step KeshGame answers for
 // unclaimed-device input before the hearing gate. These cases drive
-// claim_door_step directly (the dispatch seam is a one-line call exercised by
+// device_claim_step directly (the dispatch seam is a one-line call exercised by
 // the hosting suite), covering the opt-in-gated lanes (multi-local: Restore >
 // Join; single-local: Auto-Switch alone), the Reconnect lane at device
 // arrival, Join Pending's lifecycle, Device-Loss Deactivation, the persisted
@@ -160,13 +160,13 @@ TEST_CASE("[Kesh][SceneTree][Game] an ungoverned or knob-silenced door answers n
 	game->create_player(0)->set_user(user);
 
 	game->set_director(Ref<KeshGameDirector>()); // a Game may silence its own door
-	game->claim_door_step(pad_press(12));
+	game->device_claim_step(pad_press(12));
 	CHECK(user->get_input_device() == composite); // null governance: the seat is untouched
 
 	game->set_director(Ref<KeshGameDirector>(memnew(KeshGameDirector)));
 	game->get_director()->set_auto_switch_input_device(false);
 	game->get_director()->set_restore_last_used_devices(false);
-	game->claim_door_step(pad_press(12));
+	game->device_claim_step(pad_press(12));
 	CHECK(user->get_input_device() == composite); // knobs off: still silent
 
 	user->deactivate();
@@ -189,24 +189,24 @@ TEST_CASE("[Kesh][SceneTree][Game] Auto-Switch retargets the sole seated person 
 	SIGNAL_WATCH(player.ptr(), String(KeshUserSignal::input_device_changed()));
 
 	// Mouse motion switches even with no press anywhere (owner veto: motion speaks).
-	game->claim_door_step(mouse_motion());
+	game->device_claim_step(mouse_motion());
 	CHECK(user->is_active());
 	CHECK(user->get_input_device() == composite);
 
-	game->claim_door_step(pad_press(12)); // the pad press retargets...
+	game->device_claim_step(pad_press(12)); // the pad press retargets...
 	CHECK(user->get_input_device() == live_pad(12));
 	CHECK(live_pad(12).is_valid());
 
-	game->claim_door_step(pad_release(13)); // ...a release never darkens the door
+	game->device_claim_step(pad_release(13)); // ...a release never darkens the door
 	CHECK(user->get_input_device() == live_pad(12));
 
-	game->claim_door_step(pad_motion(13, 0.1f)); // sub-deadzone motion stays sub-deadzone
+	game->device_claim_step(pad_motion(13, 0.1f)); // sub-deadzone motion stays sub-deadzone
 	CHECK(user->get_input_device() == live_pad(12));
 
-	game->claim_door_step(pad_motion(13, 0.5f)); // past the engine threshold: the stick speaks
+	game->device_claim_step(pad_motion(13, 0.5f)); // past the engine threshold: the stick speaks
 	CHECK(user->get_input_device() == live_pad(13));
 
-	game->claim_door_step(key_press()); // a keyboard press switches back: the kb chord space works too
+	game->device_claim_step(key_press()); // a keyboard press switches back: the kb chord space works too
 	CHECK(user->get_input_device() == composite);
 
 	// Every hand-off spoke on the seat's forwarded signal, in order, once each.
@@ -233,7 +233,7 @@ TEST_CASE("[Kesh][SceneTree][Game] the door is silent with nobody or several peo
 
 	Ref<KeshGame> empty_game; // no Players at all
 	empty_game.instantiate();
-	empty_game->claim_door_step(pad_press(12));
+	empty_game->device_claim_step(pad_press(12));
 	CHECK(bystander->get_input_device() == composite); // zero seated people: nobody to retarget
 	CHECK(live_pad(12).is_valid());
 	CHECK(Engine::get_singleton()->get_users().size() > 0);
@@ -246,7 +246,7 @@ TEST_CASE("[Kesh][SceneTree][Game] the door is silent with nobody or several peo
 	second->activate(composite);
 	two_game->create_player(0)->set_user(first);
 	two_game->create_player(1)->set_user(second);
-	two_game->claim_door_step(pad_press(12));
+	two_game->device_claim_step(pad_press(12));
 	CHECK(first->get_input_device() == composite);
 	CHECK(second->get_input_device() == composite); // the headcount picks the target: several seated, nobody sole
 
@@ -276,30 +276,30 @@ TEST_CASE("[Kesh][SceneTree][Game] Join asks once per device until a seat or a l
 
 	SIGNAL_WATCH(game.ptr(), String(KeshGameSignal::join_requested()));
 
-	game->claim_door_step(pad_press(12)); // the named code on an unclaimed device: the Game is asked
+	game->device_claim_step(pad_press(12)); // the named code on an unclaimed device: the Game is asked
 	SIGNAL_CHECK(String(KeshGameSignal::join_requested()), single(fire2(live_pad(12), row)));
 
-	game->claim_door_step(pad_press(12)); // Join Pending: one notice per device, not one per press
-	game->claim_door_step(pad_motion(12, 0.9f)); // motion never joins
-	game->claim_door_step(pad_press(12, 1)); // an unnamed code asks nothing
+	game->device_claim_step(pad_press(12)); // Join Pending: one notice per device, not one per press
+	game->device_claim_step(pad_motion(12, 0.9f)); // motion never joins
+	game->device_claim_step(pad_press(12, 1)); // an unnamed code asks nothing
 	SIGNAL_CHECK_FALSE(String(KeshGameSignal::join_requested()));
 
 	user->set_input_device(live_pad(12)); // the seat resolves the pending...
-	game->claim_door_step(pad_press(12)); // ...and the claimed device never darkens the door again
+	game->device_claim_step(pad_press(12)); // ...and the claimed device never darkens the door again
 	SIGNAL_CHECK_FALSE(String(KeshGameSignal::join_requested()));
 
 	user->deactivate(); // and once nobody holds it, a fresh press may ask again
-	game->claim_door_step(pad_press(12));
+	game->device_claim_step(pad_press(12));
 	SIGNAL_CHECK(String(KeshGameSignal::join_requested()), single(fire2(live_pad(12), row)));
 
 	// A loss clears the pending too: the re-asking pad is a genuinely new device.
 	user->activate(live_pad(12)); // (resolve the just-emitted notice first, then lose the pad)
-	game->claim_door_step(pad_press(13)); // new pending on 13
+	game->device_claim_step(pad_press(13)); // new pending on 13
 	SIGNAL_CHECK(String(KeshGameSignal::join_requested()), single(fire2(live_pad(13), row)));
 	const Ref<KeshDeviceInstance> departed13 = registry().disconnect_device(13);
 	game->handle_device_lost(departed13);
 	REQUIRE(connect_pad(13).is_valid());
-	game->claim_door_step(pad_press(13)); // pending cleared by the loss: the new instance may ask
+	game->device_claim_step(pad_press(13)); // pending cleared by the loss: the new instance may ask
 	SIGNAL_CHECK(String(KeshGameSignal::join_requested()), single(fire2(live_pad(13), row)));
 
 	SIGNAL_UNWATCH(game.ptr(), String(KeshGameSignal::join_requested()));
@@ -331,7 +331,7 @@ TEST_CASE("[Kesh][SceneTree][Game] Restore carries the returning device's User h
 	game->get_director()->set_join_codes(rows);
 	SIGNAL_WATCH(game.ptr(), String(KeshGameSignal::join_requested()));
 
-	game->claim_door_step(pad_press(12)); // ...but Restore runs first: the pad carries its person home
+	game->device_claim_step(pad_press(12)); // ...but Restore runs first: the pad carries its person home
 	SIGNAL_CHECK_FALSE(String(KeshGameSignal::join_requested()));
 	SIGNAL_UNWATCH(game.ptr(), String(KeshGameSignal::join_requested()));
 	CHECK(away->is_active());
@@ -356,14 +356,14 @@ TEST_CASE("[Kesh][SceneTree][Game] Restore carries the returning device's User h
 	// row, and Auto-Switch is DEAD under this opt-in even with exactly one
 	// person seated (R58: the gate is the opt-in, not the headcount -
 	// switching where others may join is theft). The press dies at the doorstep.
-	game->claim_door_step(pad_press(14));
+	game->device_claim_step(pad_press(14));
 	CHECK(seated->is_active());
 	CHECK(seated->get_input_device() == composite); // nothing moved
 
 	// The same Game on a single-local Director: the switch lane breathes again
 	// and answers the very next press (Restore never runs single-local at all).
 	game->get_director()->set_multi_local(false);
-	game->claim_door_step(pad_press(14));
+	game->device_claim_step(pad_press(14));
 	CHECK(seated->get_input_device() == live_pad(14));
 
 	seated->deactivate(); // signs out its guid record (last news: LEFT_SESSION)
@@ -421,7 +421,7 @@ TEST_CASE("[Kesh][SceneTree][Game] a dead object in hand claims nothing when the
 	registry().disconnect_device(12);
 	REQUIRE(connect_pad(12).is_valid()); // same slot id, genuinely new instance
 
-	game->claim_door_step(pad_press(12)); // the claim question is pointer-true: the dead object is no claim
+	game->device_claim_step(pad_press(12)); // the claim question is pointer-true: the dead object is no claim
 	CHECK(user->get_input_device() == live_pad(12)); // so the door answered: switched onto the live instance
 	CHECK(user->get_input_device() != first_instance);
 
@@ -464,7 +464,7 @@ TEST_CASE("[Kesh][SceneTree][Game] the Reconnect lane re-pairs its waiter at con
 	REQUIRE(away->get_last_used_device_identity() == guid);
 
 	REQUIRE(connect_pad(12, guid).is_valid()); // the replug: same identity, genuinely new instance
-	game->reconnection_step(live_pad(12)); // device_connected news - NO press anywhere in this case
+	game->device_reconnection_step(live_pad(12)); // device_connected news - NO press anywhere in this case
 	CHECK(away->is_active()); // re-paired AT CONNECT, before any press exists (R56)
 	CHECK(away->get_input_device() == live_pad(12));
 	CHECK(away->get_last_used_device_identity() == ""); // seating ends the wait: the record retires with the pairing
@@ -477,7 +477,7 @@ TEST_CASE("[Kesh][SceneTree][Game] the Reconnect lane re-pairs its waiter at con
 	REQUIRE_FALSE(away->is_active());
 	REQUIRE(away->get_last_used_device_identity() == guid);
 	REQUIRE(connect_pad(12, guid).is_valid());
-	game->reconnection_step(live_pad(12));
+	game->device_reconnection_step(live_pad(12));
 	CHECK(away->is_active()); // re-paired at connect under the multi-local tenure too
 	game->get_director()->set_multi_local(false); // back to the default tenure for the window leg
 
@@ -490,7 +490,7 @@ TEST_CASE("[Kesh][SceneTree][Game] the Reconnect lane re-pairs its waiter at con
 	const Ref<KeshDeviceInstance> departed2 = registry().disconnect_device(12);
 	game->handle_device_lost(departed2); // away is already inactive: the loss just sweeps Join Pending
 	REQUIRE(connect_pad(12, guid).is_valid());
-	game->reconnection_step(live_pad(12));
+	game->device_reconnection_step(live_pad(12));
 	CHECK_FALSE(away->is_active()); // the wait expired: no repair at connect
 
 	away->clear_last_used_device(); // sign out the expired record: no armed wait for the suites that follow
@@ -525,16 +525,16 @@ TEST_CASE("[Kesh][SceneTree][Game] Deactivation news: the reason, the wait, and 
 
 	// The lapse: the window out (zeroed here - the suite never sleeps) and the
 	// Game's input-process tick announces ONCE per waiter, then stays silent.
-	SIGNAL_WATCH(game.ptr(), String(KeshGameSignal::reconnection_wait_expired()));
+	SIGNAL_WATCH(game.ptr(), String(KeshGameSignal::device_reconnection_wait_expired()));
 	game->get_director()->set_device_reconnect_window(0.0);
-	game->advance_reconnection_waits();
+	game->advance_device_reconnection_waits();
 	Array lapsed;
 	Array lapse_args;
 	lapse_args.push_back(Variant(user.ptr()));
 	lapsed.push_back(lapse_args);
-	SIGNAL_CHECK(String(KeshGameSignal::reconnection_wait_expired()), lapsed);
-	game->advance_reconnection_waits(); // exactly once: the second tick says nothing
-	SIGNAL_CHECK_FALSE(String(KeshGameSignal::reconnection_wait_expired()));
+	SIGNAL_CHECK(String(KeshGameSignal::device_reconnection_wait_expired()), lapsed);
+	game->advance_device_reconnection_waits(); // exactly once: the second tick says nothing
+	SIGNAL_CHECK_FALSE(String(KeshGameSignal::device_reconnection_wait_expired()));
 
 	// A wait that ENDS announces nothing: fresh record, window back on, then
 	// the pad goes into hand mid-span - no lapse ever fires for it.
@@ -547,9 +547,9 @@ TEST_CASE("[Kesh][SceneTree][Game] Deactivation news: the reason, the wait, and 
 	user->activate(live_pad(12)); // seating ends the wait...
 	CHECK_FALSE(user->is_waiting_for_device_reconnection());
 	game->get_director()->set_device_reconnect_window(0.0); // ...and the window running out afterwards is not a lapse
-	game->advance_reconnection_waits();
-	SIGNAL_CHECK_FALSE(String(KeshGameSignal::reconnection_wait_expired()));
-	SIGNAL_UNWATCH(game.ptr(), String(KeshGameSignal::reconnection_wait_expired()));
+	game->advance_device_reconnection_waits();
+	SIGNAL_CHECK_FALSE(String(KeshGameSignal::device_reconnection_wait_expired()));
+	SIGNAL_UNWATCH(game.ptr(), String(KeshGameSignal::device_reconnection_wait_expired()));
 
 	user->deactivate(); // active on the pad: voluntary leave clears the last news
 	tree->set_current_game(hosted);

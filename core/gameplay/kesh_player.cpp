@@ -507,7 +507,7 @@ void KeshPlayer::apply_pending_and_reconcile()
 	notify_consumers.apply_pending(); // mid-pass consumer registrations land with the rest of the drain
 }
 
-Ref<KeshInputRegistration> KeshPlayer::add_notify_consumer(const Ref<KeshInputConsumer> &p_consumer, int p_priority)
+Ref<KeshInputRegistration> KeshPlayer::add_game_notify_consumer(const Ref<KeshInputConsumer> &p_consumer, int p_priority)
 {
 	return notify_consumers.register_consumer(p_consumer, KeshInputSeat::GAME_BROADCAST, p_priority);
 }
@@ -775,13 +775,13 @@ void KeshPlayer::collect_pump_ticks(Vector<Ref<InputEvent>> &r_ticks)
 	}
 }
 
-void KeshPlayer::inject_event(const Ref<InputEvent> &p_event) {
+void KeshPlayer::inject_input_event(const Ref<InputEvent> &p_event) {
 	ERR_FAIL_COND_MSG(p_event.is_null(), "Cannot inject: the event is null; nothing was routed.");
 	if (game == nullptr) {
 		return; // a detached ghost injects nothing (the swap's retirement rule)
 	}
 
-	game->drain_pending_mutations(); // an inject pass is a consume pass: the drain-at-head law rides unchanged
+	game->drain_pending_player_mutations(); // an inject pass is a consume pass: the drain-at-head law rides unchanged
 
 	Ref<InputEvent> injected = p_event->duplicate();
 	injected->set_kesh_synthetic(true); // R21: the door stamps its own pass, never the caller's object
@@ -1051,7 +1051,7 @@ void KeshPlayer::reconcile()
 	binding_table = fresh;
 }
 
-void KeshPlayer::release_all_held()
+void KeshPlayer::release_all_actions()
 {
 	// Focus-out law (R11): the OS never delivers the release of input held across
 	// focus loss, so the ledger retires EVERY held contribution now. The notices
@@ -1138,11 +1138,11 @@ void KeshPlayer::_bind_methods()
 	ClassDB::bind_method(D_METHOD("remove_action_list", "action_list"), &KeshPlayer::remove_action_list);
 	ClassDB::bind_method(D_METHOD("has_action_list", "action_list"), &KeshPlayer::has_action_list);
 	ClassDB::bind_method(D_METHOD("get_stack_entries"), &KeshPlayer::get_stack_entries);
-	ClassDB::bind_method(D_METHOD("inject_event", "event"), &KeshPlayer::inject_event);
+	ClassDB::bind_method(D_METHOD("inject_input_event", "event"), &KeshPlayer::inject_input_event);
 	ClassDB::bind_method(D_METHOD("get_action_value", "action_name"), &KeshPlayer::get_action_value);
 	ClassDB::bind_method(D_METHOD("get_action_vector", "action_name"), &KeshPlayer::get_action_vector);
 	ClassDB::bind_method(D_METHOD("get_action_axis_value", "action_name", "axis"), &KeshPlayer::get_action_axis_value);
-	ClassDB::bind_method(D_METHOD("add_notify_consumer", "consumer", "priority"), &KeshPlayer::add_notify_consumer);
+	ClassDB::bind_method(D_METHOD("add_game_notify_consumer", "consumer", "priority"), &KeshPlayer::add_game_notify_consumer);
 	ClassDB::bind_method(D_METHOD("is_state_pressed", "action"), &KeshPlayer::is_state_pressed);
 	ClassDB::bind_method(D_METHOD("is_action_pressed", "action"), &KeshPlayer::is_action_pressed);
 	ClassDB::bind_method(D_METHOD("is_action_just_pressed", "action"), &KeshPlayer::is_action_just_pressed);

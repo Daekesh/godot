@@ -37,7 +37,7 @@ class KeshViewportWidget : public Control {
 	GDCLASS(KeshViewportWidget, Control);
 
 	ObjectID held_viewport_id; // weak per the registration law: the held Viewport is owned by the tree, never by this widget
-	bool pass_through = true;
+	bool input_pass_through = true;
 
 protected:
 	static void _bind_methods();
@@ -49,13 +49,13 @@ public:
 	void set_held_viewport(Viewport *p_viewport);
 	Viewport *get_held_viewport() const; // null while no Viewport is held or the held one is gone
 
-	void set_pass_through(bool p_pass_through);
-	bool is_pass_through() const;
+	void set_input_pass_through(bool p_input_pass_through);
+	bool is_input_pass_through() const;
 
 	// The ui-focus hand-off: the parent Focus Path hands the raw event to the held
 	// Viewport's own focus path (its UIInputMode gates inside). True = the held
 	// chain consumed, or this widget is a boundary and what it held refused
-	// (pass_through false); refusal with the gate open leaks onward by law.
+	// (input_pass_through false); refusal with the gate open leaks onward by law.
 	virtual bool kesh_hand_ui_focus_input(const Ref<InputEvent> &p_event);
 
 	// The transform's seat: where this widget's canvas places the held Viewport.

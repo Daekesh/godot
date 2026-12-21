@@ -128,14 +128,14 @@ void KeshGame::mark_all_input_dirty()
 	}
 }
 
-void KeshGame::release_all_held()
+void KeshGame::release_all_actions()
 {
 	for (const Ref<KeshPlayer> &player : players) {
-		player->release_all_held();
+		player->release_all_actions();
 	}
 }
 
-void KeshGame::drain_pending_mutations()
+void KeshGame::drain_pending_player_mutations()
 {
 	// One algorithm for every wake-up: queued structure lands, then each
 	// dirty Player rebuilds its derived truth. Draining a drained game is a
@@ -175,7 +175,7 @@ KeshActionRegistry *KeshGame::get_action_registry() const
 	return input != nullptr ? &input->get_action_registry() : nullptr;
 }
 
-void KeshGame::claim_door_step(const Ref<InputEvent> &p_event)
+void KeshGame::device_claim_step(const Ref<InputEvent> &p_event)
 {
 	ERR_FAIL_NULL(p_event);
 	if (director.is_null() || Engine::get_singleton() == nullptr) {
@@ -207,7 +207,7 @@ void KeshGame::claim_door_step(const Ref<InputEvent> &p_event)
 	// Lane policy is the Director's opt-in (R58), never the live headcount:
 	// the same Game may ride a single-local Director on the menu and a
 	// multi-local one on the gameplay map. Reconnect is not here - it rides
-	// reconnection_step at device arrival, under every Director (R56).
+	// device_reconnection_step at device arrival, under every Director (R56).
 	if (director->is_multi_local()) {
 		// Lane 1 - Restore: the arriving hardware names a departed person.
 		// Candidates are the window-bound waiters (R57: inactive, DEVICE_LOST,
@@ -217,7 +217,7 @@ void KeshGame::claim_door_step(const Ref<InputEvent> &p_event)
 			Ref<KeshUser> target;
 			uint64_t latest_stamp = 0;
 			for (const Ref<KeshUser> &user : Engine::get_singleton()->get_users()) {
-				if (user.is_null() || !user->is_reconnection_waiter(director->get_device_reconnect_window())) {
+				if (user.is_null() || !user->is_device_reconnection_waiter(director->get_device_reconnect_window())) {
 					continue;
 				}
 				if (user->get_last_used_device_identity() == identity && user->get_last_used_stamp() > latest_stamp) {
@@ -230,7 +230,7 @@ void KeshGame::claim_door_step(const Ref<InputEvent> &p_event)
 				join_pending.erase(device_id);
 				print_verbose(vformat("Kesh: claim door restored a User to device %d (%s).", device_id, instance->get_description()));
 				mark_all_input_dirty();
-				drain_pending_mutations(); // Switch-and-Act: the very press that restored is answered this pass
+				drain_pending_player_mutations(); // Switch-and-Act: the very press that restored is answered this pass
 				return;
 			}
 		}
@@ -278,10 +278,10 @@ void KeshGame::claim_door_step(const Ref<InputEvent> &p_event)
 	join_pending.erase(device_id);
 	print_verbose(vformat("Kesh: claim door switched its sole User %s device %d (%s).", was_active ? "to" : "on", device_id, instance->get_description()));
 	mark_all_input_dirty();
-	drain_pending_mutations(); // Switch-and-Act: the very press that switched is answered this pass
+	drain_pending_player_mutations(); // Switch-and-Act: the very press that switched is answered this pass
 }
 
-void KeshGame::reconnection_step(const Ref<KeshDeviceInstance> &p_instance)
+void KeshGame::device_reconnection_step(const Ref<KeshDeviceInstance> &p_instance)
 {
 	ERR_FAIL_NULL(p_instance);
 	if (director.is_null() || Engine::get_singleton() == nullptr || p_instance->get_identity().is_empty()) {
@@ -295,7 +295,7 @@ void KeshGame::reconnection_step(const Ref<KeshDeviceInstance> &p_instance)
 	Ref<KeshUser> waiter;
 	uint64_t latest_stamp = 0;
 	for (const Ref<KeshUser> &user : Engine::get_singleton()->get_users()) {
-		if (user.is_null() || !user->is_reconnection_waiter(director->get_device_reconnect_window()) || user->get_last_used_device_identity() != p_instance->get_identity()) {
+		if (user.is_null() || !user->is_device_reconnection_waiter(director->get_device_reconnect_window()) || user->get_last_used_device_identity() != p_instance->get_identity()) {
 			continue;
 		}
 		if (user->get_last_used_stamp() > latest_stamp) {
@@ -311,7 +311,7 @@ void KeshGame::reconnection_step(const Ref<KeshDeviceInstance> &p_instance)
 	print_verbose(vformat("Kesh: the Reconnect lane re-paired a User to device %d (%s) at connect.", p_instance->get_id(), p_instance->get_description()));
 }
 
-void KeshGame::advance_reconnection_waits()
+void KeshGame::advance_device_reconnection_waits()
 {
 	if (Engine::get_singleton() == nullptr || director.is_null()) {
 		return; // no governance: no window policy, so no wait ever lapses and nothing is announced
@@ -319,8 +319,8 @@ void KeshGame::advance_reconnection_waits()
 	// The input-process tick (R57): a lapsed Reconnect wait says so exactly
 	// once - the prompt reverts from "Reconnect Device" to "Press Start".
 	for (const Ref<KeshUser> &user : Engine::get_singleton()->get_users()) {
-		if (user.is_valid() && user->take_reconnection_wait_lapse()) {
-			emit_signal(KeshGameSignal::reconnection_wait_expired(), user);
+		if (user.is_valid() && user->take_device_reconnection_wait_lapse()) {
+			emit_signal(KeshGameSignal::device_reconnection_wait_expired(), user);
 		}
 	}
 }
@@ -376,6 +376,6 @@ void KeshGame::_bind_methods()
 			PropertyInfo(Variant::INT, "reason")));
 	// One waiter's Reconnect wait lapsed with the record still standing (R57):
 	// fired once from the input-process tick as the window runs out.
-	ADD_SIGNAL(MethodInfo(KeshGameSignal::reconnection_wait_expired(),
+	ADD_SIGNAL(MethodInfo(KeshGameSignal::device_reconnection_wait_expired(),
 			PropertyInfo(Variant::OBJECT, "user", PROPERTY_HINT_RESOURCE_TYPE, "KeshUser")));
 }

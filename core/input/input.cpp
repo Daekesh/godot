@@ -1071,8 +1071,8 @@ bool Input::dispatch_kesh(const Ref<InputEvent> &p_event, Window *p_window) {
 	const Ref<KeshGame> game = tree->get_current_game();
 	KeshInputBindingHolder *hooks = nullptr;
 	if (game.is_valid()) {
-		game->drain_pending_mutations(); // the drain's one home (R10: start of the next pass): stacks, default edits, InputBindings edits, seat changes
-		game->claim_door_step(p_event);  // the door's one home (R49): once per event, before any hearing
+		game->drain_pending_player_mutations(); // the drain's one home (R10: start of the next pass): stacks, default edits, InputBindings edits, seat changes
+		game->device_claim_step(p_event);  // the door's one home (R49): once per event, before any hearing
 
 		KeshInputBindings *const bindings = game->get_input_bindings();
 		if (bindings != nullptr) {

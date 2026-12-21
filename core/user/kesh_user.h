@@ -82,7 +82,7 @@ public:
 	// DEVICE_LOST news on record, and the record inside p_window_seconds. The
 	// door's Restore and the Reconnect lane ask their own Director's window,
 	// so the lanes answer wherever the Game is hosted.
-	bool is_reconnection_waiter(double p_window_seconds) const;
+	bool is_device_reconnection_waiter(double p_window_seconds) const;
 
 	// Sign-out hygiene for a User whose device was already lost (deactivate's
 	// precondition is active-only): forget the remembered device.
@@ -92,7 +92,7 @@ public:
 	// when this User's Reconnect wait LAPSES - window out with the DEVICE_LOST
 	// record still standing. A wait that ended (seated elsewhere, history
 	// cleared) never lapses, and a lapse announces nothing twice.
-	bool take_reconnection_wait_lapse();
+	bool take_device_reconnection_wait_lapse();
 
 protected:
 	static void _bind_methods();

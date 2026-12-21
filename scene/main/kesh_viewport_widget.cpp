@@ -48,12 +48,12 @@ Viewport *KeshViewportWidget::get_held_viewport() const {
 	return ObjectDB::get_instance<Viewport>(held_viewport_id);
 }
 
-void KeshViewportWidget::set_pass_through(bool p_pass_through) {
-	pass_through = p_pass_through;
+void KeshViewportWidget::set_input_pass_through(bool p_input_pass_through) {
+	input_pass_through = p_input_pass_through;
 }
 
-bool KeshViewportWidget::is_pass_through() const {
-	return pass_through;
+bool KeshViewportWidget::is_input_pass_through() const {
+	return input_pass_through;
 }
 
 bool KeshViewportWidget::kesh_hand_ui_focus_input(const Ref<InputEvent> &p_event) {
@@ -65,7 +65,7 @@ bool KeshViewportWidget::kesh_hand_ui_focus_input(const Ref<InputEvent> &p_event
 		return false; // no world view, no hand-off
 	}
 	const bool claimed = held->kesh_focus_path(p_event); // the held chain's own gates (UIInputMode, descent law) decide within
-	if (!claimed && !pass_through) {
+	if (!claimed && !input_pass_through) {
 		return true; // the widget is a boundary: what its world view refused does not leak back to the parent's lanes
 	}
 	return claimed;
@@ -97,10 +97,10 @@ void KeshViewportWidget::_notification(int p_notification) {
 void KeshViewportWidget::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_held_viewport", "viewport"), &KeshViewportWidget::set_held_viewport);
 	ClassDB::bind_method(D_METHOD("get_held_viewport"), &KeshViewportWidget::get_held_viewport);
-	ClassDB::bind_method(D_METHOD("set_pass_through", "enabled"), &KeshViewportWidget::set_pass_through);
-	ClassDB::bind_method(D_METHOD("is_pass_through"), &KeshViewportWidget::is_pass_through);
+	ClassDB::bind_method(D_METHOD("set_input_pass_through", "enabled"), &KeshViewportWidget::set_input_pass_through);
+	ClassDB::bind_method(D_METHOD("is_input_pass_through"), &KeshViewportWidget::is_input_pass_through);
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "held_viewport", PROPERTY_HINT_NODE_TYPE, "Viewport"), "set_held_viewport", "get_held_viewport");
-	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "pass_through"), "set_pass_through", "is_pass_through");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "input_pass_through"), "set_input_pass_through", "is_input_pass_through");
 }
 
 void KeshViewWidget::_notification(int p_notification) {

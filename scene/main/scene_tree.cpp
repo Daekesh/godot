@@ -693,7 +693,7 @@ void SceneTree::iteration_end() {
 bool SceneTree::process(double p_time) {
 	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: the Frame Refresh pump (R19) runs once per frame - each seated Player's covered pad Axes answer with a synthetic tick (a still value repeat-marked) pushed through the Player's seat, the normal consume path (the mutation drain is NOT here: its one home is the consume-pass head); the same tick rolls the Reconnect waits (R57: a lapse announces once)
 	if (current_game.is_valid()) {
-		current_game->advance_reconnection_waits(); // the input-process tick's visibility duty (R57)
+		current_game->advance_device_reconnection_waits(); // the input-process tick's visibility duty (R57)
 		const TypedArray<KeshPlayer> players = current_game->get_players();
 		for (int i = 0; i < players.size(); i++) {
 			Ref<KeshPlayer> player = players[i];
@@ -967,7 +967,7 @@ void SceneTree::_notification(int p_notification) {
 
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: the new pipeline releases its held input on focus-out too (R11)
 			if (game_tree && p_notification == NOTIFICATION_APPLICATION_FOCUS_OUT && current_game.is_valid()) {
-				current_game->release_all_held(); // held contributions retire, notices speak, Fresh Press arms for the return
+				current_game->release_all_actions(); // held contributions retire, notices speak, Fresh Press arms for the return
 			}
 // @KESH_CHANGE - END
 
@@ -2006,7 +2006,7 @@ void SceneTree::kesh_on_input_device_lost(const Ref<KeshDeviceInstance> &p_devic
 
 void SceneTree::kesh_on_input_device_connected(const Ref<KeshDeviceInstance> &p_device) {
 	if (current_game.is_valid()) {
-		current_game->reconnection_step(p_device); // the Reconnect lane (R56): every Director - the waiting seat re-pairs AT CONNECT, before any press
+		current_game->device_reconnection_step(p_device); // the Reconnect lane (R56): every Director - the waiting seat re-pairs AT CONNECT, before any press
 	}
 }
 

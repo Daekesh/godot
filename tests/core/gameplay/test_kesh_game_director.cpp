@@ -62,7 +62,7 @@ TEST_CASE("[Kesh][Game] the Director defaults to a single-local, sixty-second, p
 	CHECK(ClassDB::has_property("KeshGameDirector", "device_reconnect_window"));
 	CHECK(ClassDB::has_property("KeshGameDirector", "pause_on_device_lost"));
 	CHECK(ClassDB::has_signal("KeshGame", KeshGameSignal::user_deactivated(), true));
-	CHECK(ClassDB::has_signal("KeshGame", KeshGameSignal::reconnection_wait_expired(), true));
+	CHECK(ClassDB::has_signal("KeshGame", KeshGameSignal::device_reconnection_wait_expired(), true));
 	CHECK(ClassDB::has_method("KeshGameDirector", "is_multi_local"));
 	CHECK(ClassDB::has_method("KeshUser", "get_deactivation_reason"));
 	CHECK(ClassDB::has_method("KeshUser", "is_waiting_for_device_reconnection"));
@@ -80,7 +80,7 @@ TEST_CASE("[Kesh][SceneTree][Game] the lane gate is the Director's opt-in, never
 
 	// Control leg: the default single-local tenure runs Auto-Switch alone -
 	// the press darkens the door and the seat rides the fresh pad.
-	game->claim_door_step(pad_press(15));
+	game->device_claim_step(pad_press(15));
 	REQUIRE(person->is_active());
 	CHECK(person->get_input_device() == registry().find_instance(15));
 
@@ -91,7 +91,7 @@ TEST_CASE("[Kesh][SceneTree][Game] the lane gate is the Director's opt-in, never
 	game->get_director()->set_multi_local(true);
 	person->deactivate(); // back to an empty seat on the same occupied Player
 	REQUIRE_FALSE(person->is_active());
-	game->claim_door_step(pad_press(16));
+	game->device_claim_step(pad_press(16));
 	CHECK_FALSE(person->is_active()); // no lane breathed: the opt-in gates them
 	CHECK(person->get_input_device().is_null());
 	CHECK(game->get_players().size() == 1); // the headcount never moved the gate either way

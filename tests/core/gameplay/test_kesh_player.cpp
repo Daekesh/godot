@@ -98,7 +98,7 @@ public:
 			events->push_back(p_action_event);
 		}
 		if (mid_pass_register != nullptr) {
-			kept_handle = mid_pass_register->add_notify_consumer(mid_pass_neighbor, 5);
+			kept_handle = mid_pass_register->add_game_notify_consumer(mid_pass_neighbor, 5);
 		}
 		return halt_action;
 	}
@@ -145,11 +145,11 @@ TEST_CASE("[Kesh][Player] the Player Index queues; the seat only moves at the dr
 
 	player->set_player_index(3);
 	CHECK(player->get_player_index() == 0); // one pass sees one tower
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 	CHECK(player->get_player_index() == 3);
 
 	player->set_player_index(-1); // refused at the call: an Index is never negative
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 	CHECK(player->get_player_index() == 3);
 }
 
@@ -215,7 +215,7 @@ TEST_CASE("[Kesh][Player] Reconciliation carries live states and kills the chord
 	Ref<KeshPlayer> player = game->create_player(0);
 	player->add_action_list(list_a, 0);
 	player->add_action_list(list_b, 0);
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 
 	KeshActionStateTransaction txn;
 	txn.provision_activation(player.ptr(), "kesh_pj_a");
@@ -223,7 +223,7 @@ TEST_CASE("[Kesh][Player] Reconciliation carries live states and kills the chord
 	txn.commit(Engine::get_singleton()->get_frames_drawn());
 
 	player->remove_action_list(list_a); // the drain retires A's chord: its state dies, B carries across
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 	CHECK(player->find_action_state("kesh_pj_a") == nullptr);
 	CHECK(player->is_state_pressed("kesh_pj_b"));
 	CHECK(player->is_awaiting_fresh_press("kesh_pj_a")); // lost a chord: waits for a fresh Press
@@ -254,11 +254,11 @@ TEST_CASE("[Kesh][Player] a re-target marks both sides of the moved chord") {
 	game->set_action_registry(&registry);
 	Ref<KeshPlayer> player = game->create_player(0);
 	player->add_action_list(old_list, 0);
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 	REQUIRE(player->get_binding_table().find(chord_for(23)) != nullptr);
 
 	player->add_action_list(new_list, 1); // the chord changes hands at the next rebuild
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 	const KeshBinding *winner = player->get_binding_table().find(chord_for(23));
 	REQUIRE(winner != nullptr);
 	CHECK(winner->action->get_action_name() == "kesh_pj_new");
@@ -280,13 +280,13 @@ TEST_CASE("[Kesh][Game] create, retire, and the inert ex-Player") {
 	CHECK(game->get_players().size() == 2);
 
 	first->set_player_index(2);
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 	game->retire_player(first);
 	CHECK(game->get_players().size() == 1);
 	CHECK(first->get_player_index() == 2); // fields survive on the detached shell, inertly: nothing queues or drains again
 	CHECK(first->add_action_list(make_list("kesh_pj_x", 99), 0).is_null());
 	CHECK(first->get_viewport() == nullptr);
-	game->drain_pending_mutations(); // the drain skips the departed: no crash, no resurrection
+	game->drain_pending_player_mutations(); // the drain skips the departed: no crash, no resurrection
 	CHECK(game->get_players().size() == 1);
 
 	game->retire_player(first); // not seated anymore: warned, harmless
@@ -308,9 +308,9 @@ TEST_CASE("[Kesh][Player] the notify broadcast dispatches in Priority order and 
 	Ref<RoutingProbe> stopper = make_probe(2, &log, true);     // Priority 10, halts
 	Ref<RoutingProbe> middle = make_probe(3, &log);            // Priority 5
 
-	Ref<KeshInputRegistration> h_first = player->add_notify_consumer(first, 0);
-	Ref<KeshInputRegistration> h_stopper = player->add_notify_consumer(stopper, 10);
-	Ref<KeshInputRegistration> h_middle = player->add_notify_consumer(middle, 5);
+	Ref<KeshInputRegistration> h_first = player->add_game_notify_consumer(first, 0);
+	Ref<KeshInputRegistration> h_stopper = player->add_game_notify_consumer(stopper, 10);
+	Ref<KeshInputRegistration> h_middle = player->add_game_notify_consumer(middle, 5);
 	CHECK(player->get_notify_consumer_count() == 3);
 	CHECK(h_stopper->get_seat() == KeshInputSeat::GAME_BROADCAST);
 	CHECK(h_first->get_priority() == 0);
@@ -320,7 +320,7 @@ TEST_CASE("[Kesh][Player] the notify broadcast dispatches in Priority order and 
 	CHECK(log == Vector<String>({ "action:2" })); // the top seat halted: nothing downstream ran
 
 	Ref<RoutingProbe> tie = make_probe(4, &log); // same Priority as middle, later registered: dispatches after it
-	Ref<KeshInputRegistration> h_tie = player->add_notify_consumer(tie, 5);
+	Ref<KeshInputRegistration> h_tie = player->add_game_notify_consumer(tie, 5);
 	stopper->halt_action = false;
 	log.clear();
 
@@ -344,7 +344,7 @@ TEST_CASE("[Kesh][Player] a dropped handle retires routing; a dead Consumer take
 	Ref<RoutingProbe> stopper = make_probe(1, &log, true);
 
 	{
-		Ref<KeshInputRegistration> handle = player->add_notify_consumer(stopper, 0);
+		Ref<KeshInputRegistration> handle = player->add_game_notify_consumer(stopper, 0);
 		CHECK(player->broadcast_notify(make_event(player)));
 		CHECK(log.size() == 1);
 	} // the handle drops here: explicit unregistration IS the drop
@@ -354,7 +354,7 @@ TEST_CASE("[Kesh][Player] a dropped handle retires routing; a dead Consumer take
 	CHECK_FALSE(after_drop->is_processed());           // R30: reachability changed, state never
 	CHECK(player->get_notify_consumer_count() == 0);   // compacted after the pass, never mid-iteration
 
-	Ref<KeshInputRegistration> kept = player->add_notify_consumer(stopper, 0);
+	Ref<KeshInputRegistration> kept = player->add_game_notify_consumer(stopper, 0);
 	CHECK(kept->is_active());
 	stopper = Ref<RoutingProbe>(); // the Consumer dies while the handle survives
 
@@ -375,7 +375,7 @@ TEST_CASE("[Kesh][Player] a mid-pass registration joins the sequence at the next
 	registrar->mid_pass_register = player.ptr();
 	registrar->mid_pass_neighbor = late;
 	// The handle is the registration's sole life support: dropping it here would deregister at once
-	Ref<KeshInputRegistration> h_registrar = player->add_notify_consumer(registrar, 0);
+	Ref<KeshInputRegistration> h_registrar = player->add_game_notify_consumer(registrar, 0);
 
 	player->broadcast_notify(make_event(player));
 	CHECK(log == Vector<String>({ "action:1" })); // the new seat never saw the running pass
@@ -396,7 +396,7 @@ TEST_CASE("[Kesh][Player] retirement drops notify registrations") {
 
 	Vector<String> log;
 	Ref<RoutingProbe> stopper = make_probe(1, &log, true);
-	Ref<KeshInputRegistration> handle = player->add_notify_consumer(stopper, 0);
+	Ref<KeshInputRegistration> handle = player->add_game_notify_consumer(stopper, 0);
 	CHECK(player->broadcast_notify(make_event(player)));
 
 	game->retire_player(player);
@@ -420,7 +420,7 @@ TEST_CASE("[Kesh][Player] Resolution answers chords: presses provision, releases
 	game->set_action_registry(&registry);
 	Ref<KeshPlayer> player = game->create_player(0);
 	player->add_action_list(list, 0);
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 
 	// A freshly built tower waits for one seen release before it answers (R19 guard);
 	// the release spends that wait in silence - nothing was active, so the state
@@ -474,7 +474,7 @@ TEST_CASE("[Kesh][Player] a returning chord stays mute until released and presse
 	Ref<KeshActionList> list = make_list("kesh_pj_jump", 41);
 	REQUIRE(bindings.register_list(list, error));
 	player->add_action_list(list, 0);
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 
 	KeshActionStateTransaction warm_up;
 	player->resolve_event(key_event(41, false), warm_up); // one seen release satisfies the tower's wait
@@ -485,11 +485,11 @@ TEST_CASE("[Kesh][Player] a returning chord stays mute until released and presse
 	CHECK(player->is_state_pressed("kesh_pj_jump"));
 
 	player->remove_action_list(list); // the chord evaporates under a held Action
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 	CHECK(player->is_awaiting_fresh_press("kesh_pj_jump"));
 
 	player->add_action_list(list, 0); // the chord is back, but the key never left the down position
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 
 	KeshActionStateTransaction muted;
 	CHECK(player->resolve_event(key_event(41, true), muted).is_empty()); // the returning chord stays mute (R19)
@@ -531,7 +531,7 @@ TEST_CASE("[Kesh][Player] the exact modifier set decides: plain presses never im
 	Ref<KeshPlayer> player = game->create_player(0);
 	player->add_action_list(plain_list, 0);
 	player->add_action_list(ctrl_list, 0);
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 
 	// Each Action's fresh-build wait is satisfied by its own release.
 	KeshActionStateTransaction warm;
@@ -579,7 +579,7 @@ TEST_CASE("[Kesh][Player] R8's ledger: late modifiers convert nothing, member re
 	game->set_action_registry(&registry);
 	Ref<KeshPlayer> player = game->create_player(0);
 	player->add_action_list(list, 0);
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 
 	// The fresh-build wait is spent per Chord, one seen release each.
 	KeshActionStateTransaction warm;
@@ -677,9 +677,9 @@ TEST_CASE("[Kesh][Player] one Action, two Chords: active while any contribution 
 	listener.instantiate();
 	listener->id = 9;
 	listener->log = &log;
-	Ref<KeshInputRegistration> held = player->add_notify_consumer(listener, 0);
+	Ref<KeshInputRegistration> held = player->add_game_notify_consumer(listener, 0);
 	player->add_action_list(list, 0);
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 
 	KeshActionStateTransaction warm;
 	player->resolve_event(key_event(65, false), warm); // both Chords' waits spend in silence
@@ -712,7 +712,7 @@ TEST_CASE("[Kesh][Player] one Action, two Chords: active while any contribution 
 	REQUIRE(player->is_state_pressed("kesh_pj_dual"));
 	log.clear();
 	player->remove_action_list(list);
-	game->drain_pending_mutations(); // the Reconciliation pass: sweep first, announce, mark
+	game->drain_pending_player_mutations(); // the Reconciliation pass: sweep first, announce, mark
 	REQUIRE(log.size() == 1);
 	CHECK(listener->last_event.is_valid());
 	CHECK_FALSE(listener->last_event->is_pressed());
@@ -741,7 +741,7 @@ TEST_CASE("[Kesh][Player] repeats re-fire responders and nothing else: Fresh Pre
 	Ref<KeshPlayer> player = game->create_player(0);
 	player->add_action_list(drum_list, 0);
 	player->add_action_list(stone_list, 0);
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 
 	KeshActionStateTransaction warm;
 	player->resolve_event(key_event(41, false), warm);
@@ -774,9 +774,9 @@ TEST_CASE("[Kesh][Player] repeats re-fire responders and nothing else: Fresh Pre
 
 	// A chord that lost and regained its Binding stays mute to echoes too.
 	player->remove_action_list(drum_list);
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 	player->add_action_list(drum_list, 0);
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 	CHECK(player->resolve_event(echo_event(41), press).is_empty()); // no establishment through the repeat door
 
 	player->resolve_event(key_event(41, false), warm); // release spends the wait
@@ -858,7 +858,7 @@ TEST_CASE("[Kesh][Player] the ledger carries values and composes them by extreme
 	game->set_action_registry(&registry);
 	Ref<KeshPlayer> player = game->create_player(0);
 	player->add_action_list(list, 0);
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 
 	KeshActionStateTransaction warm;
 	player->resolve_event(motion_event(0, 0.0f), warm); // the stick at rest reads as a release: the wait is spent
@@ -929,7 +929,7 @@ TEST_CASE("[Kesh][Player] each contributor row shapes its own value: walk stick 
 	game->set_action_registry(&registry);
 	Ref<KeshPlayer> player = game->create_player(0);
 	player->add_action_list(list, 0);
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 
 	KeshActionStateTransaction warm;
 	player->resolve_event(motion_event(1, 0.0f), warm);
@@ -974,7 +974,7 @@ TEST_CASE("[Kesh][Player] active_if_any_contribution keeps a summed-zero Action 
 	game->set_action_registry(&registry);
 	Ref<KeshPlayer> player = game->create_player(0);
 	player->add_action_list(list, 0);
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 
 	KeshActionStateTransaction warm;
 	player->resolve_event(key_event(45, false), warm);
@@ -1014,7 +1014,7 @@ TEST_CASE("[Kesh][Player] value motion is silent and never re-stamps the edge fr
 	game->set_action_registry(&registry);
 	Ref<KeshPlayer> player = game->create_player(0);
 	player->add_action_list(list, 0);
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 
 	KeshActionStateTransaction warm;
 	player->resolve_event(motion_event(0, 0.0f), warm);
@@ -1052,7 +1052,7 @@ TEST_CASE("[Kesh][Player] Bool Actions keep the presence law and carry no value"
 	game->set_action_registry(&registry);
 	Ref<KeshPlayer> player = game->create_player(0);
 	player->add_action_list(list, 0);
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 
 	KeshActionStateTransaction warm;
 	player->resolve_event(motion_event(0, 0.0f), warm);
@@ -1096,7 +1096,7 @@ TEST_CASE("[Kesh][Player] unsigned Axis keeps the presence law and clamps the fo
 	game->set_action_registry(&registry);
 	Ref<KeshPlayer> player = game->create_player(0);
 	player->add_action_list(list, 0);
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 
 	KeshActionStateTransaction warm;
 	player->resolve_event(motion_event(0, 0.0f), warm);
@@ -1140,7 +1140,7 @@ TEST_CASE("[Kesh][Player] the declared magnitude caps the composed answer") {
 	game->set_action_registry(&registry);
 	Ref<KeshPlayer> player = game->create_player(0);
 	player->add_action_list(list, 0);
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 
 	KeshActionStateTransaction warm;
 	player->resolve_event(key_event(48, false), warm);
@@ -1185,7 +1185,7 @@ TEST_CASE("[Kesh][Player] the wheel tick is a pulse: activated, never retained")
 	game->set_action_registry(&registry);
 	Ref<KeshPlayer> player = game->create_player(0);
 	player->add_action_list(list, 0);
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 
 	const int up = (int)(int64_t)MouseButton::WHEEL_UP;
 	const int down = (int)(int64_t)MouseButton::WHEEL_DOWN;
@@ -1251,7 +1251,7 @@ TEST_CASE("[Kesh][Player] the Bool mirror answers the edge, two-phase") {
 	game->set_action_registry(&registry);
 	Ref<KeshPlayer> player = game->create_player(0);
 	player->add_action_list(list, 0);
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 
 	KeshActionStateTransaction warm;
 	player->resolve_event(key_event(48, false), warm);
@@ -1294,7 +1294,7 @@ TEST_CASE("[Kesh][Player] the Axis mirrors read the raw composed answer") {
 	game->set_action_registry(&registry);
 	Ref<KeshPlayer> player = game->create_player(0);
 	player->add_action_list(list, 0);
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 
 	KeshActionStateTransaction warm;
 	player->resolve_event(key_event(48, false), warm);
@@ -1335,11 +1335,11 @@ TEST_CASE("[Kesh][Player] the poll mirrors never broadcast") {
 	game->set_action_registry(&registry);
 	Ref<KeshPlayer> player = game->create_player(0);
 	player->add_action_list(list, 0);
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 
 	Ref<CountingSeat> seat;
 	seat.instantiate();
-	Ref<KeshInputRegistration> handle = player->add_notify_consumer(seat, 0);
+	Ref<KeshInputRegistration> handle = player->add_game_notify_consumer(seat, 0);
 
 	// Direct-at-Player passes: the activation notice IS resolve_event's return -
 	// the game broadcast is the Viewport's leg to run (the hosting suite drives
@@ -1382,7 +1382,7 @@ TEST_CASE("[Kesh][Player] every illegal mirror read is an error, never a lie") {
 	game->set_input_bindings(&bindings);
 	game->set_action_registry(&registry);
 	Ref<KeshPlayer> player = game->create_player(0);
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 
 	// A STATELESS Action retains nothing to poll (R20): every reader refuses it.
 	CHECK(std::isnan(player->get_action_value("kesh_pj_err_pulse")));
@@ -1403,7 +1403,7 @@ TEST_CASE("[Kesh][Player] every illegal mirror read is an error, never a lie") {
 	CHECK(player->get_action_vector("kesh_pj_err_2d").is_zero_approx());
 }
 
-TEST_CASE("[Kesh][Player] focus-out release_all_held retires every held contribution") {
+TEST_CASE("[Kesh][Player] focus-out release_all_actions retires every held contribution") {
 	KeshActionRegistry registry;
 	registry.register_action(make_action("kesh_pj_focus_jump"), "test");
 	registry.register_action(make_action("kesh_pj_focus_crouch"), "test");
@@ -1421,7 +1421,7 @@ TEST_CASE("[Kesh][Player] focus-out release_all_held retires every held contribu
 	REQUIRE(bindings.register_list(crouch, error));
 	player->add_action_list(jump, 0);
 	player->add_action_list(crouch, 0);
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 
 	KeshActionStateTransaction warm_up;
 	player->resolve_event(key_event(41, false), warm_up); // the towers' wait, spent in silence
@@ -1439,11 +1439,11 @@ TEST_CASE("[Kesh][Player] focus-out release_all_held retires every held contribu
 	Vector<Ref<KeshActionEvent>> notices;
 	Ref<RoutingProbe> seat = make_probe(1, &log);
 	seat->events = &notices;
-	Ref<KeshInputRegistration> handle = player->add_notify_consumer(seat, 0);
+	Ref<KeshInputRegistration> handle = player->add_game_notify_consumer(seat, 0);
 
 	// Focus-out (R11): the OS never delivers these releases, so the ledger retires
 	// everything at once - deactivations immediate, notices per the dissolve law.
-	game->release_all_held();
+	game->release_all_actions();
 	CHECK_FALSE(player->is_state_pressed("kesh_pj_focus_jump")); // no commit boundary on a release
 	CHECK_FALSE(player->is_state_pressed("kesh_pj_focus_crouch"));
 	REQUIRE(notices.size() == 2); // one deactivation per Action, and exactly one
@@ -1483,7 +1483,7 @@ TEST_CASE("[Kesh][Player] focus-out with nothing held is a quiet no-op") {
 	Ref<KeshActionList> list = make_list("kesh_pj_focus_rest", 41);
 	REQUIRE(bindings.register_list(list, error));
 	player->add_action_list(list, 0);
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 
 	KeshActionStateTransaction warm_up;
 	player->resolve_event(key_event(41, false), warm_up);
@@ -1501,9 +1501,9 @@ TEST_CASE("[Kesh][Player] focus-out with nothing held is a quiet no-op") {
 	Vector<Ref<KeshActionEvent>> notices;
 	Ref<RoutingProbe> seat = make_probe(1, &log);
 	seat->events = &notices;
-	Ref<KeshInputRegistration> handle = player->add_notify_consumer(seat, 0);
+	Ref<KeshInputRegistration> handle = player->add_game_notify_consumer(seat, 0);
 
-	game->release_all_held(); // nothing left to retire
+	game->release_all_actions(); // nothing left to retire
 	CHECK(log.is_empty());  // and the quiet must stay quiet: no notices
 	CHECK(notices.is_empty());
 	CHECK_FALSE(player->is_awaiting_fresh_press("kesh_pj_focus_rest")); // no phantom wait arms
@@ -1524,26 +1524,26 @@ TEST_CASE("[Kesh][Player] the inject door runs the identical pipeline (R38, R21)
 
 	Ref<KeshPlayer> player = game->create_player(0); // no User, no Viewport: the remote/AI door needs neither (R38)
 	player->add_action_list(list, 0);
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 
 	Vector<String> log;
 	Ref<RoutingProbe> seat = make_probe(1, &log);
-	Ref<KeshInputRegistration> h_seat = player->add_notify_consumer(seat, 0);
+	Ref<KeshInputRegistration> h_seat = player->add_game_notify_consumer(seat, 0);
 
-	player->inject_event(key_event(65, false)); // the freshly built tower's Fresh Press wait (R19): one seen release, spent in silence
-	player->inject_event(key_event(65, true)); // the door is no special case: the press establishes like hardware's
+	player->inject_input_event(key_event(65, false)); // the freshly built tower's Fresh Press wait (R19): one seen release, spent in silence
+	player->inject_input_event(key_event(65, true)); // the door is no special case: the press establishes like hardware's
 	CHECK(player->is_state_pressed("inj_song"));
 	CHECK(log == Vector<String>({ "action:1" }));
 	REQUIRE(seat->last_event.is_valid());
 	CHECK(seat->last_event->get_source_event().is_valid()); // the notice carries the injected event - the provenance window (owner ruling S11)
 	CHECK(seat->last_event->get_source_event()->is_kesh_synthetic());
 
-	player->inject_event(key_event(65, true)); // a second press on an active state is no edge: identical to hardware
+	player->inject_input_event(key_event(65, true)); // a second press on an active state is no edge: identical to hardware
 	CHECK(log == Vector<String>({ "action:1" }));
 	CHECK(player->is_state_pressed("inj_song"));
 
 	log.clear();
-	player->inject_event(key_event(65, false)); // the release retires through the same door
+	player->inject_input_event(key_event(65, false)); // the release retires through the same door
 	CHECK_FALSE(player->is_state_pressed("inj_song"));
 	CHECK(log == Vector<String>({ "action:1" }));
 	CHECK(seat->last_event->get_source_event()->is_kesh_synthetic());
@@ -1561,7 +1561,7 @@ TEST_CASE("[Kesh][Player] the inject door runs the identical pipeline (R38, R21)
 	h_seat = Ref<KeshInputRegistration>();
 	game->retire_player(player);
 	log.clear(); // the ghost's silence must be measurable: start from a quiet lane
-	player->inject_event(key_event(65, true)); // the ghost is silent: nothing resolves, nothing notifies
+	player->inject_input_event(key_event(65, true)); // the ghost is silent: nothing resolves, nothing notifies
 	CHECK_FALSE(player->is_state_pressed("inj_song"));
 	CHECK(log.is_empty());
 }
@@ -1581,7 +1581,7 @@ TEST_CASE("[Kesh][Player] The scripted presence trio reads the Player's own trut
 	game->set_action_registry(&registry);
 	Ref<KeshPlayer> player = game->create_player(0);
 	player->add_action_list(list, 0);
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 
 	CHECK(player->has_method("is_action_pressed")); // the scripted door: bound, callable, never an error
 	CHECK_FALSE(player->is_action_pressed("kesh_pj_never")); // an unregistered name is silence, never a NAN

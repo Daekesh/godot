@@ -67,7 +67,7 @@ TEST_CASE("[SceneTree][Kesh][InputStack] the ui entry seats itself and its lever
 
 	CHECK(player->add_action_list(bindings.get_ui_list(), 3) == ui_entry); // idempotent: the ui slot already stands
 	player->remove_action_list(bindings.get_ui_list());
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 	CHECK(player->get_stack().get_entry_count() == 1);
 	CHECK(player->get_stack().get_entry_at(0)->is_implicit_ui());
 }
@@ -94,11 +94,11 @@ TEST_CASE("[Kesh][InputStack] adds and removals queue; the drain is where the to
 
 	CHECK(player->add_action_list(list_a, 7) == handle); // idempotent per list object, pending included
 	player->remove_action_list(list_a);                  // cancels the pending add: it never landed
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 	CHECK(player->get_stack().get_entry_count() == 0);
 
 	player->add_action_list(list_a, 2);
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 	REQUIRE(player->get_stack().get_entry_count() == 1);
 	const Ref<KeshInputStackEntry> entry = player->get_stack().get_entry_at(0);
 	CHECK(entry->get_action_list() == list_a); // the cancelled add's handle stays a loose end; the drain seats a fresh entry
@@ -108,7 +108,7 @@ TEST_CASE("[Kesh][InputStack] adds and removals queue; the drain is where the to
 
 	player->remove_action_list(list_a);
 	CHECK(player->get_stack().get_entry_count() == 1); // still on the tower through this pass
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 	CHECK(player->get_stack().get_entry_count() == 0);
 }
 
@@ -129,17 +129,17 @@ TEST_CASE("[Kesh][InputStack] entry levers freeze until the next rebuild") {
 	game->set_action_registry(&registry);
 	Ref<KeshPlayer> player = game->create_player(0);
 	player->add_action_list(list, 0);
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 	REQUIRE(player->get_binding_table().find(chord_for(31)) != nullptr);
 
 	const Ref<KeshInputStackEntry> entry = player->get_stack().get_entry_at(0);
 	entry->set_enabled(false); // the table the last pass saw stays whole until the next drain
 	CHECK(player->get_binding_table().find(chord_for(31)) != nullptr);
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 	CHECK(player->get_binding_table().find(chord_for(31)) == nullptr);
 
 	entry->set_enabled(true);
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 	CHECK(player->get_binding_table().find(chord_for(31)) != nullptr);
 }
 
@@ -155,7 +155,7 @@ TEST_CASE("[Kesh][InputStack] a retired Player's stack stops answering") {
 	Ref<KeshPlayer> player = game->create_player(0);
 	Ref<KeshActionList> list = make_list("kesh_is_ghost");
 	const Ref<KeshInputStackEntry> handle = player->add_action_list(list, 0);
-	game->drain_pending_mutations();
+	game->drain_pending_player_mutations();
 
 	game->retire_player(player);
 	CHECK(player->add_action_list(make_list("kesh_is_ghost"), 0).is_null()); // detached: no tower to grow

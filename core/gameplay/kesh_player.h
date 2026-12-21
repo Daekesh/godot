@@ -105,7 +105,7 @@ public:
 
 	// Game notification seat (R30): the shotgun broadcast walks these in
 	// Priority order until one Consumer halts the Action Event.
-	Ref<KeshInputRegistration> add_notify_consumer(const Ref<KeshInputConsumer> &p_consumer, int p_priority);
+	Ref<KeshInputRegistration> add_game_notify_consumer(const Ref<KeshInputConsumer> &p_consumer, int p_priority);
 	bool broadcast_notify(const Ref<KeshActionEvent> &p_action_event); // engine-internal: the routing pass calls this
 	int get_notify_consumer_count() const;                              // live entries, engine-internal
 
@@ -137,7 +137,7 @@ public:
 	// Viewport and no User required - device hearing is a routing law, and here
 	// the target IS the authority. Device-level events only: Action Events and
 	// Action State are neither injectable nor writable, the split-brain door.
-	void inject_event(const Ref<InputEvent> &p_event);
+	void inject_input_event(const Ref<InputEvent> &p_event);
 
 protected:
 	static void _bind_methods();
@@ -183,7 +183,7 @@ private:
 	void apply_committed_activation(const StringName &p_action, uint64_t p_frame);
 	void attach_to_game(KeshGame *p_game);
 	void detach_from_game(); // retirement: states and links go, the person (User) does not
-	void release_all_held(); // focus-out law (R11): every held contribution retires now, and the Fresh Press wait arms for their return
+	void release_all_actions(); // focus-out law (R11): every held contribution retires now, and the Fresh Press wait arms for their return
 	bool is_ui_list(const Ref<KeshActionList> &p_list) const;
 	void reconcile();
 	// The last-contribution question: does any live ledger entry still answer this Action?
