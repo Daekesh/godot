@@ -490,6 +490,12 @@ public:
 	void restore_action_list_defaults(const Ref<KeshActionList> &p_list);
 // @KESH_CHANGE - END
 
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: global hook doors (round #7, R51) - the script face of the binding layer's three hook seats; handle law: dropping the returned registration unseats the Consumer
+	Ref<KeshInputRegistration> add_pre_ui_hook(const Ref<KeshInputConsumer> &p_consumer, int p_priority);
+	Ref<KeshInputRegistration> add_post_ui_hook(const Ref<KeshInputConsumer> &p_consumer, int p_priority);
+	Ref<KeshInputRegistration> add_post_game_hook(const Ref<KeshInputConsumer> &p_consumer, int p_priority);
+// @KESH_CHANGE - END
+
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: script poll mirrors hosted here (value layer S8d): mid-pass polls route through the resolving Player; a context-less poll is a logged developer error (D4)
 	void set_query_context(KeshPlayer *p_player, KeshActionStateTransaction *p_transaction); // engine-internal: the Viewport's routing pass and the Player's inject pass
 	KeshPlayer *get_query_player() const;                      // engine-internal: the open pass's Player (null outside one)

@@ -356,4 +356,57 @@ TEST_CASE("[SceneTree][KeshGame] a stamped arrival answers only the receiving to
 	tree->set_is_game_tree(false);
 }
 
+TEST_CASE("[SceneTree][KeshGame] the Input door seats hooks on the center's own tables") {
+	// R51 script surface: the doors are the script face of the central binding
+	// layer. A Game with no bindings seam consults exactly the tables they seat -
+	// and the handle law unseats with the handle, not with a verb.
+	SceneTree *tree = SceneTree::get_singleton();
+	Window *root = tree->get_root().ptr();
+	tree->set_is_game_tree(true);
+
+	CHECK(Input::get_singleton()->has_method("add_pre_ui_hook")); // script-visible doors
+	CHECK(Input::get_singleton()->has_method("add_post_ui_hook"));
+	CHECK(Input::get_singleton()->has_method("add_post_game_hook"));
+
+	Input::get_singleton()->get_action_registry().register_action(make_action("cd_door_song", KeshInputAction::Filter::GAME), "test");
+	Ref<KeshActionList> list = make_list("cd_door_song", 8801); // anonymous: the rows never reach the config file
+	String error;
+	REQUIRE(Input::get_singleton()->get_input_bindings().register_list(list, error));
+
+	Ref<KeshGame> game;
+	game.instantiate(); // no seams: this Game reads the center's tables - the very ones the doors seat
+	tree->set_current_game(game);
+
+	Ref<KeshPlayer> player = game->create_player(0);
+	Ref<KeshUser> user = Engine::get_singleton()->create_user();
+	user->activate(Input::get_singleton()->get_keyboard_mouse_instance());
+	player->set_user(user);
+	player->add_action_list(list, 0);
+	player->set_viewport(root);
+	game->drain_pending_player_mutations();
+
+	Vector<String> log;
+	Ref<SeatProbe> hook = make_seat_probe(1, &log);
+	Ref<KeshInputRegistration> handle = Input::get_singleton()->add_pre_ui_hook(hook, 0);
+
+	root->push_input(key_event(8801, false), true); // the warm-up release (R19)
+	log.clear(); // the warm-up's own ring is not part of the count
+
+	root->push_input(key_event(8801, true), true);
+	CHECK(log == Vector<String>({ "raw:1" })); // the pass dispatches the seat the door made
+	CHECK(player->is_state_pressed("cd_door_song"));
+
+	root->push_input(key_event(8801, false), true);
+	log.clear();
+	handle = Ref<KeshInputRegistration>(); // the handle law: dropping it unseats
+	root->push_input(key_event(8801, true), true);
+	CHECK(log.is_empty()); // the seat is gone: registration spent with the handle
+	CHECK(player->is_state_pressed("cd_door_song")); // the sweep never knew the hook existed
+	root->push_input(key_event(8801, false), true);
+
+	player->set_viewport(nullptr);
+	tree->set_current_game(Ref<KeshGame>());
+	tree->set_is_game_tree(false);
+}
+
 } // namespace TestKeshCentralDispatch

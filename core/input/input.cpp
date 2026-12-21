@@ -281,6 +281,12 @@ void Input::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("restore_action_list_defaults", "list"), &Input::restore_action_list_defaults);
 	ADD_SIGNAL(MethodInfo(KeshInputSignal::input_bindings_changed()));
 // @KESH_CHANGE - END
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: global hook doors binds (round #7, R51)
+	ClassDB::bind_method(D_METHOD("add_pre_ui_hook", "consumer", "priority"), &Input::add_pre_ui_hook);
+	ClassDB::bind_method(D_METHOD("add_post_ui_hook", "consumer", "priority"), &Input::add_post_ui_hook);
+	ClassDB::bind_method(D_METHOD("add_post_game_hook", "consumer", "priority"), &Input::add_post_game_hook);
+// @KESH_CHANGE - END
 }
 
 #ifdef TOOLS_ENABLED
@@ -1005,6 +1011,20 @@ void Input::restore_action_binding_defaults(const Ref<KeshActionList> &p_list, c
 void Input::restore_action_list_defaults(const Ref<KeshActionList> &p_list) {
 	input_bindings.restore_list_defaults(p_list);
 	emit_signal(KeshInputSignal::input_bindings_changed());
+}
+// @KESH_CHANGE - END
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: global hook doors (round #7, R51) - the binding layer holds the one home of the hook seats; these doors only forward to it
+Ref<KeshInputRegistration> Input::add_pre_ui_hook(const Ref<KeshInputConsumer> &p_consumer, int p_priority) {
+	return input_bindings.add_pre_ui_hook(p_consumer, p_priority);
+}
+
+Ref<KeshInputRegistration> Input::add_post_ui_hook(const Ref<KeshInputConsumer> &p_consumer, int p_priority) {
+	return input_bindings.add_post_ui_hook(p_consumer, p_priority);
+}
+
+Ref<KeshInputRegistration> Input::add_post_game_hook(const Ref<KeshInputConsumer> &p_consumer, int p_priority) {
+	return input_bindings.add_post_game_hook(p_consumer, p_priority);
 }
 // @KESH_CHANGE - END
 
