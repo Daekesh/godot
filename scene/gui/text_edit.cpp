@@ -2425,7 +2425,9 @@ bool TextEdit::alt_input(const Ref<InputEvent> &p_gui_input) {
 		}
 
 		// Submit Unicode input.
-		if ((!k->is_pressed() && alt_start && k->get_keycode() == Key::ALT) || (alt_start_no_hold && (k->is_action("ui_text_submit", true) || k->is_action("ui_accept", true)))) {
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: submit-site: ui_accept retires into ui_commit (spec input-mouse MR20); edge policy unchanged
+		if ((!k->is_pressed() && alt_start && k->get_keycode() == Key::ALT) || (alt_start_no_hold && (k->is_action("ui_text_submit", true) || k->is_action("ui_commit", true)))) {
+// @KESH_CHANGE - END
 			alt_start = false;
 			alt_start_no_hold = false;
 			if ((alt_code > 0x31 && alt_code < 0xd800) || (alt_code > 0xdfff)) {

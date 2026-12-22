@@ -291,7 +291,7 @@ TEST_CASE("[Kesh][SceneTree][InputBindings] a stored chord collision fails the l
 	Array accept_configs;
 	accept_configs.push_back(KeshInputBindings::config_to_dict(make_config(5, 0)));
 	accept_pairs[0] = accept_configs;
-	clashing.set_value(ui_name, "ui_accept", accept_pairs);
+	clashing.set_value(ui_name, "use_use", accept_pairs);
 	Dictionary cancel_pairs;
 	Array cancel_configs;
 	cancel_configs.push_back(KeshInputBindings::config_to_dict(make_config(5, 0)));
@@ -302,13 +302,13 @@ TEST_CASE("[Kesh][SceneTree][InputBindings] a stored chord collision fails the l
 	String error;
 	CHECK_FALSE(bindings.load_from_file(cfg_path, PackedStringArray(), error));
 	CHECK(error.contains("Binding Uniqueness"));
-	CHECK(error.contains("ui_accept"));
+	CHECK(error.contains("use_use"));
 	CHECK(error.contains("ui_cancel"));
 	// A failed load leaves the rows untrusted: pure defaults.
 	Ref<KeshActionList> ui = bindings.get_ui_list();
 	REQUIRE(ui.is_valid());
-	CHECK(bindings.get_bindings(ui, "ui_accept", 0).size() >= 1); // the asset default, not the stored code 5
-	CHECK(source_code_at(bindings.get_bindings(ui, "ui_accept", 0), 0) != 5);
+	CHECK(bindings.get_bindings(ui, "use_use", 0).size() >= 1); // the asset default, not the stored code 5
+	CHECK(source_code_at(bindings.get_bindings(ui, "use_use", 0), 0) != 5);
 
 	Ref<DirAccess> dir = DirAccess::open("user://");
 	if (dir.is_valid()) {
@@ -327,10 +327,10 @@ TEST_CASE("[Kesh][SceneTree][InputBindings] the engine ui list defaults to index
 	Ref<KeshActionList> ui = bindings.get_ui_list();
 	REQUIRE(ui.is_valid());
 	CHECK(bindings.find_list_by_name(KeshInputBindings::ui_list_name()) == ui);
-	CHECK(ui->has_action("ui_accept"));
+	CHECK(ui->has_action("use_use"));
 	CHECK(ui->has_action("ui_cancel"));
 
-	const Vector<KeshBindingConfig> accept_at_zero = bindings.get_bindings(ui, "ui_accept", 0);
+	const Vector<KeshBindingConfig> accept_at_zero = bindings.get_bindings(ui, "use_use", 0);
 	CHECK_FALSE(accept_at_zero.is_empty()); // engine-defaulted: Enter and friends
 	for (const KeshBindingConfig &config : accept_at_zero) {
 		CHECK(config.get_player_index() == 0); // index 0 only, regardless of Window
@@ -347,7 +347,7 @@ TEST_CASE("[Kesh][SceneTree][InputBindings] the engine ui list defaults to index
 		CHECK(config.get_required_modifiers()[0].code == static_cast<int64_t>(Key::CTRL));
 	}
 	CHECK(select_all_seen); // ui_text_select_all rows exist to check
-	CHECK(bindings.get_bindings(ui, "ui_accept", 1).is_empty()); // a second seat drives no UI with these
+	CHECK(bindings.get_bindings(ui, "use_use", 1).is_empty()); // a second seat drives no UI with these
 
 	bindings.load_builtin(); // repeated boot-path load keeps the same list object
 	CHECK(bindings.get_ui_list() == ui);

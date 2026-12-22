@@ -601,7 +601,9 @@ void PopupMenu::_input_from_window_internal(const Ref<InputEvent> &p_event) {
 						return;
 					}
 				}
-			} else if (p_event->is_action("ui_accept", true)) {
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: upstream ui_accept retires into the Use/Commit pair (spec input-mouse MR20); edge policy unchanged
+			} else if (p_event->is_action("ui_use", true) || p_event->is_action("ui_commit", true)) {
+// @KESH_CHANGE - END
 				if (mouse_over >= 0 && mouse_over < items.size() && !items[mouse_over].separator) {
 					play_theme_sound(items[mouse_over].disabled ? theme_cache.item_activated_disabled_sound : theme_cache.item_activated_sound);
 

@@ -2089,11 +2089,11 @@ void Input::set_default_cursor_shape(CursorShape p_shape) {
 	}
 
 	default_shape = p_shape;
-	// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the cited monolith was rip-removed; the comment names today's real setters (owner ruling 2026-12-22)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the cited monolith was rip-removed; the comment names today's real setters (owner ruling 2026-12-22)
 	// The hover state is kept by Viewport::_update_mouse_over; cursor-shape
 	// resolution returns with the mouse lane rebuild. To instantly see a
 	// change in the viewport, we trigger a mouse motion event.
-	// @KESH_CHANGE - END
+// @KESH_CHANGE - END
 	Ref<InputEventMouseMotion> mm;
 	mm.instantiate();
 	mm->set_position(mouse_pos);

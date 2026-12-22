@@ -64,10 +64,10 @@ class [[nodiscard]] _WARN_UNUSED_ StringName {
 
 	_Data *_data = nullptr;
 
-	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Strings - BEGIN: set by setup(), cleared by cleanup(); SNAME
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Strings - BEGIN: set by setup(), cleared by cleanup(); SNAME
 	// retries until this is true (law at the bottom of this header)
 	static inline bool table_ready = false;
-	// @KESH_CHANGE - END
+// @KESH_CHANGE - END
 
 	void unref();
 	friend void register_core_types();
@@ -91,10 +91,10 @@ class [[nodiscard]] _WARN_UNUSED_ StringName {
 public:
 	static const StringName EMPTY;
 
-	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Strings - BEGIN: tells callers whether interning is up yet
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Strings - BEGIN: tells callers whether interning is up yet
 	// (StringName ctors and the SNAME macro below depend on it)
 	static _FORCE_INLINE_ bool is_table_ready() { return table_ready; }
-	// @KESH_CHANGE - END
+// @KESH_CHANGE - END
 
 	_FORCE_INLINE_ explicit operator bool() const { return _data; }
 

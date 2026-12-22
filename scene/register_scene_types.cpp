@@ -568,11 +568,11 @@ void register_scene_types() {
 	GDREGISTER_CLASS(CharFXTransform);
 
 	GDREGISTER_CLASS(SubViewportContainer);
-	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Viewport-Widget classes (round #7, R53); the base is the shared hand-off, never a scene item on its own
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Viewport-Widget classes (round #7, R53); the base is the shared hand-off, never a scene item on its own
 	GDREGISTER_VIRTUAL_CLASS(KeshViewportWidget);
 	GDREGISTER_CLASS(KeshViewWidget);
 	GDREGISTER_CLASS(KeshWindowWidget);
-	// @KESH_CHANGE - END
+// @KESH_CHANGE - END
 	GDREGISTER_CLASS(SplitContainer);
 	GDREGISTER_CLASS(HSplitContainer);
 	GDREGISTER_CLASS(VSplitContainer);

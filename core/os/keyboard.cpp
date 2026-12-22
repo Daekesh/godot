@@ -180,13 +180,13 @@ String keycode_get_string(Key p_code) {
 	}
 
 	// The key is a named keycode.
-	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the registry answers what the removed table scan answered; unregistered codes still fall through to their character as before
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the registry answers what the removed table scan answered; unregistered codes still fall through to their character as before
 	const KeshKeyData *key = KeshKeys::get_singleton()->find(KeshKeyDevice::KEYBOARD, (int64_t)p_code);
 	if (key != nullptr) {
 		keycode_string.push_back(key->label);
 		return String("+").join(keycode_string);
 	}
-	// @KESH_CHANGE - END
+// @KESH_CHANGE - END
 
 	// The key is a single character.
 	keycode_string.push_back(String::chr((char32_t)p_code));
@@ -201,7 +201,7 @@ Key find_keycode(const String &p_codestr) {
 	}
 
 	const String &last_part = code_parts[code_parts.size() - 1];
-	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the scan walks the registry's ordered keyboard table; the alias spellings upstream carried as extra rows parse exactly as before
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the scan walks the registry's ordered keyboard table; the alias spellings upstream carried as extra rows parse exactly as before
 	KeshKeys *keys = KeshKeys::get_singleton();
 	for (const KeshKeyData *key : keys->get_keys(KeshKeyDevice::KEYBOARD)) {
 		bool matched = last_part.nocasecmp_to(key->name) == 0;
@@ -213,7 +213,7 @@ Key find_keycode(const String &p_codestr) {
 			break;
 		}
 	}
-	// @KESH_CHANGE - END
+// @KESH_CHANGE - END
 
 	for (int part = 0; part < code_parts.size() - 1; part++) {
 		const String &code_part = code_parts[part];

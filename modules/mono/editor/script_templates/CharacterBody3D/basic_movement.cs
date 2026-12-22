@@ -19,7 +19,7 @@ public partial class _CLASS_ : _BASE_
         }
 
         // Handle Jump.
-        if (Input.IsActionJustPressed("ui_accept") && IsOnFloor())
+        if (Input.IsActionJustPressed("ui_use") && IsOnFloor())
         {
             velocity.Y = JumpVelocity;
         }

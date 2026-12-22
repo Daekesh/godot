@@ -378,7 +378,10 @@ struct _BuiltinActionDisplayName {
 
 static const _BuiltinActionDisplayName _builtin_action_display_names[] = {
 	/* clang-format off */
-	{ "ui_accept",                                     TTRC("Accept") },
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: upstream ui_accept retires into the Use/Commit verb pair (spec input-mouse MR20, owner ruling 2026-12-22)
+	{ "ui_use",                                        TTRC("Use") },
+	{ "ui_commit",                                     TTRC("Commit") },
+// @KESH_CHANGE - END
 	{ "ui_select",                                     TTRC("Select") },
 	{ "ui_cancel",                                     TTRC("Cancel") },
 	{ "ui_close_dialog",                               TTRC("Close Dialog") },
@@ -471,10 +474,16 @@ const HashMap<String, List<Ref<InputEvent>>> &InputMap::get_builtins() {
 	}
 
 	List<Ref<InputEvent>> inputs;
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: ui_accept's bundle splits into ui_use (press/activate, Space + pad-A) and ui_commit (submit, Enter + kp-Enter); pad-A joins the UI verbs for the first time (spec input-mouse MR20)
+	inputs.push_back(InputEventKey::create_reference(Key::SPACE));
+	inputs.push_back(InputEventJoypadButton::create_reference(JoyButton::A));
+	default_builtin_cache.insert("ui_use", inputs);
+
+	inputs = List<Ref<InputEvent>>();
 	inputs.push_back(InputEventKey::create_reference(Key::ENTER));
 	inputs.push_back(InputEventKey::create_reference(Key::KP_ENTER));
-	inputs.push_back(InputEventKey::create_reference(Key::SPACE));
-	default_builtin_cache.insert("ui_accept", inputs);
+	default_builtin_cache.insert("ui_commit", inputs);
+// @KESH_CHANGE - END
 
 	inputs = List<Ref<InputEvent>>();
 	inputs.push_back(InputEventJoypadButton::create_reference(JoyButton::Y));
@@ -921,8 +930,8 @@ const HashMap<String, List<Ref<InputEvent>>> &InputMap::get_builtins_with_featur
 	const HashMap<String, List<Ref<InputEvent>>> &builtins = get_builtins();
 
 	// Get a list of all built in inputs which are valid overrides for the OS
-	// Key = builtin name (e.g. ui_accept)
-	// Value = override/feature names (e.g. macos, if it was defined as "ui_accept.macos" and the platform supports that feature)
+	// Key = builtin name (e.g. ui_commit)
+	// Value = override/feature names (e.g. macos, if it was defined as "ui_commit.macos" and the platform supports that feature)
 	HashMap<String, Vector<String>> builtins_with_overrides;
 	for (const KeyValue<String, List<Ref<InputEvent>>> &E : builtins) {
 		String fullname = E.key;

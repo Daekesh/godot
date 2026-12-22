@@ -536,7 +536,9 @@ void GraphNode::gui_input(const Ref<InputEvent> &p_event) {
 					}
 				}
 			}
-		} else if (p_event->is_action("ui_accept", true)) {
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: upstream ui_accept retires into the Use/Commit pair (spec input-mouse MR20); edge policy unchanged
+		} else if (p_event->is_action("ui_use", true) || p_event->is_action("ui_commit", true)) {
+// @KESH_CHANGE - END
 			if (slot_table.has(selected_slot)) {
 				int idx = 0;
 				for (int i = 0; i < get_child_count(false); i++) {

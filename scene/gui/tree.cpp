@@ -4163,7 +4163,9 @@ void Tree::gui_input(const Ref<InputEvent> &p_event) {
 			emit_signal("button_clicked", selected_item, selected_col, c.buttons[selected_button].id, MouseButton::LEFT);
 		}
 		accept_event();
-	} else if (p_event->is_action("ui_accept") && p_event->is_pressed()) {
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: upstream ui_accept retires into the Use/Commit pair (spec input-mouse MR20); edge policy unchanged
+	} else if ((p_event->is_action("ui_use") || p_event->is_action("ui_commit")) && p_event->is_pressed()) {
+// @KESH_CHANGE - END
 		if (selected_item) {
 			// Bring up editor if possible.
 			if (selected_item && selected_col != -1 && selected_button != -1) {

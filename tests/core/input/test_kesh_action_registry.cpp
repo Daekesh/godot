@@ -129,11 +129,11 @@ TEST_CASE("[Kesh][SceneTree][ActionRegistry] load_builtin registers the ui_* set
 	KeshActionRegistry registry;
 	registry.load_builtin();
 
-	Ref<KeshInputAction> accept = registry.find_action("ui_accept");
-	REQUIRE(accept.is_valid());
-	CHECK(accept->get_type() == KeshInputAction::Type::BOOL);
-	CHECK(accept->get_filter() == KeshInputAction::Filter::UI); // ui_* belong to the UI notification loop
-	CHECK_FALSE(accept->is_responder());
+	Ref<KeshInputAction> use = registry.find_action("ui_use");
+	REQUIRE(use.is_valid());
+	CHECK(use->get_type() == KeshInputAction::Type::BOOL);
+	CHECK(use->get_filter() == KeshInputAction::Filter::UI); // ui_* belong to the UI notification loop
+	CHECK_FALSE(use->is_responder());
 	CHECK(registry.find_action("ui_cancel").is_valid());
 	CHECK(registry.find_action("ui_focus_next").is_valid());
 	CHECK(registry.find_action("ui_text_caret_left").is_valid());
@@ -147,10 +147,10 @@ TEST_CASE("[Kesh][SceneTree][ActionRegistry] load_builtin registers the ui_* set
 
 	// Builtins are ordinary entries: a contradicting asset conflicts like any other.
 	String error;
-	CHECK(registry.register_action(make_asset("ui_accept", KeshInputAction::Type::AXIS_1D), "project_asset", &error) ==
+	CHECK(registry.register_action(make_asset("ui_use", KeshInputAction::Type::AXIS_1D), "project_asset", &error) ==
 			KeshActionRegistry::RegisterResult::CONFLICT);
-	CHECK(error.contains("ui_accept"));
-	CHECK(registry.find_action("ui_accept")->get_type() == KeshInputAction::Type::BOOL);
+	CHECK(error.contains("ui_use"));
+	CHECK(registry.find_action("ui_use")->get_type() == KeshInputAction::Type::BOOL);
 }
 
 TEST_CASE("[Kesh][ActionRegistry] scan loads action assets, skips other types, re-scans clean") {

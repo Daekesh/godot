@@ -263,7 +263,9 @@ void FoldableContainer::gui_input(const Ref<InputEvent> &p_event) {
 		return;
 	}
 
-	if (p_event->is_action_pressed(SNAME("ui_accept"), false, true)) {
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: upstream ui_accept retires into the Use/Commit pair (spec input-mouse MR20); press-edge policy unchanged
+	if (p_event->is_action_pressed(SNAME("ui_use"), false, true) || p_event->is_action_pressed(SNAME("ui_commit"), false, true)) {
+// @KESH_CHANGE - END
 		const bool previously_folded = folded;
 		set_folded(!folded);
 		if (previously_folded != folded) {

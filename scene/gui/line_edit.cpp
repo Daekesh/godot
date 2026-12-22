@@ -885,7 +885,9 @@ void LineEdit::gui_input(const Ref<InputEvent> &p_event) {
 	}
 
 	// Submit Unicode input.
-	if ((!k->is_pressed() && alt_start && k->get_keycode() == Key::ALT) || (alt_start_no_hold && (k->is_action("ui_text_submit", true) || k->is_action("ui_accept", true)))) {
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: submit-site: ui_accept retires into ui_commit (spec input-mouse MR20); edge policy unchanged
+	if ((!k->is_pressed() && alt_start && k->get_keycode() == Key::ALT) || (alt_start_no_hold && (k->is_action("ui_text_submit", true) || k->is_action("ui_commit", true)))) {
+// @KESH_CHANGE - END
 		alt_start = false;
 		alt_start_no_hold = false;
 		int prev_len = text.length();
@@ -951,7 +953,9 @@ void LineEdit::gui_input(const Ref<InputEvent> &p_event) {
 
 	last_key_is_echo = k->is_echo();
 
-	// Default is ENTER and KP_ENTER. Cannot use ui_accept as default includes SPACE.
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: truth-fix - ui_accept is retired; the reasoning names today's Space-carrying action
+	// Default is ENTER and KP_ENTER. Cannot use ui_use as default includes SPACE.
+// @KESH_CHANGE - END
 	if (k->is_action_pressed("ui_text_submit")) {
 		emit_signal(SceneStringName(text_submitted), text);
 

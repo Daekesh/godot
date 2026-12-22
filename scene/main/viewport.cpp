@@ -2155,11 +2155,11 @@ Window *Viewport::get_base_window() {
 }
 
 void Viewport::_gui_remove_focus_for_window(Node *p_window) {
-	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the cross-Viewport focus sweep halts on a game-role Viewport (round #7, R52) - its internal focus owner coexists with every other Viewport's: the chain, not the sweep, moves focus between towers
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the cross-Viewport focus sweep halts on a game-role Viewport (round #7, R52) - its internal focus owner coexists with every other Viewport's: the chain, not the sweep, moves focus between towers
 	if (get_base_window() == p_window && !_is_routing_game_input()) {
 		gui_release_focus();
 	}
-	// @KESH_CHANGE - END
+// @KESH_CHANGE - END
 }
 
 bool Viewport::_gui_control_has_focus(const Control *p_control, bool p_ignore_hidden_focus) {
@@ -2702,7 +2702,7 @@ void Viewport::push_input(RequiredParam<InputEvent> p_event, bool p_local_coords
 		return;
 	}
 
-	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: game-role Viewports consume through Central Dispatch instead of the legacy _input/GUI/unhandled dispatch; a fresh event opens the pass on the containing Window, a stamped one arriving at a different tower is the chain-fed law answering its focus path, and a Viewport under a Window never opens a pass of its own (R49/R53; a Viewport outside a game role keeps legacy dispatch; the editor play window stays legacy until input roles arrive, hence the editor-hint gate)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: game-role Viewports consume through Central Dispatch instead of the legacy _input/GUI/unhandled dispatch; a fresh event opens the pass on the containing Window, a stamped one arriving at a different tower is the chain-fed law answering its focus path, and a Viewport under a Window never opens a pass of its own (R49/R53; a Viewport outside a game role keeps legacy dispatch; the editor play window stays legacy until input roles arrive, hence the editor-hint gate)
 	if (_is_routing_game_input()) {
 		if (Object::cast_to<Window>(this) == nullptr) {
 			event_count++;
@@ -2718,7 +2718,7 @@ void Viewport::push_input(RequiredParam<InputEvent> p_event, bool p_local_coords
 		event_count++;
 		return;
 	}
-	// @KESH_CHANGE - END
+// @KESH_CHANGE - END
 
 	if (!is_input_handled()) {
 		ERR_FAIL_COND(!is_inside_tree());
@@ -4466,7 +4466,7 @@ void Viewport::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_input_as_handled"), &Viewport::set_input_as_handled);
 	ClassDB::bind_method(D_METHOD("is_input_handled"), &Viewport::is_input_handled);
 
-	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: game-role routing surface bound for scripts (R61: GameInputMode retired, the game-loop mute is the Player's)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: game-role routing surface bound for scripts (R61: GameInputMode retired, the game-loop mute is the Player's)
 	BIND_ENUM_CONSTANT(UI_INPUT_MODE_DISABLED);
 	BIND_ENUM_CONSTANT(UI_INPUT_MODE_ENABLED);
 	BIND_ENUM_CONSTANT(UI_INPUT_MODE_PASSTHROUGH);
@@ -4476,7 +4476,7 @@ void Viewport::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("is_game_viewport"), &Viewport::is_game_viewport);
 
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "ui_input_mode", PROPERTY_HINT_ENUM, "Disabled,Enabled,PassThrough"), "set_ui_input_mode", "get_ui_input_mode");
-	// @KESH_CHANGE - END
+// @KESH_CHANGE - END
 
 	ClassDB::bind_method(D_METHOD("set_handle_input_locally", "enable"), &Viewport::set_handle_input_locally);
 	ClassDB::bind_method(D_METHOD("is_handling_input_locally"), &Viewport::is_handling_input_locally);

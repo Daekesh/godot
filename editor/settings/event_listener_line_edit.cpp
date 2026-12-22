@@ -89,14 +89,14 @@ String EventListenerLineEdit::get_event_text(const Ref<InputEvent> &p_event, boo
 	Ref<InputEventJoypadButton> jp_button = p_event;
 	if (jp_motion.is_valid()) {
 		// Joypad motion events will display slightly differently than what the event->as_text() provides. See #43660.
-		// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the registry's axis halves answer where the removed editor-side table did
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the registry's axis halves answer where the removed editor-side table did
 		String desc = TTR("Unknown Joypad Axis");
 		const KeshKeyData *key = KeshKeys::get_singleton()->find(KeshKeyDevice::GAMEPAD,
 				kesh_encode_source_code(KeshInputDeviceSet::AXIS, (int64_t)jp_motion->get_axis()));
 		if (key != nullptr && key->axis_halves != nullptr) {
 			desc = TTR(key->axis_halves[jp_motion->get_axis_value() < 0 ? 0 : 1]);
 		}
-		// @KESH_CHANGE - END
+// @KESH_CHANGE - END
 
 		// TRANSLATORS: %d is the axis number, the first %s is either "-" or "+", and the second %s is the description of the axis.
 		text = vformat(TTR("Joypad Axis %d %s (%s)"), (int64_t)jp_motion->get_axis(), jp_motion->get_axis_value() < 0 ? "-" : "+", desc);

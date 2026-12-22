@@ -223,7 +223,7 @@ public:
 		SDF_SCALE_MAX
 	};
 
-	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the input-mode gate of the new consume path (round #7 R61: GameInputMode retired - game-input disabling is a KeshPlayer property)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the input-mode gate of the new consume path (round #7 R61: GameInputMode retired - game-input disabling is a KeshPlayer property)
 	// UIInputMode gates this Viewport's own UI lanes: Enabled || PassThrough
 	// gates descent into child chains, PassThrough sleeps the Viewport's own
 	// lanes, Disabled severs. The central pass's UI notification loop rides
@@ -234,7 +234,7 @@ public:
 		UI_INPUT_MODE_ENABLED,
 		UI_INPUT_MODE_PASSTHROUGH,
 	};
-	// @KESH_CHANGE - END
+// @KESH_CHANGE - END
 
 	enum {
 		SUBWINDOW_CANVAS_LAYER = 1024
@@ -307,9 +307,9 @@ private:
 	bool propagate_shortcuts_to_parent = false;
 	bool shortcut_use_focus_owner = true;
 
-	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: per-Viewport input-mode gates (round #7 R51: the Routing Sequence's seat table retired - hooks live on the current Game's KeshInputBindings; R61: the game mode retired to the Player's mute)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: per-Viewport input-mode gates (round #7 R51: the Routing Sequence's seat table retired - hooks live on the current Game's KeshInputBindings; R61: the game mode retired to the Player's mute)
 	UIInputMode ui_input_mode = UI_INPUT_MODE_ENABLED;
-	// @KESH_CHANGE - END
+// @KESH_CHANGE - END
 
 	Ref<World2D> world_2d;
 
@@ -706,14 +706,14 @@ public:
 	void set_handle_input_locally(bool p_enable);
 	bool is_handling_input_locally() const;
 
-	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: game-role routing surface: role and mode (round #7: Viewports are Player-ignorant, R53 - links, rosters, queries and per-Viewport seats are all retired; hooks are the current Game's global table; R61: GameInputMode retired, the game-loop mute is the Player's)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: game-role routing surface: role and mode (round #7: Viewports are Player-ignorant, R53 - links, rosters, queries and per-Viewport seats are all retired; hooks are the current Game's global table; R61: GameInputMode retired, the game-loop mute is the Player's)
 	UIInputMode get_ui_input_mode() const;
 	void set_ui_input_mode(UIInputMode p_ui_input_mode);
 
 	bool is_game_viewport() const; // derived from the tree's game-role flag; only these Viewports take the new consume path
 	bool routing_focus_path(const Ref<InputEvent> &p_event); // engine-internal: the focus-path callee the central pass calls on the provided Window - the widget hand-off and the focus owner's typing lane (round #7, R52/R53)
 	bool _is_routing_game_input() const; // engine-internal: the compound game-role predicate shared by the consume gate and the deprecated push_unhandled_input bypass
-	// @KESH_CHANGE - END
+// @KESH_CHANGE - END
 
 	void set_propagate_shortcuts_to_parent(bool p_enable);
 	bool gui_shortcut_use_focus_owner() const;

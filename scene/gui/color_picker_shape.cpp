@@ -307,7 +307,9 @@ void ColorPickerShape::shape_focus_exited() {
 }
 
 void ColorPickerShape::handle_cursor_editing(const Ref<InputEvent> &p_event, Control *p_control) {
-	if (p_event->is_action_pressed("ui_accept", false, true)) {
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: upstream ui_accept retires into the Use/Commit pair (spec input-mouse MR20); press-edge policy unchanged
+	if (p_event->is_action_pressed("ui_use", false, true) || p_event->is_action_pressed("ui_commit", false, true)) {
+// @KESH_CHANGE - END
 		cursor_editing = !cursor_editing;
 		p_control->queue_redraw();
 		color_picker->accept_event();

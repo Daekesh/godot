@@ -691,7 +691,7 @@ void SceneTree::iteration_end() {
 }
 
 bool SceneTree::process(double p_time) {
-	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: the Frame Refresh pump (R19) runs once per frame - each seated Player's covered pad Axes answer with a synthetic tick (a still value repeat-marked) pushed through the Player's seat, the normal consume path (the mutation drain is NOT here: its one home is the consume-pass head); the same tick rolls the Reconnect waits (R57: a lapse announces once)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: the Frame Refresh pump (R19) runs once per frame - each seated Player's covered pad Axes answer with a synthetic tick (a still value repeat-marked) pushed through the Player's seat, the normal consume path (the mutation drain is NOT here: its one home is the consume-pass head); the same tick rolls the Reconnect waits (R57: a lapse announces once)
 	if (current_game.is_valid()) {
 		current_game->advance_device_reconnection_waits(); // the input-process tick's visibility duty (R57)
 		const TypedArray<KeshPlayer> players = current_game->get_players();
@@ -707,7 +707,7 @@ bool SceneTree::process(double p_time) {
 			}
 		}
 	}
-	// @KESH_CHANGE - END
+// @KESH_CHANGE - END
 
 	// First pass of scene tree fixed timestep interpolation.
 	if (get_scene_tree_fti().is_enabled()) {
@@ -2095,10 +2095,10 @@ void SceneTree::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_multiplayer", "multiplayer", "root_path"), &SceneTree::set_multiplayer, DEFVAL(NodePath()));
 	ClassDB::bind_method(D_METHOD("get_multiplayer", "for_path"), &SceneTree::get_multiplayer, DEFVAL(NodePath()));
 	ClassDB::bind_method(D_METHOD("set_multiplayer_poll_enabled", "enabled"), &SceneTree::set_multiplayer_poll_enabled);
-	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: script-visible game hosting surface
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: script-visible game hosting surface
 	ClassDB::bind_method(D_METHOD("get_current_game"), &SceneTree::get_current_game);
 	ClassDB::bind_method(D_METHOD("set_current_game", "game"), &SceneTree::set_current_game);
-	// @KESH_CHANGE - END
+// @KESH_CHANGE - END
 	ClassDB::bind_method(D_METHOD("is_multiplayer_poll_enabled"), &SceneTree::is_multiplayer_poll_enabled);
 
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "auto_accept_quit"), "set_auto_accept_quit", "is_auto_accept_quit");
@@ -2368,12 +2368,12 @@ SceneTree::SceneTree() {
 }
 
 SceneTree::~SceneTree() {
-	// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: the Input singleton must not outlive this tree holding a Callable bound to it
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: the Input singleton must not outlive this tree holding a Callable bound to it
 	Input *input = Input::get_singleton();
 	if (input != nullptr && input->is_connected(KeshInputSignal::input_bindings_changed(), callable_mp(this, &SceneTree::on_input_bindings_changed))) {
 		input->disconnect(KeshInputSignal::input_bindings_changed(), callable_mp(this, &SceneTree::on_input_bindings_changed));
 	}
-	// @KESH_CHANGE - END
+// @KESH_CHANGE - END
 
 	if (prev_scene_id.is_valid()) {
 		Node *prev_scene = ObjectDB::get_instance<Node>(prev_scene_id);

@@ -463,7 +463,7 @@
 		</signal>
 		<signal name="item_activated">
 			<description>
-				Emitted when an item is double-clicked, or selected with a [code]ui_accept[/code] input event (e.g. using [kbd]Enter[/kbd] or [kbd]Space[/kbd] on the keyboard).
+				Emitted when an item is double-clicked, or selected with a [code]ui_use[/code] or [code]ui_commit[/code] input event (e.g. using [kbd]Enter[/kbd] or [kbd]Space[/kbd] on the keyboard).
 			</description>
 		</signal>
 		<signal name="item_collapsed">
