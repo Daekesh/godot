@@ -7,8 +7,7 @@
 KeshInputActivityType kesh_activity_type_of(const KeshInputSource &p_source)
 {
 	if (p_source.type == KeshDeviceType::KEYBOARD_MOUSE) {
-		const bool wheel = p_source.code >= static_cast<int64_t>(MouseButton::WHEEL_UP) &&
-				p_source.code <= static_cast<int64_t>(MouseButton::WHEEL_RIGHT);
+		const bool wheel = kesh_is_wheel_button_code(p_source.code);
 		if (wheel) {
 			return KeshInputActivityType::INSTANTANEOUS;
 		}

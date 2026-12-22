@@ -692,6 +692,10 @@ public:
 	// Input events.
 
 	virtual void gui_input(const Ref<InputEvent> &p_event);
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: raw-mouse responder family - the mouse lane delivers to the picked leaf door-first, then these; siloed classes react here instead of gui_input (owner ruling 2026-12-22)
+	virtual void on_event(const Ref<InputEventMouseButton> &p_event);
+	virtual void on_motion(const Ref<InputEventMouseMotion> &p_motion);
+// @KESH_CHANGE - END
 	void accept_event();
 
 	virtual bool has_point(const Point2 &p_point) const;

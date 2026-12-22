@@ -144,6 +144,17 @@ enum class MouseButton {
 	MB_XBUTTON2 = 9, // "XBUTTON2" is a reserved word on Windows.
 };
 
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input mouse lane] #InputMouse - BEGIN: the wheel-membership law, written once: the four wheel indices are a contiguous run
+constexpr bool kesh_is_wheel_button_code(int64_t p_code) {
+	return p_code >= static_cast<int64_t>(MouseButton::WHEEL_UP) &&
+			p_code <= static_cast<int64_t>(MouseButton::WHEEL_RIGHT);
+}
+
+constexpr bool kesh_is_wheel_button_code(MouseButton p_button) {
+	return kesh_is_wheel_button_code(static_cast<int64_t>(p_button));
+}
+// @KESH_CHANGE - END
+
 enum class MouseButtonMask {
 	NONE = 0,
 	LEFT = (1 << (int(MouseButton::LEFT) - 1)),

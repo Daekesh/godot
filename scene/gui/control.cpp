@@ -2640,6 +2640,14 @@ void Control::_call_gui_input(const Ref<InputEvent> &p_event) {
 void Control::gui_input(const Ref<InputEvent> &p_event) {
 }
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: default responders: silent - a class that reacts to raw mouse overrides one; the wheel arrives at on_event as a button event
+void Control::on_event(const Ref<InputEventMouseButton> &p_event) {
+}
+
+void Control::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
+}
+// @KESH_CHANGE - END
+
 void Control::accept_event() {
 	ERR_MAIN_THREAD_GUARD;
 	if (is_inside_tree()) {

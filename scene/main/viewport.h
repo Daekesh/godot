@@ -413,6 +413,12 @@ private:
 		String tooltip_text;
 		Point2 tooltip_pos;
 		Point2 last_mouse_pos;
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: pick cache (spec input-mouse MR2) - one pick per event, shared by the hover pass and the mouse lane; position-keyed, dangling-safe
+		ObjectID pick_under;
+		Point2 pick_pos;
+		bool pick_valid = false;
+		uint64_t pick_count = 0;
+// @KESH_CHANGE - END
 		Point2 drag_accum;
 		bool drag_attempted = false;
 		Variant drag_data; // Only used in root-Viewport and SubViewports, that are not children of a SubViewportContainer.
@@ -459,6 +465,11 @@ private:
 
 	void _gui_sort_roots();
 	Control *_gui_find_control_at_pos(CanvasItem *p_node, const Point2 &p_global, const Transform2D &p_xform);
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: mouse lane declarations (spec input-mouse MR1/MR2)
+	Control *_gui_pick(const Point2 &p_pos); // engine-internal: the cached pick (MR2) - hits while the position is unchanged; structural change and hover recomputation invalidate
+	bool _focus_path_mouse_lane(const Ref<InputEvent> &p_event); // engine-internal: the focus path's mouse lane - pick, deliver at the leaf door-first then the on_* responders (spec input-mouse MR1/MR2)
+	bool _focus_path_key_lane(const Ref<InputEvent> &p_event); // engine-internal: the focus path's key lane - the focus owner's door answers keys
+// @KESH_CHANGE - END
 
 	// CODE REMOVED: _gui_input_event and _gui_cleanup_internal_state declarations - the monolith retires to the three-lane rebuild (owner ruling 2026-12-22).
 	void _perform_drop(Control *p_control = nullptr);
@@ -724,6 +735,9 @@ public:
 	void gui_perform_drop_at(const Point2 &p_pos, Control *p_control = nullptr);
 
 	Control *gui_find_control(const Point2 &p_global);
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: pick-cache instrumentation (spec input-mouse MR2)
+	uint64_t gui_get_pick_count() const; // engine-internal: counts picks actually run (cache misses)
+// @KESH_CHANGE - END
 
 	void play_theme_sound(const Ref<AudioStream> &p_stream);
 

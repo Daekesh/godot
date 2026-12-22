@@ -1841,6 +1841,29 @@ Control *Viewport::_gui_find_control_at_pos(CanvasItem *p_node, const Point2 &p_
 	return nullptr;
 }
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the pick cache - wheel/press reuse the hover pass's pick while the position is unchanged; a control sliding under a parked cursor is covered by the structural-change invalidation, not by re-picking every event (spec input-mouse MR2)
+Control *Viewport::_gui_pick(const Point2 &p_pos) {
+	if (gui.pick_valid && gui.pick_pos == p_pos) {
+		Control *cached = Object::cast_to<Control>(ObjectDB::get_instance(gui.pick_under));
+		if (cached != nullptr) {
+			return cached;
+		}
+	}
+
+	gui.pick_count++;
+	Control *under = gui_find_control(p_pos);
+	gui.pick_valid = true;
+	gui.pick_pos = p_pos;
+	gui.pick_under = (under != nullptr) ? under->get_instance_id() : ObjectID();
+	return under;
+}
+
+uint64_t Viewport::gui_get_pick_count() const {
+	ERR_READ_THREAD_GUARD_V(0);
+	return gui.pick_count;
+}
+// @KESH_CHANGE - END
+
 bool Viewport::_gui_drop(Control *p_at_control, Point2 p_at_pos, bool p_just_check) {
 	// Attempt drop, try parent controls too.
 	CanvasItem *ci = p_at_control;
@@ -2035,6 +2058,9 @@ void Viewport::canvas_item_top_level_changed() {
 }
 
 void Viewport::_gui_update_mouse_over() {
+	// Structural change (top-level reparents ride here): the cached pick is no longer trusted.
+	gui.pick_valid = false;
+
 	if (gui.mouse_over.is_null() || gui.mouse_over_hierarchy.is_empty()) {
 		return;
 	}
@@ -2501,7 +2527,7 @@ void Viewport::_update_mouse_over(Vector2 p_pos) {
 	}
 
 	// Look for Controls at mouse position.
-	Control *over = gui_find_control(p_pos);
+	Control *over = _gui_pick(p_pos);
 	ObjectID over_id = over ? over->get_instance_id() : ObjectID();
 	get_section_root_viewport()->gui.target_control = over;
 	bool notify_embedded_viewports = false;
@@ -3169,7 +3195,7 @@ bool Viewport::_is_routing_game_input() const {
 bool Viewport::routing_focus_path(const Ref<InputEvent> &p_event) {
 	// The focus-path callee (round #7, R52/R53): the central pass calls this on
 	// the provided Window only - the widget hand-off descends into widget-owned
-	// world views, then the keyboard focus owner's typing lane answers what the
+	// world views, then this Viewport's mouse and key lanes answer what the
 	// chain leaves. UIInputMode gates per Viewport as before (R52): Disabled
 	// severs the chain entirely; PassThrough keeps child chains live while this
 	// Viewport's own lane sleeps.
@@ -3188,26 +3214,81 @@ bool Viewport::routing_focus_path(const Ref<InputEvent> &p_event) {
 	}
 
 	if (ui_input_mode == UI_INPUT_MODE_ENABLED) {
-		// The focus owner is the seat's default occupant (R2, S10a): whatever the
-		// authored Consumers leave is offered to this Viewport's keyboard focus
-		// owner - keyboard only, the mouse lane deferred by ruling. The Control's
-		// acceptance IS sovereignty: a bound key that types cannot also press
-		// (split-brain impossible - the Resolution sweep sits below this step,
-		// so a typed key provisions nothing). A Control that does not accept
-		// leaks the key onward - the receiver's choice, never the pipeline's.
-		Control *focus_owner = gui_get_focus_owner();
-		Ref<InputEventKey> key = p_event;
-		if (focus_owner != nullptr && key.is_valid() && focus_owner->is_visible_in_tree() && focus_owner->can_process()) {
-			local_input_handled = false; // a script dispatch carries no pass-head reset
-			focus_owner->_call_gui_input(p_event);
-			if (is_input_handled()) {
-				p_event->set_routing_player(nullptr);
-				return true; // the key typed: sovereignty above Resolution - no sweep ran, so there is nothing to discard
-			}
+		if (_focus_path_mouse_lane(p_event)) {
+			return true;
+		}
+
+		if (_focus_path_key_lane(p_event)) {
+			return true;
 		}
 	}
 
 	return false;
+}
+
+// The mouse lane: pick, deliver at the leaf door-first so un-siloed reactions run verbatim, then the
+// on_* responders. Consumption is by event kind, the monolith's own law (accept_event picks the
+// consumer, never the fate): a hit click is consumed above the sweep, motion is never consumed
+// (look bindings live beside UI), wheel waits for the scrollable-walk slice and follows acceptance.
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse
+bool Viewport::_focus_path_mouse_lane(const Ref<InputEvent> &p_event) {
+	const Ref<InputEventMouseButton> button = p_event;
+	const Ref<InputEventMouseMotion> motion = p_event;
+	if (button.is_null() && motion.is_null()) {
+		return false;
+	}
+
+	Control *under = _gui_pick(button.is_valid() ? button->get_position() : motion->get_position());
+	if (under == nullptr || !under->is_visible_in_tree() || !under->can_process()) {
+		return false; // nothing picked: the pass continues so the sweep's chord legs hear the click
+	}
+
+	local_input_handled = false; // a script dispatch carries no pass-head reset
+	under->_call_gui_input(p_event);
+	if (!is_input_handled()) {
+		if (button.is_valid()) {
+			under->on_event(button);
+		} else {
+			under->on_motion(motion);
+		}
+	}
+
+	const bool wheel = button.is_valid() && kesh_is_wheel_button_code(button->get_button_index());
+	if (button.is_valid() && !wheel) {
+		p_event->set_routing_player(nullptr);
+		return true; // the monolith consumed a hit click whether or not the widget accepted
+	}
+
+	if (wheel && is_input_handled()) {
+		p_event->set_routing_player(nullptr);
+		return true; // an accepted wheel stops here; the scrollable responsibility walk is a later slice
+	}
+
+	return false; // motion is never consumed (monolith law): an accepted motion stops bubbling, not the sweep
+}
+
+bool Viewport::_focus_path_key_lane(const Ref<InputEvent> &p_event) {
+	// The focus owner is the seat's default occupant (R2, S10a): whatever the
+	// authored Consumers leave is offered to this Viewport's keyboard focus
+	// owner. The Control's
+	// acceptance IS sovereignty: a bound key that types cannot also press
+	// (split-brain impossible - the Resolution sweep sits below this step,
+	// so a typed key provisions nothing). A Control that does not accept
+	// leaks the key onward - the receiver's choice, never the pipeline's.
+	Control *focus_owner = gui_get_focus_owner();
+	Ref<InputEventKey> key = p_event;
+	if (focus_owner == nullptr || key.is_null() || !focus_owner->is_visible_in_tree() || !focus_owner->can_process()) {
+		return false;
+	}
+
+	local_input_handled = false; // a script dispatch carries no pass-head reset
+	focus_owner->_call_gui_input(p_event);
+	if (!is_input_handled()) {
+		return false;
+	}
+
+	p_event->set_routing_player(nullptr);
+	return true; // the key typed: sovereignty above Resolution - no sweep ran, so there is nothing to discard
 }
 
 // @KESH_CHANGE - END
