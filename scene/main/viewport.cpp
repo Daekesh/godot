@@ -710,16 +710,22 @@ void Viewport::_notification(int p_what) {
 			_update_viewport_path();
 		} break;
 
-#ifndef XR_DISABLED
 		case NOTIFICATION_INTERNAL_PROCESS: {
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the hover producer (spec input-mouse MR3/MR26) - a game-role tower re-picks its parked cursor once per frame, so a widget sliding in or out gets its enter/exit (the hover_start/end bridge) without waiting for a mouse event; the invalidation makes the pick cache live one frame (MR2)
+			if (_is_routing_game_input() && (gui.mouse_in_viewport || gui.mouse_over.is_valid())) {
+				gui.pick_valid = false;
+				_update_mouse_over(gui.last_mouse_pos);
+			}
+// @KESH_CHANGE - END
+#ifndef XR_DISABLED
 			// Note: internal process should only be enabled if use_xr is true,
 			// but we check anyway to be future proof.
 			// This is currently a polling approach.
 			if (use_xr) {
 				_check_xr_size();
 			}
-		} break;
 #endif // XR_DISABLED
+		} break;
 
 #if !defined(PHYSICS_2D_DISABLED) || !defined(PHYSICS_3D_DISABLED)
 		case NOTIFICATION_INTERNAL_PHYSICS_PROCESS: {
@@ -1841,7 +1847,7 @@ Control *Viewport::_gui_find_control_at_pos(CanvasItem *p_node, const Point2 &p_
 	return nullptr;
 }
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the pick cache - wheel/press reuse the hover pass's pick while the position is unchanged; a control sliding under a parked cursor is covered by the structural-change invalidation, not by re-picking every event (spec input-mouse MR2)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the pick cache - wheel/press reuse the hover pass's pick while the position is unchanged within the frame; the hover tick invalidates at the frame boundary and structural change covers drift within one (spec input-mouse MR2)
 Control *Viewport::_gui_pick(const Point2 &p_pos) {
 	if (gui.pick_valid && gui.pick_pos == p_pos) {
 		Control *cached = Object::cast_to<Control>(ObjectDB::get_instance(gui.pick_under));
@@ -2728,7 +2734,7 @@ void Viewport::push_input(RequiredParam<InputEvent> p_event, bool p_local_coords
 		return;
 	}
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: game-role Viewports consume through Central Dispatch instead of the legacy _input/GUI/unhandled dispatch; a fresh event opens the pass on the containing Window, a stamped one arriving at a different tower is the chain-fed law answering its focus path, and a Viewport under a Window never opens a pass of its own (R49/R53; a Viewport outside a game role keeps legacy dispatch; the editor play window stays legacy until input roles arrive, hence the editor-hint gate)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: game-role Viewports consume through Central Dispatch instead of the legacy _input/GUI/unhandled dispatch; a fresh event opens the pass on the containing Window, a stamped one arriving at a different tower is the chain-fed law answering its focus path, and a Viewport under a Window never opens a pass of its own (R49/R53; a Viewport outside a game role consumes nothing through these lanes; the editor tower joins at its input-role migration, its legacy delivery gone since the Rip, hence the editor-hint gate)
 	if (_is_routing_game_input()) {
 		if (Object::cast_to<Window>(this) == nullptr) {
 			event_count++;
