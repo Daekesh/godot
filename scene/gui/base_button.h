@@ -36,6 +36,11 @@
 class ButtonGroup;
 class Timer;
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: event-responder silos replace raw-mouse reaction in gui_input; the lane's Use handler calls these at rebuild (owner ruling 2026-12-22)
+class InputEventMouseButton;
+class InputEventMouseMotion;
+// @KESH_CHANGE - END
+
 class BaseButton : public Control {
 	GDCLASS(BaseButton, Control);
 
@@ -92,6 +97,10 @@ protected:
 	virtual void toggled(bool p_pressed);
 	static void _bind_methods();
 	virtual void gui_input(const Ref<InputEvent> &p_event) override;
+	// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: event-responder silos - on_* names the timing response, the lane's Use handler picks the verb (owner ruling 2026-12-22)
+	void on_event(const Ref<InputEventMouseButton> &p_event);
+	void on_motion(const Ref<InputEventMouseMotion> &p_motion);
+	// @KESH_CHANGE - END
 	virtual void shortcut_input(const Ref<InputEvent> &p_event) override;
 	void _notification(int p_what);
 

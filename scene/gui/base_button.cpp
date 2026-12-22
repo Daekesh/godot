@@ -97,27 +97,37 @@ void BaseButton::gui_input(const Ref<InputEvent> &p_event) {
 		}
 	}
 
-	Ref<InputEventMouseButton> mouse_button = p_event;
+	// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: raw mouse press and capture-motion reactions moved to the on_event/on_motion responders; only the key/pad ui_accept branch still reacts here, and it is the live game-lane path (owner ruling 2026-12-22)
 	bool ui_accept = p_event->is_action("ui_accept", true) && !p_event->is_echo();
-
-	bool button_masked = mouse_button.is_valid() && button_mask.has_flag(mouse_button_to_mask(mouse_button->get_button_index()));
-	if (button_masked || ui_accept) {
-		was_mouse_pressed = button_masked;
+	if (ui_accept) {
 		on_action_event(p_event);
-		was_mouse_pressed = false;
-	} else {
-		Ref<InputEventMouseMotion> mouse_motion = p_event;
-		if (mouse_motion.is_valid()) {
-			if (status.press_attempt) {
-				bool last_press_inside = status.pressing_inside;
-				status.pressing_inside = has_point(mouse_motion->get_position());
-				if (last_press_inside != status.pressing_inside) {
-					queue_redraw();
-				}
-			}
-		}
+	}
+	// @KESH_CHANGE - END
+}
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: responder silos for the raw-mouse reactions removed from gui_input; wording preserved, no caller until the mouse lane's Use handler is wired (owner ruling 2026-12-22)
+void BaseButton::on_event(const Ref<InputEventMouseButton> &p_event) {
+	if (!button_mask.has_flag(mouse_button_to_mask(p_event->get_button_index()))) {
+		return;
+	}
+
+	was_mouse_pressed = true;
+	on_action_event(p_event);
+	was_mouse_pressed = false;
+}
+
+void BaseButton::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
+	if (!status.press_attempt) {
+		return;
+	}
+
+	bool last_press_inside = status.pressing_inside;
+	status.pressing_inside = has_point(p_motion->get_position());
+	if (last_press_inside != status.pressing_inside) {
+		queue_redraw();
 	}
 }
+// @KESH_CHANGE - END
 
 void BaseButton::_accessibility_action_click(const Variant &p_data) {
 	press();
