@@ -455,18 +455,15 @@ private:
 	bool disable_input = false;
 	bool disable_input_override = false;
 
-	void _gui_call_input(Control *p_control, const Ref<InputEvent> &p_input);
-	void _gui_call_notification(Control *p_control, int p_what);
+	// CODE REMOVED: _gui_call_input/_gui_call_notification declarations - GUI delivery doors retire to the lane rebuild (owner ruling 2026-12-22).
 
 	void _gui_sort_roots();
 	Control *_gui_find_control_at_pos(CanvasItem *p_node, const Point2 &p_global, const Transform2D &p_xform);
 
-	void _gui_input_event(Ref<InputEvent> p_event);
+	// CODE REMOVED: _gui_input_event and _gui_cleanup_internal_state declarations - the monolith retires to the three-lane rebuild (owner ruling 2026-12-22).
 	void _perform_drop(Control *p_control = nullptr);
-	void _gui_cleanup_internal_state(Ref<InputEvent> p_event);
 
-	void _push_shortcut_input_internal(const Ref<InputEvent> &p_event);
-	void _push_unhandled_input_internal(const Ref<InputEvent> &p_event);
+	// CODE REMOVED: _push_shortcut_input_internal/_push_unhandled_input_internal declarations - legacy unhandled/shortcut dispatch retires (owner ruling 2026-12-22).
 
 	Ref<InputEvent> _make_input_local(const Ref<InputEvent> &ev);
 
@@ -519,7 +516,7 @@ private:
 	void _sub_window_grab_focus(Window *p_window);
 	void _sub_window_remove(Window *p_window);
 	int _sub_window_find(Window *p_window) const;
-	bool _sub_windows_forward_input(const Ref<InputEvent> &p_event);
+	// CODE REMOVED: _sub_windows_forward_input declaration - embedded forwarding retires with the monolith (owner ruling 2026-12-22).
 	SubWindowResize _sub_window_get_resize_margin(Window *p_subwindow, const Point2 &p_point);
 
 	void _update_mouse_over(const Ref<InputEventMouse> &p_mm);

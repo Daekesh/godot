@@ -994,8 +994,11 @@ void Window::update_mouse_cursor_state() {
 	ERR_MAIN_THREAD_GUARD;
 	// Update states based on mouse cursor position.
 	// This includes updated mouse_enter or mouse_exit signals or the current mouse cursor shape.
-	// These details are set in Viewport::_gui_input_event. To instantly
+	// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the cited monolith was rip-removed; the comment names today's real setters (owner ruling 2026-12-22)
+	// Hover coverage is kept by Viewport::_update_mouse_over; cursor-shape
+	// resolution returns with the mouse lane rebuild. To instantly
 	// see the changes in the viewport, we need to trigger a mouse motion event.
+	// @KESH_CHANGE - END
 	// This function should be called whenever scene tree changes affect the mouse cursor.
 	Ref<InputEventMouseMotion> mm;
 	Vector2 pos = get_mouse_position();
