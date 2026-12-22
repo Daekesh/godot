@@ -314,15 +314,14 @@ TEST_CASE("[SceneTree][KeshGame] a binding edit wakes the hosted Game") {
 TEST_CASE("[SceneTree][KeshGame] the game-tree flag decides which Viewports are game-role") {
 	SceneTree *tree = SceneTree::get_singleton();
 	Viewport *root = tree->get_root().ptr();
-	CHECK_FALSE(tree->is_game_tree());
-	CHECK_FALSE(root->is_game_viewport());
+	const bool boot_role = tree->is_game_tree(); // the harness boots game role (owner ruling 2026-12-22): the law is the flag deciding both directions, not the fixture's choice
 
-	tree->set_is_game_tree(true); // what Main::start does in game mode
-	CHECK(root->is_game_viewport());
+	tree->set_is_game_tree(!boot_role);
+	CHECK(root->is_game_viewport() == !boot_role); // set_is_game_tree is what Main::start flips in game mode
 
 	SubViewport *child = memnew(SubViewport);
 	root->add_child(child);
-	CHECK(child->is_game_viewport()); // child Viewports inherit their Window's role
+	CHECK(child->is_game_viewport() == !boot_role); // child Viewports inherit their Window's role
 	root->remove_child(child);
 	memdelete(child);
 
@@ -330,8 +329,8 @@ TEST_CASE("[SceneTree][KeshGame] the game-tree flag decides which Viewports are 
 	CHECK_FALSE(loose->is_game_viewport()); // outside a tree there is no role to carry
 	memdelete(loose);
 
-	tree->set_is_game_tree(false);
-	CHECK_FALSE(root->is_game_viewport());
+	tree->set_is_game_tree(boot_role);
+	CHECK(root->is_game_viewport() == boot_role);
 }
 
 TEST_CASE("[SceneTree][KeshGame] the UI input mode defaults Enabled and round-trips") {
