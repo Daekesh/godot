@@ -382,7 +382,7 @@ static const _BuiltinActionDisplayName _builtin_action_display_names[] = {
 	{ "ui_use",                                        TTRC("Use") },
 	{ "ui_commit",                                     TTRC("Commit") },
 // @KESH_CHANGE - END
-	{ "ui_select",                                     TTRC("Select") },
+	// CODE REMOVED: ui_select display name - the routed select verb retires; selection is the widget's internal meaning of Use (owner ruling 2026-12-22)
 	{ "ui_cancel",                                     TTRC("Cancel") },
 	{ "ui_close_dialog",                               TTRC("Close Dialog") },
 	{ "ui_focus_next",                                 TTRC("Focus Next") },
@@ -485,10 +485,7 @@ const HashMap<String, List<Ref<InputEvent>>> &InputMap::get_builtins() {
 	default_builtin_cache.insert("ui_commit", inputs);
 // @KESH_CHANGE - END
 
-	inputs = List<Ref<InputEvent>>();
-	inputs.push_back(InputEventJoypadButton::create_reference(JoyButton::Y));
-	inputs.push_back(InputEventKey::create_reference(Key::SPACE));
-	default_builtin_cache.insert("ui_select", inputs);
+	// CODE REMOVED: ui_select built-in (pad-Y + Space) - the pad-A half joins ui_use's modality, the Space half double-bound it; its widget slots answer Use now (owner ruling 2026-12-22)
 
 	inputs = List<Ref<InputEvent>>();
 	inputs.push_back(InputEventKey::create_reference(Key::ESCAPE));

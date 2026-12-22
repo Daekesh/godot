@@ -4143,7 +4143,9 @@ void Tree::gui_input(const Ref<InputEvent> &p_event) {
 		}
 
 		ensure_cursor_is_visible();
-	} else if (p_event->is_action("ui_select") && p_event->is_pressed()) {
+	// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: ui_select retires - its slot is Tree's own Use answer (select-vs-activate law); edge policy unchanged
+	} else if (p_event->is_action("ui_use") && p_event->is_pressed()) {
+	// @KESH_CHANGE - END
 		if (select_mode == SELECT_MULTI) {
 			if (!selected_item) {
 				return;
@@ -4163,8 +4165,8 @@ void Tree::gui_input(const Ref<InputEvent> &p_event) {
 			emit_signal("button_clicked", selected_item, selected_col, c.buttons[selected_button].id, MouseButton::LEFT);
 		}
 		accept_event();
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: upstream ui_accept retires into the Use/Commit pair (spec input-mouse MR20); edge policy unchanged
-	} else if ((p_event->is_action("ui_use") || p_event->is_action("ui_commit")) && p_event->is_pressed()) {
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: ui_commit-only: the Use press edge is answered by the select branch above, a ui_use arm here would be unreachable (spec input-mouse MR20); edge policy unchanged
+	} else if (p_event->is_action("ui_commit") && p_event->is_pressed()) {
 // @KESH_CHANGE - END
 		if (selected_item) {
 			// Bring up editor if possible.

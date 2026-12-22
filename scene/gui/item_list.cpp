@@ -1136,7 +1136,9 @@ void ItemList::gui_input(const Ref<InputEvent> &p_event) {
 			}
 		} else if (p_event->is_action("ui_cancel", true)) {
 			search_string = "";
-		} else if (p_event->is_action("ui_select", true) && (select_mode == SELECT_MULTI || select_mode == SELECT_TOGGLE)) {
+		// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: ui_select retires - its slot is ItemList's own Use answer in multi/toggle modes (select-vs-activate law); edge policy unchanged
+		} else if (p_event->is_action("ui_use", true) && (select_mode == SELECT_MULTI || select_mode == SELECT_TOGGLE)) {
+		// @KESH_CHANGE - END
 			if (current >= 0 && current < items.size()) {
 				if (CAN_SELECT(current) && !items[current].selected) {
 					select(current, false);
