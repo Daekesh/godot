@@ -283,9 +283,165 @@ TEST_CASE("[Kesh][SceneTree][MouseLane] the focus climb takes a click through a 
 	CHECK(root->gui_is_focus_hidden()); // the ring stopped drawing
 
 	root->gui_release_focus();
+
+	// Retire the stale flag the miss-press quirk leaves (the monolith's assignment law, verbatim).
+	CHECK_FALSE(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(4000, 4000), false), root));
+
 	root->set_embedding_subwindows(embed_was);
 	memdelete(child);
 	memdelete(container);
+}
+
+TEST_CASE("[Kesh][SceneTree][MouseLane] the pairing streams the release to the holder: drag-off cancels") {
+	SceneTree *tree = SceneTree::get_singleton();
+	Window *root = tree->get_root();
+
+	SiloButton *button = memnew(SiloButton);
+	button->set_size(Vector2(50, 50));
+	root->add_child(button);
+	button->notification(Control::NOTIFICATION_MOUSE_ENTER);
+
+	CHECK(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(10, 10), true), root));
+	CHECK(root->gui_get_press_holder() == button); // the translator captured the press (MR9)
+
+	// Drive a real drag-off through the push gate: it seats the viewport's pointer truth (BaseButton
+	// judges completion on the cursor, not on the event's coordinates) and the motion rides the
+	// capture stream to the holder on the way.
+	root->push_input(mouse_motion(Point2(400, 400)));
+
+	// The cursor has left: the release is still addressed to the holder, and outside the bounds it
+	// cancels rather than presses (MR22).
+	const bool consumed = Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(400, 400), false), root);
+	CHECK(consumed);
+	CHECK(button->press_acks == 0);
+	CHECK(root->gui_get_press_holder() == nullptr);
+
+	memdelete(button);
+}
+
+TEST_CASE("[Kesh][SceneTree][MouseLane] paired motion is addressed to the holder, not the walker") {
+	SceneTree *tree = SceneTree::get_singleton();
+	Window *root = tree->get_root();
+
+	ResponderProbe *probe = memnew(ResponderProbe);
+	probe->set_size(Vector2(50, 50));
+	root->add_child(probe);
+
+	CHECK(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(10, 10), true), root));
+	CHECK(root->gui_get_press_holder() == probe);
+
+	const bool consumed = Input::get_singleton()->dispatch_routing_pass(mouse_motion(Point2(500, 500)), root);
+	CHECK(probe->motion_hits == 1); // the stream followed the holder, not the cursor
+	CHECK(consumed);
+
+	CHECK(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(500, 500), false), root));
+	CHECK(root->gui_get_press_holder() == nullptr);
+
+	memdelete(probe);
+}
+
+TEST_CASE("[Kesh][SceneTree][MouseLane] a release with no pairing asks no door; a paired one reaches the holder") {
+	SceneTree *tree = SceneTree::get_singleton();
+	Window *root = tree->get_root();
+
+	DoorProbe *door = memnew(DoorProbe);
+	door->set_size(Vector2(50, 50));
+	root->add_child(door);
+
+	const bool leaked = Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(10, 10), false), root);
+	CHECK(door->door_hits == 0); // a release never acts as a fresh click (MR22)
+	CHECK_FALSE(leaked); // the sweep's legs still hear it
+
+	CHECK(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(10, 10), true), root));
+	CHECK(door->door_hits == 1);
+	CHECK(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(10, 10), false), root));
+	CHECK(door->door_hits == 2); // this time it had an addressee
+
+	memdelete(door);
+}
+
+TEST_CASE("[Kesh][SceneTree][MouseLane] an unresolved press pairs with the picked leaf: the Phase B stream") {
+	SceneTree *tree = SceneTree::get_singleton();
+	Window *root = tree->get_root();
+
+	DoorRefuser *refuser = memnew(DoorRefuser); // Control defaults: STOP filter, void door
+	refuser->set_size(Vector2(50, 50));
+	root->add_child(refuser);
+
+	CHECK_FALSE(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(10, 10), true), root));
+	CHECK(root->gui_get_press_holder() == refuser); // nothing translated: the leaf holds the pairing
+
+	const bool leaked = Input::get_singleton()->dispatch_routing_pass(mouse_motion(Point2(400, 400)), root);
+	CHECK(refuser->door_hits == 2); // streamed outside its bounds
+	CHECK_FALSE(leaked); // Phase B: a void answer keeps leaking to the sweep
+
+	CHECK_FALSE(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(400, 400), false), root));
+	CHECK(refuser->door_hits == 3);
+	CHECK(root->gui_get_press_holder() == nullptr);
+
+	memdelete(refuser);
+}
+
+TEST_CASE("[Kesh][SceneTree][MouseLane] a second button joins the holder; the last release retires it") {
+	SceneTree *tree = SceneTree::get_singleton();
+	Window *root = tree->get_root();
+
+	SiloButton *button = memnew(SiloButton);
+	button->set_size(Vector2(50, 50));
+	root->add_child(button);
+	button->notification(Control::NOTIFICATION_MOUSE_ENTER);
+
+	CHECK(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(10, 10), true), root));
+	CHECK(root->gui_get_press_holder() == button);
+
+	// The foreign code joins the mask and the holder is not stolen (monolith no-steal law); the
+	// walk still runs for this press, and the button's silo stays quiet about the right button.
+	CHECK_FALSE(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::RIGHT, Point2(10, 10), true), root));
+	CHECK(root->gui_get_press_holder() == button);
+
+	// The first release still finds the pairing alive: the mask keeps the right button.
+	CHECK(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(10, 10), false), root));
+	CHECK(root->gui_get_press_holder() == button);
+
+	// The last release empties the mask and retires the holder before delivery; the unanswered
+	// right release then falls on through to the sweep.
+	CHECK_FALSE(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::RIGHT, Point2(10, 10), false), root));
+	CHECK(root->gui_get_press_holder() == nullptr);
+
+	memdelete(button);
+}
+
+TEST_CASE("[Kesh][SceneTree][MouseLane] a stale mask without a holder refuses a foreign button code") {
+	SceneTree *tree = SceneTree::get_singleton();
+	Window *root = tree->get_root();
+
+	DoorProbe *door = memnew(DoorProbe);
+	door->set_size(Vector2(50, 50));
+	root->add_child(door);
+
+	// Pair with the door, then a miss-press: the holder goes null while the flag waits for its
+	// release (the quirk the monolith left in place).
+	CHECK(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(10, 10), true), root));
+	CHECK(root->gui_get_press_holder() == door);
+	CHECK_FALSE(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(4000, 4000), true), root));
+	CHECK(root->gui_get_press_holder() == nullptr);
+	const int hits_after_miss = door->door_hits;
+
+	// The foreign code against the stale mask shares with nothing: it asks no door at all, and the
+	// sweep's legs still hear it.
+	const bool leaked = Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::RIGHT, Point2(10, 10), true), root);
+	CHECK(door->door_hits == hits_after_miss);
+	CHECK_FALSE(leaked);
+
+	// The same code as the stale flag is a fresh press: it walks and pairs again.
+	CHECK(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(10, 10), true), root));
+	CHECK(door->door_hits == hits_after_miss + 1);
+	CHECK(root->gui_get_press_holder() == door);
+
+	CHECK(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(10, 10), false), root));
+	CHECK(root->gui_get_press_holder() == nullptr);
+
+	memdelete(door);
 }
 
 TEST_CASE("[Kesh][SceneTree][MouseLane] pick runs once per event; wheel and click reuse it") {

@@ -465,12 +465,13 @@ private:
 
 	void _gui_sort_roots();
 	Control *_gui_find_control_at_pos(CanvasItem *p_node, const Point2 &p_global, const Transform2D &p_xform);
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: mouse lane declarations (spec input-mouse MR1/MR2/MR5/MR12)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: mouse lane declarations (spec input-mouse MR1/MR2/MR5/MR9/MR12/MR22)
 	Control *_gui_pick(const Point2 &p_pos); // engine-internal: the cached pick (MR2) - hits while the position is unchanged; structural change and hover recomputation invalidate
 	void _gui_collect_mouse_candidates(CanvasItem *p_node, const Point2 &p_global, const Transform2D &p_xform, LocalVector<Control *> &r_candidates); // engine-internal: the covering-set walk in z-order (MR5); the filter is the lane's question, not the collection's
 	void _gui_mouse_candidates(const Point2 &p_pos, LocalVector<Control *> &r_candidates); // engine-internal: roots-side entry of the candidate collection
 	void _gui_focus_owner_climb(Control *p_from); // engine-internal: the click-focus law (MR12) - first focusable wins, STOP/top-level are boundaries
-	bool _focus_path_mouse_lane(const Ref<InputEvent> &p_event); // engine-internal: the focus path's mouse lane - the candidate walk: ask covering controls in z-order, the widget's answer is the consumption (spec input-mouse MR1/MR5)
+	bool _gui_mouse_deliver(Control *p_candidate, const Ref<InputEvent> &p_event, const Point2 &p_mpos); // engine-internal: ask one candidate - localized copy, door then on_* responders; the answer is the consumption; true = consumed
+	bool _focus_path_mouse_lane(const Ref<InputEvent> &p_event); // engine-internal: the focus path's mouse lane - press pairing + the candidate walk; the pairing holder is addressed with motion and release (spec input-mouse MR1/MR5/MR9/MR22)
 	bool _focus_path_key_lane(const Ref<InputEvent> &p_event); // engine-internal: the focus path's key lane - the focus owner's door answers keys
 // @KESH_CHANGE - END
 
@@ -743,11 +744,13 @@ public:
 	Control *gui_find_control(const Point2 &p_global);
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: pick-cache instrumentation (spec input-mouse MR2)
 	uint64_t gui_get_pick_count() const; // engine-internal: counts picks actually run (cache misses)
+	void gui_invalidate_pick_cache(); // engine-internal: drops the cached pick - a rect commit moved the geometry it answered from
 // @KESH_CHANGE - END
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: tooltip dwell instrumentation (spec input-mouse MR4)
 	Ref<SceneTreeTimer> gui_get_tooltip_timer() const; // engine-internal: the live dwell timer; identity is the observable
 	Control *gui_get_tooltip_control() const; // engine-internal: the owner the dwell is keyed on
 	bool gui_is_focus_hidden() const; // engine-internal: the ring state the click-focus laws engage
+	Control *gui_get_press_holder() const; // engine-internal: the pairing's holder - null while nothing is paired
 // @KESH_CHANGE - END
 
 	void play_theme_sound(const Ref<AudioStream> &p_stream);

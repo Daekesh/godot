@@ -1884,7 +1884,7 @@ Control *Viewport::_gui_find_control_at_pos(CanvasItem *p_node, const Point2 &p_
 	return nullptr;
 }
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the pick cache - wheel/press reuse the hover pass's pick while the position is unchanged within the frame; the hover tick invalidates at the frame boundary and structural change covers drift within one (spec input-mouse MR2)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the pick cache - wheel/press reuse it while the position is unchanged and nothing moved; the frame tick, structural change and Control rect commits drop it, so a cached leaf never speaks retired layout (spec input-mouse MR2)
 Control *Viewport::_gui_pick(const Point2 &p_pos) {
 	if (gui.pick_valid && gui.pick_pos == p_pos) {
 		Control *cached = Object::cast_to<Control>(ObjectDB::get_instance(gui.pick_under));
@@ -1904,6 +1904,10 @@ Control *Viewport::_gui_pick(const Point2 &p_pos) {
 uint64_t Viewport::gui_get_pick_count() const {
 	ERR_READ_THREAD_GUARD_V(0);
 	return gui.pick_count;
+}
+
+void Viewport::gui_invalidate_pick_cache() {
+	gui.pick_valid = false;
 }
 // @KESH_CHANGE - END
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the mouse lane's covering set - every Control under the position, z-order front-first in the pick's own traversal order; mouse_filter is the walk's question, not the collection's (spec input-mouse MR5)
@@ -2007,6 +2011,11 @@ Control *Viewport::gui_get_tooltip_control() const {
 bool Viewport::gui_is_focus_hidden() const {
 	ERR_READ_THREAD_GUARD_V(false);
 	return gui.hide_focus;
+}
+
+Control *Viewport::gui_get_press_holder() const {
+	ERR_READ_THREAD_GUARD_V(nullptr);
+	return gui.mouse_focus;
 }
 // @KESH_CHANGE - END
 
@@ -3391,12 +3400,42 @@ bool Viewport::routing_focus_path(const Ref<InputEvent> &p_event) {
 	return false;
 }
 
-// The mouse lane: the candidate walk (spec input-mouse MR5). Every Control covering the cursor is asked
-// in z-order, front first; mouse_filter decides who else gets asked (IGNORE is never asked), the widget's
-// answer is the consumption (owner ruling 2026-12-23): a translator consumes, a refusal yields per the
-// filter, and unresolved mouse falls through so the sweep's chord legs stay bindable. Legacy gui_input
-// bodies answer void during Phase B (they refuse what they visually respond to); Phase C silos replace
-// them per class, and each class's translation becomes observable at its cutover.
+// Asks one candidate, the walk's and the stream's shared body: the event speaks the candidate's own
+// coordinates on a copy, leaving the source event's truth untouched; the global position stays at the
+// real cursor.
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse
+bool Viewport::_gui_mouse_deliver(Control *p_candidate, const Ref<InputEvent> &p_event, const Point2 &p_mpos) {
+	const Transform2D localizer = p_candidate->get_global_transform_with_canvas().affine_inverse();
+	Ref<InputEvent> local_ev = p_event->xformed_by(localizer);
+	Ref<InputEventMouse> local_mouse = local_ev;
+	local_mouse->set_global_position(p_mpos); // xformed_by leaves the global position to the caller
+
+	local_input_handled = false; // a script dispatch carries no pass-head reset
+	p_candidate->_call_gui_input(local_ev);
+
+	Ref<InputEventMouseButton> local_button = local_ev;
+	Ref<InputEventMouseMotion> local_motion = local_ev;
+	if (!is_input_handled() && (local_button.is_valid() ? p_candidate->on_event(local_button) : p_candidate->on_motion(local_motion))) {
+		_gui_accept_event(); // the widget's answer is the consumption
+	}
+
+	if (!is_input_handled()) {
+		return false;
+	}
+
+	p_event->set_routing_player(nullptr);
+	return true; // consumed: the sweep never hears translated mouse
+}
+
+// The mouse lane: press pairing + the candidate walk (spec input-mouse MR5/MR9/MR22). A press latches
+// the pairing - the translator captures, the picked leaf holds when nothing translates - and the
+// covering set is walked in z-order, mouse_filter deciding who else is asked (IGNORE is never asked),
+// the widget's answer being the consumption. Paired motion and release are addressed straight to the
+// holder; a release with no holder addresses no door, so it can never act as a fresh click, and the
+// sweep has already heard it above. Coordinates are never doctored: the stream is true even outside
+// the tower, because edge-lock is the responder's response condition. Door bodies that still answer
+// void refuse what they visibly react to, so their refusals leak to the sweep until their silos
+// answer per class.
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse
 bool Viewport::_focus_path_mouse_lane(const Ref<InputEvent> &p_event) {
 	const Ref<InputEventMouseButton> button = p_event;
@@ -3406,26 +3445,72 @@ bool Viewport::_focus_path_mouse_lane(const Ref<InputEvent> &p_event) {
 	}
 
 	const Point2 mpos = button.is_valid() ? button->get_position() : motion->get_position();
+	bool relatch = false;
+	bool second_button = false;
+	Control *press_anchor = nullptr;
 
-	if (button.is_valid() && button->is_pressed() && button->get_button_index() == MouseButton::LEFT) {
-		Control *under = _gui_pick(mpos);
-		if (under == nullptr) {
-			// A left click under nothing soft-blurs the ring (monolith miss-branch law): the focus
-			// owner stays; the ring just stops drawing until the keyboard speaks again.
-			if (gui.key_focus && _can_hide_focus_state()) {
-				gui.hide_focus = true;
-				gui.key_focus->queue_redraw();
+	if (button.is_valid()) {
+		const MouseButtonMask code = mouse_button_to_mask(button->get_button_index());
+
+		if (button->is_pressed()) {
+			second_button = !gui.mouse_focus_mask.is_empty() && !gui.mouse_focus_mask.has_flag(code);
+			if (second_button) {
+				if (gui.mouse_focus == nullptr) {
+					return false; // a stale mask without a holder shares with nothing (monolith law)
+				}
+				gui.mouse_focus_mask.set_flag(code); // a second button joins the holder rather than stealing it
+			} else {
+				relatch = true;
+				press_anchor = _gui_pick(mpos);
+				if (press_anchor == nullptr) {
+					// A click under nothing soft-blurs the ring: the focus owner stays, the ring stops
+					// drawing until the keyboard speaks again. The button flag stays in the mask until a
+					// release clears it, and the holder goes null with the miss.
+					if (button->get_button_index() == MouseButton::LEFT && gui.key_focus && _can_hide_focus_state()) {
+						gui.hide_focus = true;
+						gui.key_focus->queue_redraw();
+					}
+				} else {
+					gui.mouse_focus_mask.set_flag(code);
+					if (button->get_button_index() == MouseButton::LEFT) {
+						_gui_focus_owner_climb(press_anchor); // the click attempts focus before the walk asks
+						gui.drag_accum = Vector2();
+						gui.drag_attempted = false; // reset for the DnD slice, which will consume these
+					}
+				}
 			}
 		} else {
-			_gui_cancel_tooltip(); // a click hides the tooltip (monolith press-branch law)
-			_gui_focus_owner_climb(under); // MR12: the click attempts focus before the walk asks
+			gui.mouse_focus_mask.clear_flag(code); // must come before the holder check: a release always retires its flag
+			if (gui.mouse_focus == nullptr) {
+				return false; // a release with no holder addresses no door: it must never act as a fresh click
+			}
+
+			Control *holder = gui.mouse_focus;
+			if (gui.mouse_focus_mask.is_empty()) {
+				gui.mouse_focus = nullptr; // cleared before delivery: a release must not re-pair, and press-opened popups rely on this
+			}
+
+			if (!holder->is_visible_in_tree() || !holder->can_process()) {
+				return false;
+			}
+
+			return _gui_mouse_deliver(holder, p_event, mpos); // the release reaches the holder even where the cursor has left it
 		}
+	} else if (gui.mouse_focus != nullptr) {
+		// The capture stream: paired motion is addressed to the holder - who-hears was decided at
+		// press, not per event. Hover truth and the dwell run beside this, untouched.
+		Control *holder = gui.mouse_focus;
+		if (holder->is_visible_in_tree() && holder->can_process()) {
+			return _gui_mouse_deliver(holder, p_event, mpos);
+		}
+
+		return false; // a holder that cannot hear is neither walked nor consumed
 	}
 
 	LocalVector<Control *> candidates;
 	_gui_mouse_candidates(mpos, candidates);
 
-	local_input_handled = false; // a script dispatch carries no pass-head reset
+	Control *translator = nullptr;
 	for (Control *candidate : candidates) {
 		const Control::MouseFilter filter = candidate->get_mouse_filter_with_override();
 		if (filter == Control::MOUSE_FILTER_IGNORE) {
@@ -3436,22 +3521,9 @@ bool Viewport::_focus_path_mouse_lane(const Ref<InputEvent> &p_event) {
 			continue;
 		}
 
-		// The event speaks each candidate's own coordinates (monolith localization law).
-		const Transform2D localizer = candidate->get_global_transform_with_canvas().affine_inverse();
-		Ref<InputEvent> local_ev = p_event->xformed_by(localizer);
-		Ref<InputEventMouse> local_mouse = local_ev;
-		local_mouse->set_global_position(mpos); // xformed_by leaves the global position to the caller (monolith law)
-
-		candidate->_call_gui_input(local_ev);
-		Ref<InputEventMouseButton> local_button = local_ev;
-		Ref<InputEventMouseMotion> local_motion = local_ev;
-		if (!is_input_handled() && (button.is_valid() ? candidate->on_event(local_button) : candidate->on_motion(local_motion))) {
-			_gui_accept_event(); // the dispatcher marks the widget's answer (owner ruling 2026-12-23)
-		}
-
-		if (is_input_handled()) {
-			p_event->set_routing_player(nullptr);
-			return true; // the first translator consumes: the sweep never hears translated mouse
+		if (_gui_mouse_deliver(candidate, p_event, mpos)) {
+			translator = candidate;
+			break;
 		}
 
 		if (filter == Control::MOUSE_FILTER_STOP) {
@@ -3459,7 +3531,21 @@ bool Viewport::_focus_path_mouse_lane(const Ref<InputEvent> &p_event) {
 		}
 	}
 
-	return false; // no translator: fall-through to the sweep's chord legs (MR5)
+	if (press_anchor != nullptr || second_button) {
+		_gui_cancel_tooltip(); // a click hides the tooltip; the miss never reaches this (monolith order)
+	}
+
+	if (relatch) {
+		// The pairing elects its holder: the translator captures, and an unresolved press pairs with
+		// the picked leaf so a widget still answering through its legacy door keeps monolith pairing.
+		gui.mouse_focus = translator != nullptr ? translator : press_anchor;
+	}
+
+	if (translator != nullptr) {
+		return true; // the first translator consumes: the sweep never hears translated mouse
+	}
+
+	return false; // no translator: fall through to the sweep's chord legs (MR5)
 }
 
 bool Viewport::_focus_path_key_lane(const Ref<InputEvent> &p_event) {

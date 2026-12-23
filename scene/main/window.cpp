@@ -2092,17 +2092,7 @@ void Window::_window_input(const Ref<InputEvent> &p_ev) {
 	// filters out internal events.
 	_input_from_window(p_ev);
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: OS arrival opens the central pass; Fan-Out retired from input (round #7, R49)
-	// Central Dispatch owns the pass: the drain, the claim door, the global
-	// hooks, this Window's focus path and the sweep all run inside it, once per
-	// OS event, ahead of any legacy handling. The roster's carried members no
-	// longer hear here - the focus path reaches towers through the chain (R53).
-	if (is_game_viewport() && p_ev->get_device() != InputEvent::DEVICE_ID_INTERNAL && is_inside_tree()) {
-		if (Input::get_singleton()->dispatch_routing_pass(p_ev, this)) {
-			set_input_as_handled(); // the central pass consumed: the bookkeeping the old root pass did at the push gate
-		}
-	}
-// @KESH_CHANGE - END
+// CODE REMOVED: the early central-pass call - the push gate below (Viewport::push_input's head-of-chain rule) is the pass's one door per OS event; with both doors every OS event opened two passes, and the mouse lane's pairing re-elected on its own first-run writes (owner ruling 2026-12-23)
 
 	if (p_ev->get_device() != InputEvent::DEVICE_ID_INTERNAL && is_inside_tree()) {
 		emit_signal(SceneStringName(window_input), p_ev);

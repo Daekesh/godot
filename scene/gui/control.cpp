@@ -2337,6 +2337,13 @@ void Control::_size_changed() {
 
 	if (is_inside_tree()) {
 		if (approx_pos_changed || approx_size_changed) {
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: a committed rect change drops the viewport's cached pick, so a layout flush can never leave a parked cursor's pick answering from retired geometry (spec input-mouse MR2)
+			Viewport *vp = get_viewport();
+			if (vp != nullptr) {
+				vp->gui_invalidate_pick_cache();
+			}
+
+// @KESH_CHANGE - END
 			// Ensure global transform is marked as dirty before `NOTIFICATION_RESIZED` / `item_rect_changed` signal
 			// so an up to date global transform could be obtained when handling these.
 			_notify_transform();
