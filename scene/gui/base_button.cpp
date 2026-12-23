@@ -101,6 +101,7 @@ void BaseButton::gui_input(const Ref<InputEvent> &p_event) {
 	bool use_or_commit = (p_event->is_action("ui_use", true) || p_event->is_action("ui_commit", true)) && !p_event->is_echo();
 	if (use_or_commit) {
 		on_action_event(p_event);
+		accept_event(); // the answer is the consumption: the focus path's door reads this mark (MR14), as in upstream's key branch
 	}
 // @KESH_CHANGE - END
 }

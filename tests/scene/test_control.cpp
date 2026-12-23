@@ -32,6 +32,13 @@
 
 TEST_FORCE_LINK(test_control)
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the Find next/prev case seats the keyboard (spec input-mouse MR14/MR23)
+#include "core/config/engine.h"
+#include "core/gameplay/kesh_game.h"
+#include "core/gameplay/kesh_player.h"
+#include "core/input/input.h"
+#include "core/user/kesh_user.h"
+// @KESH_CHANGE - END
 #include "core/input/input_map.h" // IWYU pragma: keep // Used by `SEND_GUI_ACTION` macro.
 #include "scene/2d/node_2d.h"
 #include "scene/gui/control.h"
@@ -207,6 +214,16 @@ TEST_CASE("[SceneTree][Control] Find next/prev valid focus") {
 	Control *ctrl = memnew(Control);
 	intermediate->add_child(ctrl);
 	SceneTree::get_singleton()->get_root()->add_child(intermediate);
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: focus navigation is an Action of a seated Player (MR14/MR23), so seat the composite keyboard.
+	Ref<KeshGame> game;
+	game.instantiate();
+	SceneTree::get_singleton()->set_current_game(game);
+	Ref<KeshPlayer> player = game->create_player(0);
+	Ref<KeshUser> user = Engine::get_singleton()->create_user();
+	user->activate(Input::get_singleton()->get_keyboard_mouse_instance());
+	player->set_user(user);
+// @KESH_CHANGE - END
 
 	SUBCASE("[SceneTree][Control] In FOCUS_CLICK mode") {
 		ctrl->set_focus_mode(Control::FocusMode::FOCUS_CLICK);
@@ -1005,6 +1022,11 @@ TEST_CASE("[SceneTree][Control] Find next/prev valid focus") {
 			memdelete(ctrl_0);
 		}
 	}
+
+	// The seat is undone per run: doctest re-executes this body once per leaf, and each run seats fresh above.
+	player->set_user(Ref<KeshUser>());
+	user->deactivate();
+	SceneTree::get_singleton()->set_current_game(Ref<KeshGame>());
 
 	memdelete(ctrl);
 	memdelete(intermediate);

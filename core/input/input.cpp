@@ -927,6 +927,30 @@ TypedArray<KeshDeviceInstance> Input::get_connected_device_instances(KeshDeviceT
 	}
 	return result;
 }
+
+bool Input::is_device_heard(const Ref<InputEvent> &p_event) const {
+	if (p_event.is_null()) {
+		return false;
+	}
+	const SceneTree *tree = SceneTree::get_singleton();
+	const Ref<KeshGame> game = (tree != nullptr) ? tree->get_current_game() : Ref<KeshGame>();
+	if (game.is_null()) {
+		return false; // no Game, no seat: hardware may still answer doors, but nothing here can trigger an Action
+	}
+	const int device = p_event->get_device();
+	for (const Ref<KeshPlayer> &player : game->get_players()) {
+		const Ref<KeshUser> user = player->get_user();
+		if (user.is_null()) {
+			continue; // an unseated Player holds no device
+		}
+		const Ref<KeshDeviceInstance> device_instance = user->get_input_device();
+		if (device_instance.is_null() || device_instance->get_id() != device) {
+			continue; // never dereference a null device: an active User is its seat's precondition
+		}
+		return true;
+	}
+	return false;
+}
 // @KESH_CHANGE - END
 
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: action layer hosting and script slice

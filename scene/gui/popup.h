@@ -70,6 +70,10 @@ protected:
 public:
 	HideReason get_hide_reason() const { return hide_reason; }
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: cancel-close verb for the focus path's action leg (spec input-mouse MR13)
+	void close_from_cancel(); // closes with HIDE_REASON_CANCELED, the escape law that lives on the popup itself
+// @KESH_CHANGE - END
+
 	Popup();
 	~Popup();
 };

@@ -3392,7 +3392,7 @@ bool Viewport::routing_focus_path(const Ref<InputEvent> &p_event) {
 			return true;
 		}
 
-		if (_focus_path_key_lane(p_event)) {
+		if (_focus_path_action_leg(p_event)) {
 			return true;
 		}
 	}
@@ -3548,28 +3548,212 @@ bool Viewport::_focus_path_mouse_lane(const Ref<InputEvent> &p_event) {
 	return false; // no translator: fall through to the sweep's chord legs (MR5)
 }
 
-bool Viewport::_focus_path_key_lane(const Ref<InputEvent> &p_event) {
-	// The focus owner is the seat's default occupant (R2, S10a): whatever the
-	// authored Consumers leave is offered to this Viewport's keyboard focus
-	// owner. The Control's
-	// acceptance IS sovereignty: a bound key that types cannot also press
-	// (split-brain impossible - the Resolution sweep sits below this step,
-	// so a typed key provisions nothing). A Control that does not accept
-	// leaks the key onward - the receiver's choice, never the pipeline's.
-	Control *focus_owner = gui_get_focus_owner();
+bool Viewport::_focus_path_action_leg(const Ref<InputEvent> &p_event) {
+	// The focus owner is the seat's default occupant (R2, S10a), and the Control's acceptance IS sovereignty:
+	// the Resolution sweep sits below this leg, so anything answered here provisions nothing. Unheard devices
+	// may answer the door with keys - a direct key response such as typing is not an Action - but only a
+	// heard seat triggers this leg's own laws (owner ruling 2026-12-23).
+	if (!p_event->is_action_type()) {
+		return false;
+	}
+
+	const bool heard = Input::get_singleton()->is_device_heard(p_event);
+	const bool escape_exact = p_event->is_action_pressed(SNAME("ui_cancel"), false, true);
 	Ref<InputEventKey> key = p_event;
-	if (focus_owner == nullptr || key.is_null() || !focus_owner->is_visible_in_tree() || !focus_owner->can_process()) {
+
+	// Cancel-close (MR13): the foremost visible popup answers Escape ahead of delivery; the guard is the
+	// Popup's own 4.8 law (exact match, no echo). Sub-windows draw front-tailward, so the walk starts at
+	// the tail; native (non-embedded) popups are absent here and keep their own _input_from_window law.
+	if (heard && escape_exact) {
+		for (int i = gui.sub_windows.size() - 1; i >= 0; i--) {
+			Popup *popup = Object::cast_to<Popup>(gui.sub_windows.write[i].window);
+			if (popup == nullptr || !popup->is_visible() || !popup->get_flag(Popup::FLAG_POPUP)) {
+				continue;
+			}
+			popup->close_from_cancel();
+			p_event->set_routing_player(nullptr);
+			return true;
+		}
+	}
+
+	// DnD cancel: Escape during a drag drops the payload. The monolith's just-pressed state check is
+	// invisible this far above the sweep, so the press alone drops - and the drop clears gui.dragging,
+	// so one drag is never dropped twice.
+	if (heard && gui.dragging && p_event->is_action_pressed(SNAME("ui_cancel"))) {
+		_perform_drop();
+		p_event->set_routing_player(nullptr);
+		return true;
+	}
+
+	// Tooltip cancel: a hidden tooltip consumes Escape so the node under it is not deselected.
+	if (heard && p_event->is_action_pressed(SNAME("ui_cancel"))) {
+		Control *tooltip_control = gui.tooltip_control;
+		_gui_cancel_tooltip();
+		if (gui.tooltip_popup) {
+			// Some platforms send a mouse motion when the tooltip is destroyed under the cursor: hold the
+			// Control so that motion does not restart the tooltip timer.
+			gui.tooltip_control = tooltip_control;
+			p_event->set_routing_player(nullptr);
+			return true;
+		}
+	}
+
+	// Focus hygiene: a hidden focus owner releases the seat before anyone is asked.
+	if (gui.key_focus != nullptr && !gui.key_focus->is_visible_in_tree()) {
+		gui.key_focus->release_focus();
+	}
+
+	// The door: raw input answers the focus owner's own handler, and its answer is the consumption. Keys
+	// are offered whatever the seat; anything else (pad, script Actions, touch) needs a heard device, so
+	// an unseated device can never trigger a button.
+	if (gui.key_focus != nullptr && gui.key_focus->is_visible_in_tree() && gui.key_focus->can_process() && (key.is_valid() || heard)) {
+		local_input_handled = false; // a script dispatch carries no pass-head reset
+		gui.key_focus->_call_gui_input(p_event);
+		if (is_input_handled()) {
+			p_event->set_routing_player(nullptr);
+			return true; // sovereignty above Resolution: no sweep ran, so there is nothing to discard
+		}
+	}
+
+	// Standard-key laws (MR13/MR23): one law for both lanes and every device class, and an Action of the
+	// seat - an unheard device never triggers them.
+	if (!heard) {
 		return false;
 	}
 
-	local_input_handled = false; // a script dispatch carries no pass-head reset
-	focus_owner->_call_gui_input(p_event);
-	if (!is_input_handled()) {
-		return false;
+	Control *from = gui.key_focus;
+	if (from == nullptr) {
+		for (int i = 0; i < get_child_count(true); i++) {
+			Control *c = Object::cast_to<Control>(get_child(i, true));
+			if (c == nullptr || !c->is_visible_in_tree() || c->is_set_as_top_level()) {
+				continue;
+			}
+			from = c;
+			break;
+		}
 	}
 
-	p_event->set_routing_player(nullptr);
-	return true; // the key typed: sovereignty above Resolution - no sweep ran, so there is nothing to discard
+	Control *next = nullptr;
+	bool show_focus = false;
+	Ref<InputEventJoypadMotion> stick = p_event;
+
+	if (stick.is_valid()) {
+		auto strength = [&](const StringName &p_name) {
+			return p_event->get_action_strength(p_name);
+		};
+
+		auto was_below = [&](const StringName &p_name) {
+			HashMap<StringName, real_t>::ConstIterator E = gui.motion_nav_strength.find(p_name);
+			return E ? E->value <= 0.0 : true;
+		};
+
+		// A stick held past the deadzone re-fires every frame, so the crossing of the deadzone is the edge -
+		// committed just-pressed state cannot be read here, the sweep that produces it sits below.
+		if (from != nullptr && p_event->is_pressed()) {
+			if (strength(SNAME("ui_focus_next")) > 0.0 && was_below(SNAME("ui_focus_next"))) {
+				next = from->find_next_valid_focus();
+				show_focus = true;
+			}
+
+			if (strength(SNAME("ui_focus_prev")) > 0.0 && was_below(SNAME("ui_focus_prev"))) {
+				next = from->find_prev_valid_focus();
+				show_focus = true;
+			}
+
+			if (strength(SNAME("ui_accessibility_drag_and_drop")) > 0.0 && was_below(SNAME("ui_accessibility_drag_and_drop"))) {
+				if (gui_is_dragging()) {
+					from->accessibility_drop();
+				} else {
+					from->accessibility_drag();
+				}
+			}
+
+			if (strength(SNAME("ui_up")) > 0.0 && was_below(SNAME("ui_up"))) {
+				next = from->_get_focus_neighbor(SIDE_TOP);
+				show_focus = true;
+			}
+
+			if (strength(SNAME("ui_left")) > 0.0 && was_below(SNAME("ui_left"))) {
+				next = from->_get_focus_neighbor(SIDE_LEFT);
+				show_focus = true;
+			}
+
+			if (strength(SNAME("ui_right")) > 0.0 && was_below(SNAME("ui_right"))) {
+				next = from->_get_focus_neighbor(SIDE_RIGHT);
+				show_focus = true;
+			}
+
+			if (strength(SNAME("ui_down")) > 0.0 && was_below(SNAME("ui_down"))) {
+				next = from->_get_focus_neighbor(SIDE_BOTTOM);
+				show_focus = true;
+			}
+		}
+
+		// Record every heard stick frame, sub-deadzone included: a slow return must re-arm the edge.
+		const StringName nav_actions[] = {
+			SNAME("ui_focus_next"), SNAME("ui_focus_prev"), SNAME("ui_accessibility_drag_and_drop"),
+			SNAME("ui_up"), SNAME("ui_left"), SNAME("ui_right"), SNAME("ui_down"),
+		};
+
+		for (const StringName &name : nav_actions) {
+			gui.motion_nav_strength[name] = strength(name);
+		}
+	} else if (from != nullptr && p_event->is_pressed()) {
+		// The exact-match variant (keyboard, and pad buttons arriving as button events): echo allowed, so a
+		// held Tab keeps cycling.
+		if (p_event->is_action_pressed(SNAME("ui_focus_next"), true, true)) {
+			next = from->find_next_valid_focus();
+			show_focus = true;
+		}
+
+		if (p_event->is_action_pressed(SNAME("ui_focus_prev"), true, true)) {
+			next = from->find_prev_valid_focus();
+			show_focus = true;
+		}
+
+		if (p_event->is_action_pressed(SNAME("ui_accessibility_drag_and_drop"), true, true)) {
+			if (gui_is_dragging()) {
+				from->accessibility_drop();
+			} else {
+				from->accessibility_drag();
+			}
+		}
+
+		if (p_event->is_action_pressed(SNAME("ui_up"), true, true)) {
+			next = from->_get_focus_neighbor(SIDE_TOP);
+			show_focus = true;
+		}
+
+		if (p_event->is_action_pressed(SNAME("ui_left"), true, true)) {
+			next = from->_get_focus_neighbor(SIDE_LEFT);
+			show_focus = true;
+		}
+
+		if (p_event->is_action_pressed(SNAME("ui_right"), true, true)) {
+			next = from->_get_focus_neighbor(SIDE_RIGHT);
+			show_focus = true;
+		}
+
+		if (p_event->is_action_pressed(SNAME("ui_down"), true, true)) {
+			next = from->_get_focus_neighbor(SIDE_BOTTOM);
+			show_focus = true;
+		}
+	}
+
+	if (next != nullptr) {
+		play_theme_sound(next->get_theme_sound(SNAME("focus_sound")));
+		next->grab_focus();
+		p_event->set_routing_player(nullptr);
+		return true; // the move is the consumption
+	}
+
+	if (show_focus && gui.hide_focus && gui.key_focus != nullptr) {
+		// Show the focus ring even when the holder did not change, as visual feedback.
+		gui.hide_focus = false;
+		gui.key_focus->queue_redraw();
+	}
+
+	return false; // a standard key that moved nothing leaks onward: the sweep provisions it like any Action
 }
 
 // @KESH_CHANGE - END

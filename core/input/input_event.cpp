@@ -45,7 +45,7 @@
 #include "core/os/os.h"
 #include "core/string/ustring.h"
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #D4 - BEGIN: the event-side D4 lane - a query made through a routed member or an open pass resolves against that Player (R5: a GAME-only Action never answers the GUI path); the InputMap still answers every other caller as before
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #D4 - BEGIN: the event-side D4 lane - a query made through a routed member or an open pass resolves against that Player for REGISTERED Actions (R5: a GAME-only Action never answers the GUI path); the InputMap still answers every other caller, and answers unregistered names even under a live context (the index-0 ui_* rows are not in the Player's binding table: MR14)
 namespace InputEventKeshPrivate {
 
 KeshPlayer *query_player_for(const InputEvent *p_event) { // the routing member first, then the open pass's Player
@@ -61,6 +61,13 @@ bool ui_eligible(const StringName &p_action) { // R5: a GAME-only Action never a
 	}
 	const Ref<KeshInputAction> asset = Input::get_singleton()->get_action_registry().find_action(p_action);
 	return asset.is_null() || asset->get_filter() != KeshInputAction::Filter::GAME;
+}
+
+bool ctx_answers_name(KeshPlayer *p_ctx, const StringName &p_action) { // the Player lane answers the names it can speak: registered in the global registry or held by its own binding table. The index-0 ui_* rows are neither, and the InputMap must answer them even under a live context - a pinned release would otherwise answer its own Use gate false (MR14)
+	if (Input::get_singleton() != nullptr && Input::get_singleton()->get_action_registry().find_action(p_action).is_valid()) {
+		return true;
+	}
+	return p_ctx->knows_action(p_action);
 }
 
 double lane_magnitude(KeshPlayer *p_player, const StringName &p_action) { // RAW per R23: never normalized; the pair of strength reads shares it
@@ -101,14 +108,16 @@ KeshPlayer *InputEvent::get_routing_player() const {
 }
 
 bool InputEvent::is_action(const StringName &p_action, bool p_exact_match) const {
-	if (KeshPlayer *ctx = InputEventKeshPrivate::query_player_for(this)) {
+	KeshPlayer *ctx = InputEventKeshPrivate::query_player_for(this);
+	if (ctx != nullptr && InputEventKeshPrivate::ctx_answers_name(ctx, p_action)) {
 		return InputEventKeshPrivate::ui_eligible(p_action) && ctx->resolves_event_to(Ref<InputEvent>(const_cast<InputEvent *>(this)), p_action);
 	}
 	return InputMap::get_singleton()->event_is_action(Ref<InputEvent>(const_cast<InputEvent *>(this)), p_action, p_exact_match);
 }
 
 bool InputEvent::is_action_pressed(const StringName &p_action, bool p_allow_echo, bool p_exact_match) const {
-	if (KeshPlayer *ctx = InputEventKeshPrivate::query_player_for(this)) {
+	KeshPlayer *ctx = InputEventKeshPrivate::query_player_for(this);
+	if (ctx != nullptr && InputEventKeshPrivate::ctx_answers_name(ctx, p_action)) {
 		return InputEventKeshPrivate::ui_eligible(p_action) && ctx->resolves_event_to(Ref<InputEvent>(const_cast<InputEvent *>(this)), p_action) && is_pressed() && (p_allow_echo || !is_echo());
 	}
 	bool pressed_state;
@@ -117,7 +126,8 @@ bool InputEvent::is_action_pressed(const StringName &p_action, bool p_allow_echo
 }
 
 bool InputEvent::is_action_released(const StringName &p_action, bool p_exact_match) const {
-	if (KeshPlayer *ctx = InputEventKeshPrivate::query_player_for(this)) {
+	KeshPlayer *ctx = InputEventKeshPrivate::query_player_for(this);
+	if (ctx != nullptr && InputEventKeshPrivate::ctx_answers_name(ctx, p_action)) {
 		return InputEventKeshPrivate::ui_eligible(p_action) && ctx->resolves_event_to(Ref<InputEvent>(const_cast<InputEvent *>(this)), p_action) && is_released();
 	}
 	bool pressed_state;
@@ -132,7 +142,8 @@ bool InputEvent::is_action_just_pressed_or_echo(const StringName &p_action, bool
 
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #D4 - BEGIN: strength lanes match the trio's - inside a pass the Player's raw composed magnitude answers (the two variants share it: Kesh composes once), outside one the InputMap still does
 float InputEvent::get_action_strength(const StringName &p_action, bool p_exact_match) const {
-	if (KeshPlayer *ctx = InputEventKeshPrivate::query_player_for(this)) {
+	KeshPlayer *ctx = InputEventKeshPrivate::query_player_for(this);
+	if (ctx != nullptr && InputEventKeshPrivate::ctx_answers_name(ctx, p_action)) {
 		const bool answers = InputEventKeshPrivate::ui_eligible(p_action) && ctx->resolves_event_to(Ref<InputEvent>(const_cast<InputEvent *>(this)), p_action) && is_pressed();
 		return answers ? (float)InputEventKeshPrivate::lane_magnitude(ctx, p_action) : 0.0f;
 	}
@@ -142,7 +153,8 @@ float InputEvent::get_action_strength(const StringName &p_action, bool p_exact_m
 }
 
 float InputEvent::get_action_raw_strength(const StringName &p_action, bool p_exact_match) const {
-	if (KeshPlayer *ctx = InputEventKeshPrivate::query_player_for(this)) {
+	KeshPlayer *ctx = InputEventKeshPrivate::query_player_for(this);
+	if (ctx != nullptr && InputEventKeshPrivate::ctx_answers_name(ctx, p_action)) {
 		const bool answers = InputEventKeshPrivate::ui_eligible(p_action) && ctx->resolves_event_to(Ref<InputEvent>(const_cast<InputEvent *>(this)), p_action) && is_pressed();
 		return answers ? (float)InputEventKeshPrivate::lane_magnitude(ctx, p_action) : 0.0f;
 	}

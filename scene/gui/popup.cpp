@@ -49,6 +49,13 @@ void Popup::_input_from_window(const Ref<InputEvent> &p_event) {
 	Window::_input_from_window(p_event);
 }
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: cancel-close verb for the focus path's action leg (spec input-mouse MR13)
+void Popup::close_from_cancel() {
+	hide_reason = HIDE_REASON_CANCELED; // the canceled mark must predate the close: hide handlers read it
+	_close_pressed();
+}
+// @KESH_CHANGE - END
+
 void Popup::_initialize_visible_parents() {
 	if (is_embedded()) {
 		visible_parents.clear();

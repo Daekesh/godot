@@ -122,6 +122,8 @@ public:
 	// Silent information update of an existing state: value motion is never an edge
 	void update_state_value(const StringName &p_action, const Vector2 &p_value);
 	bool answers_value_domain(const StringName &p_action) const; // the Action's live asset is an Axis type: its states and edges read the fold
+	// The Player lane's membership question: does any live Binding in this Player's table carry the name
+	bool knows_action(const StringName &p_action) const;
 	// D4-minimal: does this Player's table answer this event with this Action
 	bool resolves_event_to(const Ref<InputEvent> &p_event, const StringName &p_action) const;
 

@@ -870,6 +870,11 @@ bool KeshPlayer::contributions_hold_action(const StringName &p_action) const
 	return false;
 }
 
+bool KeshPlayer::knows_action(const StringName &p_action) const
+{
+	return binding_table.has_action(p_action); // the same authority resolves_event_to answers from: a name the table holds is spoken by the Player lane, not the InputMap
+}
+
 bool KeshPlayer::resolves_event_to(const Ref<InputEvent> &p_event, const StringName &p_action) const
 {
 	KeshInputChord chord;

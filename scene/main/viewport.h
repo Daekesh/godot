@@ -419,6 +419,9 @@ private:
 		bool pick_valid = false;
 		uint64_t pick_count = 0;
 // @KESH_CHANGE - END
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: action leg stick edge (spec input-mouse MR23) - last-frame post-deadzone strength per nav action: the sweep that commits just-pressed state sits below the leg
+		HashMap<StringName, real_t> motion_nav_strength;
+// @KESH_CHANGE - END
 		Point2 drag_accum;
 		bool drag_attempted = false;
 		Variant drag_data; // Only used in root-Viewport and SubViewports, that are not children of a SubViewportContainer.
@@ -472,7 +475,7 @@ private:
 	void _gui_focus_owner_climb(Control *p_from); // engine-internal: the click-focus law (MR12) - first focusable wins, STOP/top-level are boundaries
 	bool _gui_mouse_deliver(Control *p_candidate, const Ref<InputEvent> &p_event, const Point2 &p_mpos); // engine-internal: ask one candidate - localized copy, door then on_* responders; the answer is the consumption; true = consumed
 	bool _focus_path_mouse_lane(const Ref<InputEvent> &p_event); // engine-internal: the focus path's mouse lane - press pairing + the candidate walk; the pairing holder is addressed with motion and release (spec input-mouse MR1/MR5/MR9/MR22)
-	bool _focus_path_key_lane(const Ref<InputEvent> &p_event); // engine-internal: the focus path's key lane - the focus owner's door answers keys
+	bool _focus_path_action_leg(const Ref<InputEvent> &p_event); // engine-internal: the focus path's action leg - the focus owner's door answers keys unseated, and every standard-key law runs for a heard seat (spec input-mouse MR13/MR14/MR23)
 // @KESH_CHANGE - END
 
 	// CODE REMOVED: _gui_input_event and _gui_cleanup_internal_state declarations - the monolith retires to the three-lane rebuild (owner ruling 2026-12-22).

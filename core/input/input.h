@@ -467,6 +467,8 @@ public:
 	Ref<KeshDeviceInstance> get_device_instance(int p_id) const;
 	Ref<KeshDeviceInstance> get_keyboard_mouse_instance() const;
 	TypedArray<KeshDeviceInstance> get_connected_device_instances(KeshDeviceType p_device_type) const;
+
+	bool is_device_heard(const Ref<InputEvent> &p_event) const; // the sweep's device filter as a query: a seated Player's User holds the event's live device
 // @KESH_CHANGE - END
 
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: action layer hosted here (host accessor, script-visible slice)
