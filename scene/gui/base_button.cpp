@@ -106,19 +106,20 @@ void BaseButton::gui_input(const Ref<InputEvent> &p_event) {
 }
 
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: responder silos for the raw-mouse reactions removed from gui_input; wording preserved, no caller until the mouse lane's Use handler is wired (owner ruling 2026-12-22)
-void BaseButton::on_event(const Ref<InputEventMouseButton> &p_event) {
+bool BaseButton::on_event(const Ref<InputEventMouseButton> &p_event) {
 	if (!button_mask.has_flag(mouse_button_to_mask(p_event->get_button_index()))) {
-		return;
+		return false; // not this button's code: nothing translated
 	}
 
 	was_mouse_pressed = true;
 	on_action_event(p_event);
 	was_mouse_pressed = false;
+	return true; // the button owns its click: a translator
 }
 
-void BaseButton::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
+bool BaseButton::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
 	if (!status.press_attempt) {
-		return;
+		return false;
 	}
 
 	bool last_press_inside = status.pressing_inside;
@@ -126,6 +127,8 @@ void BaseButton::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
 	if (last_press_inside != status.pressing_inside) {
 		queue_redraw();
 	}
+
+	return true; // capture-motion bookkeeping is this button's translation
 }
 // @KESH_CHANGE - END
 

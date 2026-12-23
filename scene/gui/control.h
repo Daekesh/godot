@@ -692,9 +692,9 @@ public:
 	// Input events.
 
 	virtual void gui_input(const Ref<InputEvent> &p_event);
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: raw-mouse responder family - the mouse lane delivers to the picked leaf door-first, then these; siloed classes react here instead of gui_input (owner ruling 2026-12-22)
-	virtual void on_event(const Ref<InputEventMouseButton> &p_event);
-	virtual void on_motion(const Ref<InputEventMouseMotion> &p_motion);
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: raw-mouse responder family - the mouse lane asks covering candidates door-first then these; the bool answer IS the consumption (owner rulings 2026-12-22/23); siloed classes react here instead of gui_input
+	virtual bool on_event(const Ref<InputEventMouseButton> &p_event);
+	virtual bool on_motion(const Ref<InputEventMouseMotion> &p_motion);
 // @KESH_CHANGE - END
 	void accept_event();
 

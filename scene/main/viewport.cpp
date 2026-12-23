@@ -1906,6 +1906,93 @@ uint64_t Viewport::gui_get_pick_count() const {
 	return gui.pick_count;
 }
 // @KESH_CHANGE - END
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the mouse lane's covering set - every Control under the position, z-order front-first in the pick's own traversal order; mouse_filter is the walk's question, not the collection's (spec input-mouse MR5)
+void Viewport::_gui_collect_mouse_candidates(CanvasItem *p_node, const Point2 &p_global, const Transform2D &p_xform, LocalVector<Control *> &r_candidates) {
+	if (!p_node->is_visible()) {
+		return;
+	}
+
+	Transform2D matrix = p_xform * p_node->get_transform();
+	if (matrix.determinant() == 0.0f) {
+		return;
+	}
+
+	Control *c = Object::cast_to<Control>(p_node);
+
+	if (!c || !c->is_clipping_contents() || c->has_point(matrix.affine_inverse().xform(p_global))) {
+		for (int i = p_node->get_child_count() - 1; i >= 0; i--) {
+			CanvasItem *ci = Object::cast_to<CanvasItem>(p_node->get_child(i));
+			if (!ci || ci->is_set_as_top_level()) {
+				continue;
+			}
+			_gui_collect_mouse_candidates(ci, p_global, matrix, r_candidates);
+		}
+	}
+
+	if (!c) {
+		return;
+	}
+
+	matrix.affine_invert();
+	if (!c->has_point(matrix.xform(p_global))) {
+		return;
+	}
+
+	Control *drag_preview = _gui_get_drag_preview();
+	if (drag_preview && (c == drag_preview || drag_preview->is_ancestor_of(c))) {
+		return;
+	}
+
+	r_candidates.push_back(c);
+}
+
+void Viewport::_gui_mouse_candidates(const Point2 &p_pos, LocalVector<Control *> &r_candidates) {
+	_gui_sort_roots();
+
+	for (List<Control *>::Element *E = gui.roots.back(); E; E = E->prev()) {
+		Control *sw = E->get();
+		if (!sw->is_visible_in_tree()) {
+			continue;
+		}
+
+		Transform2D xform;
+		CanvasItem *pci = sw->get_parent_item();
+		if (pci) {
+			xform = pci->get_global_transform_with_canvas();
+		}
+
+		_gui_collect_mouse_candidates(sw, p_pos, xform, r_candidates);
+	}
+}
+// @KESH_CHANGE - END
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the focus-owner climb (spec input-mouse MR12, the monolith press-branch law) - the first focusable from the clicked control takes focus; a STOP filter or a top-level is an interaction boundary
+void Viewport::_gui_focus_owner_climb(Control *p_from) {
+	CanvasItem *ci = p_from;
+	while (ci) {
+		Control *control = Object::cast_to<Control>(ci);
+		if (control) {
+			if (control->_is_focusable()) {
+				// Grabbing unhovered focus can cause issues when the mouse is dragged with
+				// another button held down (monolith guard, verbatim law): only the hovered climber grabs.
+				if (gui.mouse_over_hierarchy.has(control->get_instance_id())) {
+					control->grab_focus(true);
+				}
+				break;
+			}
+
+			if (control->get_mouse_filter_with_override() == Control::MOUSE_FILTER_STOP) {
+				break;
+			}
+		}
+
+		if (ci->is_set_as_top_level()) {
+			break;
+		}
+
+		ci = ci->get_parent_item();
+	}
+}
+// @KESH_CHANGE - END
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: tooltip dwell instrumentation (spec input-mouse MR4)
 Ref<SceneTreeTimer> Viewport::gui_get_tooltip_timer() const {
 	ERR_READ_THREAD_GUARD_V(Ref<SceneTreeTimer>());
@@ -1915,6 +2002,11 @@ Ref<SceneTreeTimer> Viewport::gui_get_tooltip_timer() const {
 Control *Viewport::gui_get_tooltip_control() const {
 	ERR_READ_THREAD_GUARD_V(nullptr);
 	return gui.tooltip_control;
+}
+
+bool Viewport::gui_is_focus_hidden() const {
+	ERR_READ_THREAD_GUARD_V(false);
+	return gui.hide_focus;
 }
 // @KESH_CHANGE - END
 
@@ -3299,10 +3391,12 @@ bool Viewport::routing_focus_path(const Ref<InputEvent> &p_event) {
 	return false;
 }
 
-// The mouse lane: pick, deliver at the leaf door-first so un-siloed reactions run verbatim, then the
-// on_* responders. Consumption is by event kind, the monolith's own law (accept_event picks the
-// consumer, never the fate): a hit click is consumed above the sweep, motion is never consumed
-// (look bindings live beside UI), wheel waits for the scrollable-walk slice and follows acceptance.
+// The mouse lane: the candidate walk (spec input-mouse MR5). Every Control covering the cursor is asked
+// in z-order, front first; mouse_filter decides who else gets asked (IGNORE is never asked), the widget's
+// answer is the consumption (owner ruling 2026-12-23): a translator consumes, a refusal yields per the
+// filter, and unresolved mouse falls through so the sweep's chord legs stay bindable. Legacy gui_input
+// bodies answer void during Phase B (they refuse what they visually respond to); Phase C silos replace
+// them per class, and each class's translation becomes observable at its cutover.
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse
 bool Viewport::_focus_path_mouse_lane(const Ref<InputEvent> &p_event) {
 	const Ref<InputEventMouseButton> button = p_event;
@@ -3311,37 +3405,61 @@ bool Viewport::_focus_path_mouse_lane(const Ref<InputEvent> &p_event) {
 		return false;
 	}
 
-	Control *under = _gui_pick(button.is_valid() ? button->get_position() : motion->get_position());
-	if (under == nullptr || !under->is_visible_in_tree() || !under->can_process()) {
-		return false; // nothing picked: the pass continues so the sweep's chord legs hear the click
-	}
+	const Point2 mpos = button.is_valid() ? button->get_position() : motion->get_position();
 
-	if (button.is_valid() && button->is_pressed()) {
-		_gui_cancel_tooltip(); // a click hides the tooltip (monolith press-branch law)
-	}
-
-	local_input_handled = false; // a script dispatch carries no pass-head reset
-	under->_call_gui_input(p_event);
-	if (!is_input_handled()) {
-		if (button.is_valid()) {
-			under->on_event(button);
+	if (button.is_valid() && button->is_pressed() && button->get_button_index() == MouseButton::LEFT) {
+		Control *under = _gui_pick(mpos);
+		if (under == nullptr) {
+			// A left click under nothing soft-blurs the ring (monolith miss-branch law): the focus
+			// owner stays; the ring just stops drawing until the keyboard speaks again.
+			if (gui.key_focus && _can_hide_focus_state()) {
+				gui.hide_focus = true;
+				gui.key_focus->queue_redraw();
+			}
 		} else {
-			under->on_motion(motion);
+			_gui_cancel_tooltip(); // a click hides the tooltip (monolith press-branch law)
+			_gui_focus_owner_climb(under); // MR12: the click attempts focus before the walk asks
 		}
 	}
 
-	const bool wheel = button.is_valid() && kesh_is_wheel_button_code(button->get_button_index());
-	if (button.is_valid() && !wheel) {
-		p_event->set_routing_player(nullptr);
-		return true; // the monolith consumed a hit click whether or not the widget accepted
+	LocalVector<Control *> candidates;
+	_gui_mouse_candidates(mpos, candidates);
+
+	local_input_handled = false; // a script dispatch carries no pass-head reset
+	for (Control *candidate : candidates) {
+		const Control::MouseFilter filter = candidate->get_mouse_filter_with_override();
+		if (filter == Control::MOUSE_FILTER_IGNORE) {
+			continue; // the filter is consulted before asking: IGNORE is invisible to the event
+		}
+
+		if (!candidate->is_visible_in_tree() || !candidate->can_process()) {
+			continue;
+		}
+
+		// The event speaks each candidate's own coordinates (monolith localization law).
+		const Transform2D localizer = candidate->get_global_transform_with_canvas().affine_inverse();
+		Ref<InputEvent> local_ev = p_event->xformed_by(localizer);
+		Ref<InputEventMouse> local_mouse = local_ev;
+		local_mouse->set_global_position(mpos); // xformed_by leaves the global position to the caller (monolith law)
+
+		candidate->_call_gui_input(local_ev);
+		Ref<InputEventMouseButton> local_button = local_ev;
+		Ref<InputEventMouseMotion> local_motion = local_ev;
+		if (!is_input_handled() && (button.is_valid() ? candidate->on_event(local_button) : candidate->on_motion(local_motion))) {
+			_gui_accept_event(); // the dispatcher marks the widget's answer (owner ruling 2026-12-23)
+		}
+
+		if (is_input_handled()) {
+			p_event->set_routing_player(nullptr);
+			return true; // the first translator consumes: the sweep never hears translated mouse
+		}
+
+		if (filter == Control::MOUSE_FILTER_STOP) {
+			break; // interaction boundary: nothing behind is asked; the event stays unresolved
+		}
 	}
 
-	if (wheel && is_input_handled()) {
-		p_event->set_routing_player(nullptr);
-		return true; // an accepted wheel stops here; the scrollable responsibility walk is a later slice
-	}
-
-	return false; // motion is never consumed (monolith law): an accepted motion stops bubbling, not the sweep
+	return false; // no translator: fall-through to the sweep's chord legs (MR5)
 }
 
 bool Viewport::_focus_path_key_lane(const Ref<InputEvent> &p_event) {

@@ -6,14 +6,19 @@ TEST_FORCE_LINK(test_kesh_mouse_lane)
 
 #include "core/input/input.h"
 #include "scene/gui/button.h"
+#include "scene/gui/label.h"
+#include "scene/gui/panel.h"
 #include "scene/main/scene_tree.h"
 #include "scene/main/viewport.h"
 #include "scene/main/window.h"
 
 namespace TestKeshMouseLane {
 
+// The lane's law (MR5 + owner ruling 2026-12-23): covering candidates are asked in z-order, the filter
+// decides who else is asked, and the widget's answer is the consumption. Probes cover all three answers:
 // C++ probes override gui_input, never _gui_input: in 4.8 the underscore name is script-side only.
-class DoorProbe : public Control {
+
+class DoorProbe : public Control { // accepts: the script-side "true" shape
 public:
 	int door_hits = 0;
 
@@ -24,20 +29,30 @@ protected:
 	}
 };
 
-class ResponderProbe : public Control {
+class DoorRefuser : public Control { // answers the walk but consumes nothing: the legacy Phase B shape
+public:
+	int door_hits = 0;
+
+protected:
+	void gui_input(const Ref<InputEvent> &p_event) override {
+		door_hits++;
+	}
+};
+
+class ResponderProbe : public Control { // translates through the on_* responders
 public:
 	int button_hits = 0;
 	int motion_hits = 0;
 
 protected:
-	void on_event(const Ref<InputEventMouseButton> &p_event) override {
+	bool on_event(const Ref<InputEventMouseButton> &p_event) override {
 		button_hits++;
-		accept_event();
+		return true;
 	}
 
-	void on_motion(const Ref<InputEventMouseMotion> &p_motion) override {
+	bool on_motion(const Ref<InputEventMouseMotion> &p_motion) override {
 		motion_hits++;
-		accept_event();
+		return true;
 	}
 };
 
@@ -72,7 +87,7 @@ static Ref<InputEventMouseMotion> mouse_motion(const Point2 &p_at) {
 	return ev;
 }
 
-TEST_CASE("[Kesh][SceneTree][MouseLane] a hit click lands on the door and is consumed, accepted or not") {
+TEST_CASE("[Kesh][SceneTree][MouseLane] an accepting door consumes the click it answered") {
 	SceneTree *tree = SceneTree::get_singleton();
 	Window *root = tree->get_root();
 
@@ -82,7 +97,7 @@ TEST_CASE("[Kesh][SceneTree][MouseLane] a hit click lands on the door and is con
 
 	const bool consumed = Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(10, 10), true), root);
 	CHECK(door->door_hits == 1);
-	CHECK(consumed); // the monolith's law: a hit click is consumed by the lane, not by the widget's grace
+	CHECK(consumed); // the translator consumed (MR5)
 
 	memdelete(door);
 }
@@ -101,7 +116,7 @@ TEST_CASE("[Kesh][SceneTree][MouseLane] the on_* responders answer when the door
 	memdelete(probe);
 }
 
-TEST_CASE("[Kesh][SceneTree][MouseLane] motion lands on the leaf but is never consumed") {
+TEST_CASE("[Kesh][SceneTree][MouseLane] accepted motion is consumed, refused motion falls through") {
 	SceneTree *tree = SceneTree::get_singleton();
 	Window *root = tree->get_root();
 
@@ -109,13 +124,22 @@ TEST_CASE("[Kesh][SceneTree][MouseLane] motion lands on the leaf but is never co
 	probe->set_size(Vector2(50, 50));
 	root->add_child(probe);
 
-	// The probe accepts, yet the lane still returns unconsumed: the monolith never consumed motion,
-	// so a Player's look binding lives beside the UI.
+	// The ruling of 2026-12-23 retired the monolith's motion exemption: whatever answers, consumes.
 	const bool consumed = Input::get_singleton()->dispatch_routing_pass(mouse_motion(Point2(10, 10)), root);
 	CHECK(probe->motion_hits == 1);
-	CHECK_FALSE(consumed);
+	CHECK(consumed);
 
 	memdelete(probe);
+
+	DoorRefuser *refuser = memnew(DoorRefuser);
+	refuser->set_size(Vector2(50, 50));
+	root->add_child(refuser);
+
+	const bool leaked = Input::get_singleton()->dispatch_routing_pass(mouse_motion(Point2(10, 10)), root);
+	CHECK(refuser->door_hits == 1);
+	CHECK_FALSE(leaked); // no translator: the sweep's look bindings still hear the mouse
+
+	memdelete(refuser);
 }
 
 TEST_CASE("[Kesh][SceneTree][MouseLane] BaseButton presses and completes through its responder silos") {
@@ -143,6 +167,125 @@ TEST_CASE("[Kesh][SceneTree][MouseLane] a click that picks nothing falls through
 
 	const bool consumed = Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(4000, 4000), true), root);
 	CHECK_FALSE(consumed); // shoot-on-click stays bindable: unconsumed mouse reaches the chord legs
+}
+
+TEST_CASE("[Kesh][SceneTree][MouseLane] a PASS refusal yields to the button behind: click through a label") {
+	SceneTree *tree = SceneTree::get_singleton();
+	Window *root = tree->get_root();
+
+	SiloButton *button = memnew(SiloButton);
+	button->set_size(Vector2(100, 40));
+	root->add_child(button);
+
+	Label *label = memnew(Label); // the MR5 witness: a PASS child over its translator parent
+	label->set_mouse_filter(Control::MOUSE_FILTER_PASS);
+	label->set_size(Vector2(100, 40));
+	button->add_child(label);
+
+	button->notification(Control::NOTIFICATION_MOUSE_ENTER);
+
+	// The label is asked (door refuses, responder false), yields per PASS, the button's silo translates.
+	CHECK(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(50, 20), true), root));
+	CHECK(button->press_acks == 0); // ACTION_MODE_BUTTON_RELEASE: press alone arms, release completes
+	CHECK(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(50, 20), false), root));
+	CHECK(button->press_acks == 1);
+
+	memdelete(label);
+	memdelete(button);
+}
+
+TEST_CASE("[Kesh][SceneTree][MouseLane] covering siblings are asked in z-order and STOP refuses at the boundary") {
+	SceneTree *tree = SceneTree::get_singleton();
+	Window *root = tree->get_root();
+
+	// (a) front accepts: the rear sibling is never asked.
+	ResponderProbe *rear = memnew(ResponderProbe);
+	rear->set_size(Vector2(100, 100));
+	root->add_child(rear);
+
+	DoorProbe *front = memnew(DoorProbe);
+	front->set_size(Vector2(100, 100));
+	root->add_child(front); // later child: in front
+
+	CHECK(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(10, 10), true), root));
+	CHECK(front->door_hits == 1);
+	CHECK(rear->button_hits == 0);
+
+	memdelete(front);
+	memdelete(rear);
+
+	// (b) front STOP refuses: nothing behind is asked and the click is not consumed.
+	ResponderProbe *behind = memnew(ResponderProbe);
+	behind->set_size(Vector2(100, 100));
+	root->add_child(behind);
+
+	DoorRefuser *stopper = memnew(DoorRefuser); // Control defaults: STOP filter
+	stopper->set_size(Vector2(100, 100));
+	root->add_child(stopper);
+
+	const bool consumed = Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(10, 10), true), root);
+	CHECK(stopper->door_hits == 1);
+	CHECK(behind->button_hits == 0); // the STOP boundary stopped the walk
+	CHECK_FALSE(consumed); // refused at the boundary is unresolved, not consumed
+
+	memdelete(stopper);
+	memdelete(behind);
+}
+
+TEST_CASE("[Kesh][SceneTree][MouseLane] IGNORE is consulted before asking: the widget never hears the event") {
+	SceneTree *tree = SceneTree::get_singleton();
+	Window *root = tree->get_root();
+
+	ResponderProbe *behind = memnew(ResponderProbe);
+	behind->set_size(Vector2(100, 100));
+	root->add_child(behind);
+
+	DoorProbe *ghost = memnew(DoorProbe);
+	ghost->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
+	ghost->set_size(Vector2(100, 100));
+	root->add_child(ghost);
+
+	CHECK(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(10, 10), true), root));
+	CHECK(ghost->door_hits == 0); // never asked
+	CHECK(behind->button_hits == 1); // the event went straight through
+
+	memdelete(ghost);
+	memdelete(behind);
+}
+
+TEST_CASE("[Kesh][SceneTree][MouseLane] the focus climb takes a click through a child and the miss hides the ring") {
+	SceneTree *tree = SceneTree::get_singleton();
+	Window *root = tree->get_root();
+	const bool embed_was = root->is_embedding_subwindows();
+	root->set_embedding_subwindows(true); // the hover pass takes the embedder path in the mock server
+
+	Panel *container = memnew(Panel); // the MR12 witness: the focusable owner behind its PASS child
+	container->set_focus_mode(Control::FOCUS_ALL);
+	container->set_size(Vector2(100, 40));
+	root->add_child(container);
+
+	Label *child = memnew(Label);
+	child->set_mouse_filter(Control::MOUSE_FILTER_PASS);
+	child->set_size(Vector2(100, 40));
+	container->add_child(child);
+
+	root->push_input(mouse_motion(Point2(50, 20)), true); // seat the hover chain: the climb grabs only hovered climbers
+
+	CHECK_FALSE(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(50, 20), true), root)); // Phase B: Panel answers void - refused
+	CHECK(root->gui_get_focus_owner() == container); // the climb moved focus, refused delivery notwithstanding
+
+	container->grab_focus(); // keyboard-style grab: the ring shows again, so the miss below is its only writer
+	CHECK_FALSE(root->gui_is_focus_hidden());
+
+	const bool consumed = Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(4000, 4000), true), root);
+	CHECK_FALSE(consumed); // the miss falls through to the sweep
+	CHECK(root->gui_get_focus_owner() == container); // the soft blur never moves focus
+	CHECK(root->gui_is_focus_hidden()); // the ring stopped drawing
+
+	root->gui_release_focus();
+	root->set_embedding_subwindows(embed_was);
+	memdelete(child);
+	memdelete(container);
 }
 
 TEST_CASE("[Kesh][SceneTree][MouseLane] pick runs once per event; wheel and click reuse it") {
