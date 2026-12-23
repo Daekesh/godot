@@ -582,17 +582,6 @@
 				[b]Note:[/b] This method does not take [member visibility_layer] into account, so even if this method returns [code]true[/code], the node might end up not being rendered.
 			</description>
 		</method>
-		<method name="make_canvas_position_local" qualifiers="const">
-			<return type="Vector2" />
-			<param index="0" name="viewport_point" type="Vector2" />
-			<description>
-				Transforms [param viewport_point] from the viewport's coordinates to this node's local coordinates.
-				For the opposite operation, use [method get_global_transform_with_canvas].
-				[codeblock]
-				var viewport_point = get_global_transform_with_canvas() * local_point
-				[/codeblock]
-			</description>
-		</method>
 		<method name="make_input_local" qualifiers="const">
 			<return type="InputEvent" />
 			<param index="0" name="event" type="InputEvent" />
@@ -651,6 +640,14 @@
 			<description>
 				Show the [CanvasItem] if it's currently hidden. This is equivalent to setting [member visible] to [code]true[/code].
 				[b]Note:[/b] For controls that inherit [Popup], the correct way to make them visible is to call one of the multiple [code]popup*()[/code] functions instead.
+			</description>
+		</method>
+		<method name="xform_position_viewport_to_local" qualifiers="const">
+			<return type="Vector2" />
+			<param index="0" name="viewport_position" type="Vector2" />
+			<description>
+				Transforms [param viewport_position] from the viewport's coordinates to this node's local coordinates.
+				For the opposite operation, use [method CanvasItem.xform_position_local_to_viewport].
 			</description>
 		</method>
 	</methods>

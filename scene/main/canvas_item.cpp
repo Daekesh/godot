@@ -1340,14 +1340,35 @@ Ref<Material> CanvasItem::get_material() const {
 	return material;
 }
 
-Vector2 CanvasItem::make_canvas_position_local(const Vector2 &screen_point) const {
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: position-space contract legs (spec input-mouse MR25) - viewport<->local rides get_global_transform_with_canvas(), the event-position convention the lane and picking share; screen<->local composes through the tower, because CanvasItem::get_screen_transform()'s base is the popup-placement convention (identity on embedding windows), not the display screen
+Vector2 CanvasItem::xform_position_viewport_to_local(const Vector2 &p_viewport_position) const {
 	ERR_READ_THREAD_GUARD_V(Vector2());
-	ERR_FAIL_COND_V(!is_inside_tree(), screen_point);
+	ERR_FAIL_COND_V(!is_inside_tree(), p_viewport_position);
 
-	Transform2D local_matrix = (get_canvas_transform() * get_global_transform()).affine_inverse();
-
-	return local_matrix.xform(screen_point);
+	return get_global_transform_with_canvas().affine_inverse().xform(p_viewport_position);
 }
+
+Vector2 CanvasItem::xform_position_local_to_viewport(const Vector2 &p_local_position) const {
+	ERR_READ_THREAD_GUARD_V(Vector2());
+	ERR_FAIL_COND_V(!is_inside_tree(), p_local_position);
+
+	return get_global_transform_with_canvas().xform(p_local_position);
+}
+
+Vector2 CanvasItem::xform_position_screen_to_local(const Vector2 &p_screen_position) const {
+	ERR_READ_THREAD_GUARD_V(Vector2());
+	ERR_FAIL_COND_V(!is_inside_tree(), p_screen_position);
+
+	return xform_position_viewport_to_local(get_viewport()->xform_position_screen_to_viewport(p_screen_position));
+}
+
+Vector2 CanvasItem::xform_position_local_to_screen(const Vector2 &p_local_position) const {
+	ERR_READ_THREAD_GUARD_V(Vector2());
+	ERR_FAIL_COND_V(!is_inside_tree(), p_local_position);
+
+	return get_viewport()->xform_position_viewport_to_screen(xform_position_local_to_viewport(p_local_position));
+}
+// @KESH_CHANGE - END
 
 RequiredResult<InputEvent> CanvasItem::make_input_local(RequiredParam<InputEvent> p_event) const {
 	ERR_READ_THREAD_GUARD_V(Ref<InputEvent>());
@@ -1545,7 +1566,12 @@ void CanvasItem::_bind_methods() {
 
 	ClassDB::bind_method(D_METHOD("force_update_transform"), &CanvasItem::force_update_transform);
 
-	ClassDB::bind_method(D_METHOD("make_canvas_position_local", "viewport_point"), &CanvasItem::make_canvas_position_local);
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: script legs of the position-space contract (spec input-mouse MR25)
+	ClassDB::bind_method(D_METHOD("xform_position_viewport_to_local", "viewport_position"), &CanvasItem::xform_position_viewport_to_local);
+	ClassDB::bind_method(D_METHOD("xform_position_local_to_viewport", "local_position"), &CanvasItem::xform_position_local_to_viewport);
+	ClassDB::bind_method(D_METHOD("xform_position_screen_to_local", "screen_position"), &CanvasItem::xform_position_screen_to_local);
+	ClassDB::bind_method(D_METHOD("xform_position_local_to_screen", "local_position"), &CanvasItem::xform_position_local_to_screen);
+// @KESH_CHANGE - END
 	ClassDB::bind_method(D_METHOD("make_input_local", "event"), &CanvasItem::make_input_local);
 
 	ClassDB::bind_method(D_METHOD("set_visibility_layer", "layer"), &CanvasItem::set_visibility_layer);

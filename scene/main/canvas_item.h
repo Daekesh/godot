@@ -409,7 +409,13 @@ public:
 	bool get_use_parent_material() const;
 
 	RequiredResult<InputEvent> make_input_local(RequiredParam<InputEvent> p_event) const;
-	Vector2 make_canvas_position_local(const Vector2 &screen_point) const;
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: position-space contract legs (spec input-mouse MR25) - mirrored x_to_y pairs; make_canvas_position_local's math was always viewport-space (its own binding said viewport_point), the name now says so
+	Vector2 xform_position_viewport_to_local(const Vector2 &p_viewport_position) const; // renamed make_canvas_position_local: viewport -> local
+	Vector2 xform_position_local_to_viewport(const Vector2 &p_local_position) const;    // the inverse leg
+	Vector2 xform_position_screen_to_local(const Vector2 &p_screen_position) const;     // display screen -> local, composed through the item's tower
+	Vector2 xform_position_local_to_screen(const Vector2 &p_local_position) const;      // the inverse leg
+// @KESH_CHANGE - END
 
 	Vector2 get_global_mouse_position() const;
 	Vector2 get_local_mouse_position() const;

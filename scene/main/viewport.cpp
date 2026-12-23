@@ -1538,6 +1538,22 @@ void Viewport::warp_mouse(const Vector2 &p_position) {
 	Input::get_singleton()->warp_mouse(gpos);
 }
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: position-space contract, see viewport.h (spec input-mouse MR25)
+Vector2 Viewport::xform_position_viewport_to_screen(const Vector2 &p_viewport_position) const {
+	ERR_READ_THREAD_GUARD_V(p_viewport_position);
+	return get_screen_transform_internal(true).xform(p_viewport_position);
+}
+
+Vector2 Viewport::xform_position_screen_to_viewport(const Vector2 &p_screen_position) const {
+	ERR_READ_THREAD_GUARD_V(p_screen_position);
+	const Transform2D to_screen = get_screen_transform_internal(true);
+	if (to_screen.determinant() == 0) {
+		return p_screen_position; // minimized Window: the chain cannot invert - the honest answer is the question, as in get_mouse_position's guard
+	}
+	return to_screen.affine_inverse().xform(p_screen_position);
+}
+// @KESH_CHANGE - END
+
 Point2 Viewport::wrap_mouse_in_rect(const Vector2 &p_relative, const Rect2 &p_rect) {
 	// Move the mouse cursor from its current position to a location bounded by `p_rect`
 	// in accordance with a heuristic that takes the traveled distance `p_relative` of the mouse
@@ -2621,9 +2637,9 @@ void Viewport::_update_mouse_over(const Ref<InputEventMouse> &p_mm) {
 			return;
 		}
 		if (receiving_window->get_window_id() != p_mm->get_window_id()) {
-			Vector2 pos = DisplayServer::get_singleton()->mouse_get_position() - receiving_window->get_position();
-			pos = receiving_window->get_final_transform().affine_inverse().xform(pos);
-			receiving_window->_update_mouse_over(pos);
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: tower-to-tower through the screen leg (spec input-mouse MR25): the hand-rolled native-window offset math retires (final^-1 of the position-minus-origin is the window's own inverse chain), the minimized guard arrives
+			receiving_window->_update_mouse_over(receiving_window->xform_position_screen_to_viewport(DisplayServer::get_singleton()->mouse_get_position()));
+// @KESH_CHANGE - END
 		} else {
 			receiving_window->_update_mouse_over(p_mm->get_position());
 		}
@@ -2662,7 +2678,9 @@ void Viewport::_update_mouse_over(Vector2 p_pos) {
 						gui.subwindow_over = sw;
 					}
 					if (!sw->is_input_disabled()) {
-						sw->_update_mouse_over(sw->get_final_transform().affine_inverse().xform(p_pos - sw->get_position()));
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: tower-to-tower through the screen leg (spec input-mouse MR25): the hand-rolled offset math retires, the minimized guard arrives
+						sw->_update_mouse_over(sw->xform_position_screen_to_viewport(xform_position_viewport_to_screen(p_pos)));
+// @KESH_CHANGE - END
 					}
 				} else {
 					if (gui.subwindow_over) {
@@ -2762,10 +2780,9 @@ void Viewport::_update_mouse_over(Vector2 p_pos) {
 		if (!c) {
 			return;
 		}
-		Vector2 pos = c->get_global_transform_with_canvas().affine_inverse().xform(p_pos);
-		if (c->is_stretch_enabled()) {
-			pos /= c->get_stretch_shrink();
-		}
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: tower-to-tower through the screen leg (spec input-mouse MR25): the SubViewport's own chain carries the container transform and the shrink; the hand-rolled math retires
+		const Vector2 screen_pos = xform_position_viewport_to_screen(p_pos);
+// @KESH_CHANGE - END
 
 		for (int i = 0; i < c->get_child_count(); i++) {
 			SubViewport *v = Object::cast_to<SubViewport>(c->get_child(i));
@@ -2775,7 +2792,9 @@ void Viewport::_update_mouse_over(Vector2 p_pos) {
 			if (notify_embedded_viewports) {
 				v->notification(NOTIFICATION_VP_MOUSE_ENTER);
 			}
-			v->_update_mouse_over(v->get_final_transform().affine_inverse().xform(pos));
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the hop now rides the contract legs (spec input-mouse MR25)
+			v->_update_mouse_over(v->xform_position_screen_to_viewport(screen_pos));
+// @KESH_CHANGE - END
 		}
 
 		Viewport *section_root = get_section_root_viewport();
@@ -3402,7 +3421,8 @@ bool Viewport::routing_focus_path(const Ref<InputEvent> &p_event) {
 
 // Asks one candidate, the walk's and the stream's shared body: the event speaks the candidate's own
 // coordinates on a copy, leaving the source event's truth untouched; the global position stays at the
-// real cursor.
+// real cursor. The localizer is the contract's viewport->local leg read as a transform (spec input-mouse
+// MR25): the event needs the Transform2D itself - no chain other than the leg's own getter is authored here.
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse
 bool Viewport::_gui_mouse_deliver(Control *p_candidate, const Ref<InputEvent> &p_event, const Point2 &p_mpos) {
 	const Transform2D localizer = p_candidate->get_global_transform_with_canvas().affine_inverse();
@@ -4973,6 +4993,10 @@ void Viewport::_bind_methods() {
 
 	ClassDB::bind_method(D_METHOD("get_mouse_position"), &Viewport::get_mouse_position);
 	ClassDB::bind_method(D_METHOD("warp_mouse", "position"), &Viewport::warp_mouse);
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: script legs of the position-space contract (spec input-mouse MR25)
+	ClassDB::bind_method(D_METHOD("xform_position_viewport_to_screen", "viewport_position"), &Viewport::xform_position_viewport_to_screen);
+	ClassDB::bind_method(D_METHOD("xform_position_screen_to_viewport", "screen_position"), &Viewport::xform_position_screen_to_viewport);
+// @KESH_CHANGE - END
 	ClassDB::bind_method(D_METHOD("update_mouse_cursor_state"), &Viewport::update_mouse_cursor_state);
 
 	ClassDB::bind_method(D_METHOD("gui_cancel_drag"), &Viewport::gui_cancel_drag);

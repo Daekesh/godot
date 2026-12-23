@@ -1002,10 +1002,12 @@ void Window::update_mouse_cursor_state() {
 	// This function should be called whenever scene tree changes affect the mouse cursor.
 	Ref<InputEventMouseMotion> mm;
 	Vector2 pos = get_mouse_position();
-	Transform2D xform = get_global_canvas_transform().affine_inverse();
 	mm.instantiate();
 	mm->set_position(pos);
-	mm->set_global_position(xform.xform(pos));
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the synthetic motion's global is the display screen (spec input-mouse MR25): the canvas-inverse stamp lied on positioned and embedded towers
+// CODE REMOVED: Transform2D xform = get_global_canvas_transform().affine_inverse(); - and its use as the global stamp
+	mm->set_global_position(xform_position_viewport_to_screen(pos));
+// @KESH_CHANGE - END
 	mm->set_device(InputEvent::DEVICE_ID_INTERNAL);
 	push_input(mm, true);
 }

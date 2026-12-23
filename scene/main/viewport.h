@@ -684,6 +684,11 @@ public:
 	Point2 wrap_mouse_in_rect(const Vector2 &p_relative, const Rect2 &p_rect);
 	virtual void update_mouse_cursor_state();
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: position-space contract, the tower's screen legs (spec input-mouse MR25) - the per-tower chain is the sole authority (Window: embed + position, SubViewport: container + shrink); the absolute position is law, so a root Window carries its own on-screen placement
+	Vector2 xform_position_viewport_to_screen(const Vector2 &p_viewport_position) const; // viewport space -> display screen
+	Vector2 xform_position_screen_to_viewport(const Vector2 &p_screen_position) const;   // display screen -> viewport space; a non-invertible chain (a minimized Window) passes the point through
+// @KESH_CHANGE - END
+
 #if !defined(PHYSICS_2D_DISABLED) || !defined(PHYSICS_3D_DISABLED)
 	void set_physics_object_picking(bool p_enable);
 	bool get_physics_object_picking();
