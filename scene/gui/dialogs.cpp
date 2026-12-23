@@ -53,6 +53,12 @@ void AcceptDialog::_parent_focused() {
 	}
 }
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the held dialog ignores background clicks (spec input-mouse MR15)
+bool AcceptDialog::on_click_outside(const Ref<InputEventMouseButton> &p_click) {
+	return true; // a held dialog does not flinch: the background click is swallowed, the dialog stays
+}
+// @KESH_CHANGE - END
+
 void AcceptDialog::_notification(int p_what) {
 	switch (p_what) {
 		case NOTIFICATION_ACCESSIBILITY_UPDATE: {

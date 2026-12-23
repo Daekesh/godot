@@ -477,6 +477,10 @@ private:
 	bool _focus_path_mouse_lane(const Ref<InputEvent> &p_event); // engine-internal: the focus path's mouse lane - press pairing + the candidate walk; the pairing holder is addressed with motion and release (spec input-mouse MR1/MR5/MR9/MR22)
 	bool _focus_path_action_leg(const Ref<InputEvent> &p_event); // engine-internal: the focus path's action leg - the focus owner's door answers keys unseated, and every standard-key law runs for a heard seat (spec input-mouse MR13/MR14/MR23)
 // @KESH_CHANGE - END
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: pointer-ownership declarations (spec input-mouse MR15)
+	bool _mouse_lane_tower(const Ref<InputEvent> &p_event, const Point2 &p_mpos); // engine-internal: one tower's own answer - pairing, capture stream, candidate walk
+	bool _pointer_offer(const Ref<InputEvent> &p_event, const Point2 &p_pos, bool p_offer_self); // engine-internal: the chain answers before this tower - front-first and deepest-first; passive overlays are notified and skipped; press declines cascade, wheel and motion stop at the tip
+// @KESH_CHANGE - END
 
 	// CODE REMOVED: _gui_input_event and _gui_cleanup_internal_state declarations - the monolith retires to the three-lane rebuild (owner ruling 2026-12-22).
 	void _perform_drop(Control *p_control = nullptr);

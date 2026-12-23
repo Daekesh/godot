@@ -77,6 +77,10 @@ protected:
 	virtual void _input_from_window(const Ref<InputEvent> &p_event) override;
 	virtual void _post_popup() override;
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the held dialog ignores background clicks (spec input-mouse MR15)
+	virtual bool on_click_outside(const Ref<InputEventMouseButton> &p_click) override;
+// @KESH_CHANGE - END
+
 	void _notification(int p_what);
 	static void _bind_methods();
 	void _validate_property(PropertyInfo &p_property) const;

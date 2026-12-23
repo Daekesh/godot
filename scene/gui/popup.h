@@ -65,6 +65,10 @@ protected:
 
 	virtual void _parent_focused();
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: outside-click close is the _parent_focused law delivered by the lane (spec input-mouse MR15)
+	virtual bool on_click_outside(const Ref<InputEventMouseButton> &p_click) override;
+// @KESH_CHANGE - END
+
 	virtual void _post_popup() override;
 
 public:

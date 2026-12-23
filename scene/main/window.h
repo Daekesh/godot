@@ -355,6 +355,10 @@ public:
 
 	bool is_popup() const;
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the pointer-outside notification verb (spec input-mouse MR15)
+	virtual bool on_click_outside(const Ref<InputEventMouseButton> &p_click); // a click outside this window's rect while it owns the pointer: true = handled (the click stops here), false = declined (the offer cascades)
+// @KESH_CHANGE - END
+
 	void set_hdr_output_requested(bool p_enabled);
 	bool is_hdr_output_requested() const;
 	float get_output_max_linear_value() const;

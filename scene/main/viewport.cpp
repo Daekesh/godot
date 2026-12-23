@@ -1598,6 +1598,25 @@ void Viewport::_gui_sort_roots() {
 	gui.roots_order_dirty = false;
 }
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the tooltip panel's own reaction - a passive overlay retires on every click, including the ones the chain answers before any tower's walk runs (spec input-mouse MR15)
+namespace ViewportMouseLanePrivate {
+
+class TooltipPanel : public PopupPanel {
+public:
+	Callable retire; // the owning tower's cancel, wired at creation: the tooltip retires through the lifecycle API so its timer and keying state stay true
+
+	bool on_click_outside(const Ref<InputEventMouseButton> &p_click) override {
+		if (retire.is_valid()) {
+			retire.call();
+		}
+
+		return false; // an overlay holds nothing: the click continues its offer below
+	}
+};
+
+} // namespace ViewportMouseLanePrivate
+// @KESH_CHANGE - END
+
 void Viewport::_gui_cancel_tooltip() {
 	gui.tooltip_control = nullptr;
 	gui.tooltip_text = "";
@@ -1743,7 +1762,10 @@ void Viewport::_gui_show_tooltip_at(const Point2i &p_pos) {
 	}
 
 	// Popup window which houses the tooltip content.
-	PopupPanel *panel = memnew(PopupPanel);
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the fork-local panel carries the overlay's own click reaction (spec input-mouse MR15)
+	ViewportMouseLanePrivate::TooltipPanel *panel = memnew(ViewportMouseLanePrivate::TooltipPanel);
+	panel->retire = callable_mp(this, &Viewport::_gui_cancel_tooltip);
+// @KESH_CHANGE - END
 	panel->set_theme_type_variation(SNAME("TooltipPanel"));
 
 	// If no custom tooltip is given, use a default implementation.
@@ -2652,6 +2674,11 @@ void Viewport::_update_mouse_over(Vector2 p_pos) {
 	if (is_embedding_subwindows()) {
 		for (int i = gui.sub_windows.size() - 1; i >= 0; i--) {
 			Window *sw = gui.sub_windows[i].window;
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: passive overlays take no hover and give up none - the tooltip class holds no input anywhere, so its rect must not swallow the hover beneath it (spec input-mouse MR15)
+			if (sw->is_popup()) {
+				continue;
+			}
+// @KESH_CHANGE - END
 			Rect2 swrect = Rect2(sw->get_position(), sw->get_size());
 			Rect2 swrect_border = swrect;
 
@@ -2917,9 +2944,11 @@ void Viewport::push_input(RequiredParam<InputEvent> p_event, bool p_local_coords
 
 	// CODE REMOVED: embedded-subwindow forwarding gate - subwindow event routing retires with the forwarder (owner ruling 2026-12-22).
 
-	if (!_can_consume_input_events()) {
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: an embedding tower stays alive to its lane under an exclusive child - embedded modality is the ownership walk's law now; the native door's own exclusive gate is untouched (spec input-mouse MR15)
+	if (!_can_consume_input_events() && !is_embedding_subwindows()) {
 		return;
 	}
+// @KESH_CHANGE - END
 
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: game-role Viewports consume through Central Dispatch instead of the legacy _input/GUI/unhandled dispatch; a fresh event opens the pass on the containing Window, a stamped one arriving at a different tower is the chain-fed law answering its focus path, and a Viewport under a Window never opens a pass of its own (R49/R53; a Viewport outside a game role consumes nothing through these lanes; the editor tower joins at its input-role migration, its legacy delivery gone since the Rip, hence the editor-hint gate)
 	if (_is_routing_game_input()) {
@@ -3447,6 +3476,21 @@ bool Viewport::_gui_mouse_deliver(Control *p_candidate, const Ref<InputEvent> &p
 	return true; // consumed: the sweep never hears translated mouse
 }
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: one wheel-button question for the whole pointer law - clicks notify and retire dwell, wheel turns move content and tell no one (spec input-mouse MR15)
+namespace ViewportMouseLanePrivate {
+
+inline bool is_wheel_press(const Ref<InputEventMouseButton> &p_button) {
+	if (p_button.is_null() || !p_button->is_pressed()) {
+		return false;
+	}
+
+	const MouseButton code = p_button->get_button_index();
+	return code == MouseButton::WHEEL_UP || code == MouseButton::WHEEL_DOWN || code == MouseButton::WHEEL_LEFT || code == MouseButton::WHEEL_RIGHT;
+}
+
+} // namespace ViewportMouseLanePrivate
+// @KESH_CHANGE - END
+
 // The mouse lane: press pairing + the candidate walk (spec input-mouse MR5/MR9/MR22). A press latches
 // the pairing - the translator captures, the picked leaf holds when nothing translates - and the
 // covering set is walked in z-order, mouse_filter deciding who else is asked (IGNORE is never asked),
@@ -3464,7 +3508,19 @@ bool Viewport::_focus_path_mouse_lane(const Ref<InputEvent> &p_event) {
 		return false;
 	}
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the pointer-ownership law - the chain answers before this tower and its answer is final; press declines cascade tail-first to this base tower (owner ruling 2026-12-23, spec input-mouse MR15)
 	const Point2 mpos = button.is_valid() ? button->get_position() : motion->get_position();
+	if (_pointer_offer(p_event, mpos, false)) {
+		return true; // the chain answered above this tower; this tower's own walk never runs
+	}
+// @KESH_CHANGE - END
+
+	return _mouse_lane_tower(p_event, mpos);
+}
+
+bool Viewport::_mouse_lane_tower(const Ref<InputEvent> &p_event, const Point2 &p_mpos) {
+	const Ref<InputEventMouseButton> button = p_event;
+
 	bool relatch = false;
 	bool second_button = false;
 	Control *press_anchor = nullptr;
@@ -3481,7 +3537,7 @@ bool Viewport::_focus_path_mouse_lane(const Ref<InputEvent> &p_event) {
 				gui.mouse_focus_mask.set_flag(code); // a second button joins the holder rather than stealing it
 			} else {
 				relatch = true;
-				press_anchor = _gui_pick(mpos);
+				press_anchor = _gui_pick(p_mpos);
 				if (press_anchor == nullptr) {
 					// A click under nothing soft-blurs the ring: the focus owner stays, the ring stops
 					// drawing until the keyboard speaks again. The button flag stays in the mask until a
@@ -3514,21 +3570,21 @@ bool Viewport::_focus_path_mouse_lane(const Ref<InputEvent> &p_event) {
 				return false;
 			}
 
-			return _gui_mouse_deliver(holder, p_event, mpos); // the release reaches the holder even where the cursor has left it
+			return _gui_mouse_deliver(holder, p_event, p_mpos); // the release reaches the holder even where the cursor has left it
 		}
 	} else if (gui.mouse_focus != nullptr) {
 		// The capture stream: paired motion is addressed to the holder - who-hears was decided at
 		// press, not per event. Hover truth and the dwell run beside this, untouched.
 		Control *holder = gui.mouse_focus;
 		if (holder->is_visible_in_tree() && holder->can_process()) {
-			return _gui_mouse_deliver(holder, p_event, mpos);
+			return _gui_mouse_deliver(holder, p_event, p_mpos);
 		}
 
 		return false; // a holder that cannot hear is neither walked nor consumed
 	}
 
 	LocalVector<Control *> candidates;
-	_gui_mouse_candidates(mpos, candidates);
+	_gui_mouse_candidates(p_mpos, candidates);
 
 	Control *translator = nullptr;
 	for (Control *candidate : candidates) {
@@ -3541,7 +3597,7 @@ bool Viewport::_focus_path_mouse_lane(const Ref<InputEvent> &p_event) {
 			continue;
 		}
 
-		if (_gui_mouse_deliver(candidate, p_event, mpos)) {
+		if (_gui_mouse_deliver(candidate, p_event, p_mpos)) {
 			translator = candidate;
 			break;
 		}
@@ -3551,8 +3607,11 @@ bool Viewport::_focus_path_mouse_lane(const Ref<InputEvent> &p_event) {
 		}
 	}
 
-	if (press_anchor != nullptr || second_button) {
-		_gui_cancel_tooltip(); // a click hides the tooltip; the miss never reaches this (monolith order)
+	// The dwell is tower state: a shown panel retires by its own reaction in the offer walk, but a pending
+	// dwell has no panel to speak to - the tower answering the click releases its own timer. Clicks only:
+	// a wheel turn tells the dwell nothing (spec input-mouse MR15).
+	if ((press_anchor != nullptr || second_button) && !ViewportMouseLanePrivate::is_wheel_press(button)) {
+		_gui_cancel_tooltip();
 	}
 
 	if (relatch) {
@@ -3567,6 +3626,59 @@ bool Viewport::_focus_path_mouse_lane(const Ref<InputEvent> &p_event) {
 
 	return false; // no translator: fall through to the sweep's chord legs (MR5)
 }
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the pointer-ownership offer walk - owners get first offer anywhere, passive overlays are told about clicks and hold nothing, and the chain's decline cascades to the base (owner ruling 2026-12-23, spec input-mouse MR15)
+bool Viewport::_pointer_offer(const Ref<InputEvent> &p_event, const Point2 &p_pos, bool p_offer_self) {
+	const Ref<InputEventMouseButton> button = p_event;
+	const Ref<InputEventMouseMotion> motion = p_event;
+
+	const bool is_press = button.is_valid() && button->is_pressed();
+	const bool wheel_press = ViewportMouseLanePrivate::is_wheel_press(button); // implies pressed
+	const bool click_press = is_press && !wheel_press; // clicks are the notifications; a wheel turn never tells anyone
+
+	if (is_embedding_subwindows()) {
+		for (int i = gui.sub_windows.size() - 1; i >= 0; i--) {
+			Window *sw = gui.sub_windows[i].window;
+			if (sw == nullptr || !sw->is_visible() || !sw->is_inside_tree()) {
+				continue;
+			}
+
+			const Point2 child_pos = sw->xform_position_screen_to_viewport(xform_position_viewport_to_screen(p_pos));
+			if (sw->is_popup()) {
+				if (click_press) {
+					sw->on_click_outside(button); // a passive overlay is told about every click and holds nothing: its reaction retires it, the click walks on
+				}
+				continue;
+			}
+
+			if (sw->_pointer_offer(p_event, child_pos, true)) {
+				return true; // front-first, deepest-first: this subtree owned the event
+			}
+		}
+	}
+
+	if (!p_offer_self) {
+		return false;
+	}
+
+	const bool holder_here = gui.mouse_focus != nullptr;
+	const bool outside = !get_visible_rect().has_point(p_pos) && !holder_here;
+	if (outside && motion.is_valid()) {
+		return true; // motion stops at the tip: behind the chain nothing moves
+	}
+
+	if (outside && is_press) {
+		if (click_press) {
+			Window *window = Object::cast_to<Window>(this); // the chain only ever offers to sub-windows: self-offer is the Window side of the tower
+			return window != nullptr && window->on_click_outside(button); // handled (a popup closed, a dialog held) or declined: the cascade continues at the next owner
+		}
+
+		return true; // wheel stops at the tip too: the list behind the chain never scrolls
+	}
+
+	return _mouse_lane_tower(p_event, p_pos); // inside, and releases plus capture streams wherever the holder is: the pairing's own tower answers them
+}
+// @KESH_CHANGE - END
 
 bool Viewport::_focus_path_action_leg(const Ref<InputEvent> &p_event) {
 	// The focus owner is the seat's default occupant (R2, S10a), and the Control's acceptance IS sovereignty:
@@ -3605,18 +3717,7 @@ bool Viewport::_focus_path_action_leg(const Ref<InputEvent> &p_event) {
 		return true;
 	}
 
-	// Tooltip cancel: a hidden tooltip consumes Escape so the node under it is not deselected.
-	if (heard && p_event->is_action_pressed(SNAME("ui_cancel"))) {
-		Control *tooltip_control = gui.tooltip_control;
-		_gui_cancel_tooltip();
-		if (gui.tooltip_popup) {
-			// Some platforms send a mouse motion when the tooltip is destroyed under the cursor: hold the
-			// Control so that motion does not restart the tooltip timer.
-			gui.tooltip_control = tooltip_control;
-			p_event->set_routing_player(nullptr);
-			return true;
-		}
-	}
+	// CODE REMOVED: tooltip Escape-cancel - a passive overlay never blocks an Action (owner ruling 2026-12-23: nothing at all for keys); the tooltip retires on clicks by its own reaction, and the popup cancel-walk above carries the hide-then-stop law (spec input-mouse MR15).
 
 	// Focus hygiene: a hidden focus owner releases the seat before anyone is asked.
 	if (gui.key_focus != nullptr && !gui.key_focus->is_visible_in_tree()) {

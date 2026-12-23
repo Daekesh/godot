@@ -56,6 +56,20 @@ void Popup::close_from_cancel() {
 }
 // @KESH_CHANGE - END
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: outside-click close is the _parent_focused law delivered by the lane (spec input-mouse MR15)
+bool Popup::on_click_outside(const Ref<InputEventMouseButton> &p_click) {
+	if (popped_up && get_flag(FLAG_POPUP)) {
+		if (hide_reason == HIDE_REASON_NONE) {
+			hide_reason = HIDE_REASON_UNFOCUSED; // 4.8's own reading of this reason: "user clicked outside"
+		}
+		_close_pressed();
+		return true; // retiring the popup IS the handling: the click presses nothing behind it
+	}
+
+	return false; // a popup that would not close on losing focus does not close on an outside click either (same law as _parent_focused)
+}
+// @KESH_CHANGE - END
+
 void Popup::_initialize_visible_parents() {
 	if (is_embedded()) {
 		visible_parents.clear();

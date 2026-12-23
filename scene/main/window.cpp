@@ -636,6 +636,12 @@ bool Window::is_popup() const {
 	return (get_flag(Window::FLAG_POPUP) && get_flag(Window::FLAG_NO_FOCUS)) || get_flag(Window::FLAG_MOUSE_PASSTHROUGH);
 }
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the pointer-outside notification verb (spec input-mouse MR15)
+bool Window::on_click_outside(const Ref<InputEventMouseButton> &p_click) {
+	return false; // the base window declines: outside clicks pass on unless a class takes them (Popup closes, AcceptDialog holds)
+}
+// @KESH_CHANGE - END
+
 void Window::set_hdr_output_requested(bool p_requested) {
 	ERR_MAIN_THREAD_GUARD;
 
