@@ -1629,6 +1629,43 @@ String Viewport::_gui_get_tooltip(Control *p_control, const Vector2 &p_pos, Cont
 	return tooltip;
 }
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: tooltip dwell producer - the timer keys on the tooltip owner's identity, so moving between a widget's children holds the dwell (spec input-mouse MR4)
+void Viewport::_gui_update_tooltip_dwell(Control *p_over) {
+	if (!_is_routing_game_input()) {
+		return;
+	}
+
+	if (!Input::get_singleton()->get_mouse_button_mask().is_empty()) {
+		return; // pressed motion never dwells (monolith law: scrubbing is not hovering)
+	}
+
+	Control *owner = nullptr;
+	String text;
+	if (p_over && p_over->can_process()) {
+		text = _gui_get_tooltip(p_over, p_over->get_global_transform_with_canvas().affine_inverse().xform(gui.last_mouse_pos), &owner);
+		text = text.strip_edges();
+	}
+
+	if (gui.tooltip_popup || gui.tooltip_timer.is_valid()) {
+		const bool same_owner = (owner == gui.tooltip_control) && (text == gui.tooltip_text);
+		if (same_owner) {
+			return; // leaf motion inside one owner holds the dwell and the popup (MR4)
+		}
+		_gui_cancel_tooltip(); // crossed to another owner (or its text changed): start over
+	}
+
+	if (owner) {
+		// Arm on owner identity alone: a widget may carry its tooltip through make_custom_tooltip()
+		// with no text at all - _gui_show_tooltip_at() is the filter that decides what appears.
+		gui.tooltip_control = owner;
+		gui.tooltip_text = text;
+		gui.tooltip_timer = get_tree()->create_timer(gui.tooltip_delay);
+		gui.tooltip_timer->set_ignore_time_scale(true);
+		gui.tooltip_timer->connect("timeout", callable_mp(this, &Viewport::_gui_show_tooltip));
+	}
+}
+// @KESH_CHANGE - END
+
 void Viewport::cancel_tooltip() {
 	_gui_cancel_tooltip();
 }
@@ -1867,6 +1904,17 @@ Control *Viewport::_gui_pick(const Point2 &p_pos) {
 uint64_t Viewport::gui_get_pick_count() const {
 	ERR_READ_THREAD_GUARD_V(0);
 	return gui.pick_count;
+}
+// @KESH_CHANGE - END
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: tooltip dwell instrumentation (spec input-mouse MR4)
+Ref<SceneTreeTimer> Viewport::gui_get_tooltip_timer() const {
+	ERR_READ_THREAD_GUARD_V(Ref<SceneTreeTimer>());
+	return gui.tooltip_timer;
+}
+
+Control *Viewport::gui_get_tooltip_control() const {
+	ERR_READ_THREAD_GUARD_V(nullptr);
+	return gui.tooltip_control;
 }
 // @KESH_CHANGE - END
 
@@ -2604,6 +2652,10 @@ void Viewport::_update_mouse_over(Vector2 p_pos) {
 		}
 	}
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the tooltip dwell rides hover truth - event motion and the frame tick both land here (spec input-mouse MR4)
+	_gui_update_tooltip_dwell(over);
+// @KESH_CHANGE - END
+
 	if (over) {
 		SubViewportContainer *c = Object::cast_to<SubViewportContainer>(over);
 		if (!c) {
@@ -2655,7 +2707,22 @@ void Viewport::_drop_mouse_over(Control *p_until_control) {
 		return;
 	}
 
-	_gui_cancel_tooltip();
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: dwell is keyed on the tooltip owner, not the hover leaf (spec input-mouse MR4) - a partial drop that stops inside the owner (cursor moved between children) keeps the dwell and any shown popup; dropping at or past the owner cancels as before
+	if (gui.tooltip_control) {
+		bool owner_still_hovered = false;
+		for (Control *survivor = p_until_control; survivor != nullptr; survivor = survivor->get_parent_control()) {
+			if (survivor == gui.tooltip_control) {
+				owner_still_hovered = true;
+				break;
+			}
+		}
+
+		if (!owner_still_hovered) {
+			_gui_cancel_tooltip();
+		}
+	}
+// @KESH_CHANGE - END
+
 	SubViewportContainer *c = ObjectDB::get_instance<SubViewportContainer>(gui.mouse_over);
 	if (c) {
 		for (int i = 0; i < c->get_child_count(); i++) {
@@ -3247,6 +3314,10 @@ bool Viewport::_focus_path_mouse_lane(const Ref<InputEvent> &p_event) {
 	Control *under = _gui_pick(button.is_valid() ? button->get_position() : motion->get_position());
 	if (under == nullptr || !under->is_visible_in_tree() || !under->can_process()) {
 		return false; // nothing picked: the pass continues so the sweep's chord legs hear the click
+	}
+
+	if (button.is_valid() && button->is_pressed()) {
+		_gui_cancel_tooltip(); // a click hides the tooltip (monolith press-branch law)
 	}
 
 	local_input_handled = false; // a script dispatch carries no pass-head reset

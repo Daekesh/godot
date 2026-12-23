@@ -486,6 +486,9 @@ private:
 
 	String _gui_get_tooltip(Control *p_control, const Vector2 &p_pos, Control **r_tooltip_owner = nullptr);
 	void _gui_cancel_tooltip();
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: tooltip dwell producer (spec input-mouse MR4)
+	void _gui_update_tooltip_dwell(Control *p_over); // engine-internal: keys the dwell timer on the tooltip owner's identity, not the hover leaf
+// @KESH_CHANGE - END
 	void _gui_show_tooltip();
 	void _gui_show_tooltip_at(const Point2i &p_pos);
 
@@ -737,6 +740,10 @@ public:
 	Control *gui_find_control(const Point2 &p_global);
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: pick-cache instrumentation (spec input-mouse MR2)
 	uint64_t gui_get_pick_count() const; // engine-internal: counts picks actually run (cache misses)
+// @KESH_CHANGE - END
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: tooltip dwell instrumentation (spec input-mouse MR4)
+	Ref<SceneTreeTimer> gui_get_tooltip_timer() const; // engine-internal: the live dwell timer; identity is the observable
+	Control *gui_get_tooltip_control() const; // engine-internal: the owner the dwell is keyed on
 // @KESH_CHANGE - END
 
 	void play_theme_sound(const Ref<AudioStream> &p_stream);
