@@ -106,6 +106,11 @@ private:
 
 protected:
 	virtual void gui_input(const Ref<InputEvent> &p_event) override;
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the container answers its title-bar click through the responder (Phase C, spec input-mouse MR8)
+	virtual bool on_event(const Ref<InputEventMouseButton> &p_event) override;
+	virtual bool on_motion(const Ref<InputEventMouseMotion> &p_motion) override;
+// @KESH_CHANGE - END
 	virtual String get_tooltip(const Point2 &p_pos) const override;
 	virtual bool has_point(const Point2 &p_point) const override;
 	void _notification(int p_what);

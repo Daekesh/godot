@@ -41,7 +41,7 @@ class SubViewportContainer : public Container {
 
 	void _notify_viewports(int p_notification);
 	bool _is_propagated_in_gui_input(const Ref<InputEvent> &p_event);
-	void _send_event_to_viewports(const Ref<InputEvent> &p_event);
+	bool _send_event_to_viewports(const Ref<InputEvent> &p_event); // true when an inner Viewport consumed: the forwarder's bubble signal
 	void _propagate_nonpositional_event(const Ref<InputEvent> &p_event);
 
 protected:

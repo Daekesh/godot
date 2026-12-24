@@ -186,6 +186,8 @@ Rect2 ScrollContainer::_get_local_visible_rect() const {
 	return Rect2(origin, size);
 }
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the wheel answer moved to ScrollContainer::on_event (the answer is the consumption, spec input-mouse MR5 via MR8); the touch drag keeps answering at the door - touch is its own family (Phase C, owner ruling 2026-12-24)
+// CODE REMOVED: the wheel-button block from gui_input - it answers through on_event now.
 void ScrollContainer::gui_input(const Ref<InputEvent> &p_gui_input) {
 	ERR_FAIL_COND(p_gui_input.is_null());
 
@@ -193,65 +195,6 @@ void ScrollContainer::gui_input(const Ref<InputEvent> &p_gui_input) {
 	double prev_h_scroll = h_scroll->get_value();
 	bool h_scroll_enabled = horizontal_scroll_mode != SCROLL_MODE_DISABLED;
 	bool v_scroll_enabled = vertical_scroll_mode != SCROLL_MODE_DISABLED;
-
-	int event_device_id = p_gui_input->get_device();
-
-	Ref<InputEventMouseButton> mb = p_gui_input;
-
-	if (mb.is_valid() && event_device_id != InputEvent::DEVICE_ID_EMULATION) {
-		if (mb->is_pressed()) {
-			bool scroll_value_modified = false;
-			bool swap_axes = scroll_horizontal_by_default != mb->is_shift_pressed();
-
-			bool v_scroll_hidden = !v_scroll->is_visible() && vertical_scroll_mode != SCROLL_MODE_SHOW_NEVER;
-			if (mb->get_button_index() == MouseButton::WHEEL_UP) {
-				// By default, the vertical orientation takes precedence. This is an exception.
-				if ((h_scroll_enabled && swap_axes) || v_scroll_hidden) {
-					h_scroll->scroll(-h_scroll->get_page() / ScrollBar::PAGE_DIVISOR * mb->get_factor());
-					scroll_value_modified = true;
-				} else if (v_scroll_enabled) {
-					v_scroll->scroll(-v_scroll->get_page() / ScrollBar::PAGE_DIVISOR * mb->get_factor());
-					scroll_value_modified = true;
-				}
-			}
-			if (mb->get_button_index() == MouseButton::WHEEL_DOWN) {
-				if ((h_scroll_enabled && swap_axes) || v_scroll_hidden) {
-					h_scroll->scroll(h_scroll->get_page() / ScrollBar::PAGE_DIVISOR * mb->get_factor());
-					scroll_value_modified = true;
-				} else if (v_scroll_enabled) {
-					v_scroll->scroll(v_scroll->get_page() / ScrollBar::PAGE_DIVISOR * mb->get_factor());
-					scroll_value_modified = true;
-				}
-			}
-
-			bool h_scroll_hidden = !h_scroll->is_visible() && horizontal_scroll_mode != SCROLL_MODE_SHOW_NEVER;
-			if (mb->get_button_index() == MouseButton::WHEEL_LEFT) {
-				// By default, the horizontal orientation takes precedence. This is an exception.
-				if ((v_scroll_enabled && swap_axes) || h_scroll_hidden) {
-					v_scroll->scroll(-v_scroll->get_page() / ScrollBar::PAGE_DIVISOR * mb->get_factor());
-					scroll_value_modified = true;
-				} else if (h_scroll_enabled) {
-					h_scroll->scroll(-h_scroll->get_page() / ScrollBar::PAGE_DIVISOR * mb->get_factor());
-					scroll_value_modified = true;
-				}
-			}
-			if (mb->get_button_index() == MouseButton::WHEEL_RIGHT) {
-				if ((v_scroll_enabled && swap_axes) || h_scroll_hidden) {
-					v_scroll->scroll(v_scroll->get_page() / ScrollBar::PAGE_DIVISOR * mb->get_factor());
-					scroll_value_modified = true;
-				} else if (h_scroll_enabled) {
-					h_scroll->scroll(h_scroll->get_page() / ScrollBar::PAGE_DIVISOR * mb->get_factor());
-					scroll_value_modified = true;
-				}
-			}
-
-			if (scroll_value_modified && (v_scroll->get_value() != prev_v_scroll || h_scroll->get_value() != prev_h_scroll)) {
-				accept_event(); // Accept event if scroll changed.
-				return;
-			}
-		}
-		return;
-	}
 
 	Ref<InputEventScreenTouch> touch = p_gui_input;
 	if (touch.is_valid()) {
@@ -335,6 +278,67 @@ void ScrollContainer::gui_input(const Ref<InputEvent> &p_gui_input) {
 		return;
 	}
 }
+// @KESH_CHANGE - END
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the wheel silo - the container scrolls and the answer is the consumption; a turn that moves nothing walks on (spec input-mouse MR5/MR15 via MR8, Phase C)
+bool ScrollContainer::on_event(const Ref<InputEventMouseButton> &p_event) {
+	if (p_event->get_device() == InputEvent::DEVICE_ID_EMULATION || !p_event->is_pressed()) {
+		return false;
+	}
+
+	double prev_v_scroll = v_scroll->get_value();
+	double prev_h_scroll = h_scroll->get_value();
+	bool h_scroll_enabled = horizontal_scroll_mode != SCROLL_MODE_DISABLED;
+	bool v_scroll_enabled = vertical_scroll_mode != SCROLL_MODE_DISABLED;
+	bool scroll_value_modified = false;
+	bool swap_axes = scroll_horizontal_by_default != p_event->is_shift_pressed();
+
+	bool v_scroll_hidden = !v_scroll->is_visible() && vertical_scroll_mode != SCROLL_MODE_SHOW_NEVER;
+	if (p_event->get_button_index() == MouseButton::WHEEL_UP) {
+		// By default, the vertical orientation takes precedence. This is an exception.
+		if ((h_scroll_enabled && swap_axes) || v_scroll_hidden) {
+			h_scroll->scroll(-h_scroll->get_page() / ScrollBar::PAGE_DIVISOR * p_event->get_factor());
+			scroll_value_modified = true;
+		} else if (v_scroll_enabled) {
+			v_scroll->scroll(-v_scroll->get_page() / ScrollBar::PAGE_DIVISOR * p_event->get_factor());
+			scroll_value_modified = true;
+		}
+	}
+	if (p_event->get_button_index() == MouseButton::WHEEL_DOWN) {
+		if ((h_scroll_enabled && swap_axes) || v_scroll_hidden) {
+			h_scroll->scroll(h_scroll->get_page() / ScrollBar::PAGE_DIVISOR * p_event->get_factor());
+			scroll_value_modified = true;
+		} else if (v_scroll_enabled) {
+			v_scroll->scroll(v_scroll->get_page() / ScrollBar::PAGE_DIVISOR * p_event->get_factor());
+			scroll_value_modified = true;
+		}
+	}
+
+	bool h_scroll_hidden = !h_scroll->is_visible() && horizontal_scroll_mode != SCROLL_MODE_SHOW_NEVER;
+	if (p_event->get_button_index() == MouseButton::WHEEL_LEFT) {
+		// By default, the horizontal orientation takes precedence. This is an exception.
+		if ((v_scroll_enabled && swap_axes) || h_scroll_hidden) {
+			v_scroll->scroll(-v_scroll->get_page() / ScrollBar::PAGE_DIVISOR * p_event->get_factor());
+			scroll_value_modified = true;
+		} else if (h_scroll_enabled) {
+			h_scroll->scroll(-h_scroll->get_page() / ScrollBar::PAGE_DIVISOR * p_event->get_factor());
+			scroll_value_modified = true;
+		}
+	}
+	if (p_event->get_button_index() == MouseButton::WHEEL_RIGHT) {
+		if ((v_scroll_enabled && swap_axes) || h_scroll_hidden) {
+			v_scroll->scroll(v_scroll->get_page() / ScrollBar::PAGE_DIVISOR * p_event->get_factor());
+			scroll_value_modified = true;
+		} else if (h_scroll_enabled) {
+			h_scroll->scroll(h_scroll->get_page() / ScrollBar::PAGE_DIVISOR * p_event->get_factor());
+			scroll_value_modified = true;
+		}
+	}
+
+	// A turn at the far end moves nothing: the wheel keeps walking behind the container (MR15).
+	return scroll_value_modified && (v_scroll->get_value() != prev_v_scroll || h_scroll->get_value() != prev_h_scroll);
+}
+// @KESH_CHANGE - END
 
 void ScrollContainer::_update_scrollbar_position() {
 	if (!_updating_scrollbars) {

@@ -235,6 +235,11 @@ private:
 
 protected:
 	virtual void gui_input(const Ref<InputEvent> &p_event) override;
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the bar answers tab clicks and wheel scrolls through the responders (Phase C, spec input-mouse MR8)
+	virtual bool on_event(const Ref<InputEventMouseButton> &p_event) override;
+	virtual bool on_motion(const Ref<InputEventMouseMotion> &p_motion) override;
+// @KESH_CHANGE - END
 	virtual String get_tooltip(const Point2 &p_pos) const override;
 
 	bool _set(const StringName &p_name, const Variant &p_value) { return property_helper.property_set_value(p_name, p_value); }
@@ -297,6 +302,10 @@ public:
 	Ref<Texture2D> get_tab_button_icon(int p_tab) const;
 
 	int get_tab_idx_at_point(const Point2 &p_point) const;
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the bar's icon holds answer the exclusive-arrival cancel (Phase C, spec input-mouse MR8)
+	void cancel_hold() override;
+// @KESH_CHANGE - END
 	int get_closest_tab_idx_to_point(const Point2 &p_point) const;
 
 	void set_tab_alignment(AlignmentMode p_alignment);

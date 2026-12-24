@@ -36,6 +36,8 @@
 #include "scene/theme/theme_db.h"
 #include "servers/display/accessibility_server.h"
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the raw-mouse reactions moved to the on_event/on_motion silos (the answer is the consumption, spec input-mouse MR5/MR15 via MR8); the door keeps the nav/Use verbs - which now mark their answer - and the touch release (Phase C, owner ruling 2026-12-24)
+// CODE REMOVED: the hover-motion and the left/right click open-popup blocks from gui_input - they answer through MenuBar::on_motion/on_event now.
 void MenuBar::gui_input(const Ref<InputEvent> &p_event) {
 	ERR_FAIL_COND(p_event.is_null());
 	if (is_native_menu()) {
@@ -64,6 +66,7 @@ void MenuBar::gui_input(const Ref<InputEvent> &p_event) {
 				get_menu_popup(active_menu)->hide();
 			}
 			_open_popup(selected_menu, true);
+			accept_event(); // the bar moved its selection: the answer is the consumption (MR14)
 		}
 		return;
 	} else if (p_event->is_action("ui_right", true) && p_event->is_pressed()) {
@@ -86,6 +89,7 @@ void MenuBar::gui_input(const Ref<InputEvent> &p_event) {
 				get_menu_popup(active_menu)->hide();
 			}
 			_open_popup(selected_menu, true);
+			accept_event(); // the bar moved its selection: the answer is the consumption (MR14)
 		}
 		return;
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: upstream ui_accept retires into the Use/Commit pair (spec input-mouse MR20); edge policy unchanged
@@ -99,33 +103,11 @@ void MenuBar::gui_input(const Ref<InputEvent> &p_event) {
 			get_menu_popup(active_menu)->hide();
 		}
 		_open_popup(selected_menu, true);
-	}
-
-	Ref<InputEventMouseMotion> mm = p_event;
-	if (mm.is_valid()) {
-		int old_sel = selected_menu;
-		focused_menu = _get_index_at_point(mm->get_position());
-		if (focused_menu >= 0) {
-			selected_menu = focused_menu;
-		}
-		if (selected_menu != old_sel) {
-			queue_redraw();
-		}
-	}
-
-	int event_device_id = p_event->get_device();
-	Ref<InputEventMouseButton> mb = p_event;
-	if (mb.is_valid() && event_device_id != InputEvent::DEVICE_ID_EMULATION) {
-		if (mb->is_pressed() && (mb->get_button_index() == MouseButton::LEFT || mb->get_button_index() == MouseButton::RIGHT)) {
-			int index = _get_index_at_point(mb->get_position());
-			if (index >= 0) {
-				_open_popup(index);
-			}
-		}
+		accept_event(); // the bar opened its menu: the answer is the consumption (MR14)
 	}
 
 	Ref<InputEventScreenTouch> touch = p_event;
-	if (touch.is_valid() && event_device_id != InputEvent::DEVICE_ID_EMULATION) {
+	if (touch.is_valid() && p_event->get_device() != InputEvent::DEVICE_ID_EMULATION) {
 		if (touch->is_released()) {
 			int index = _get_index_at_point(touch->get_position());
 			if (index >= 0) {
@@ -134,6 +116,50 @@ void MenuBar::gui_input(const Ref<InputEvent> &p_event) {
 		}
 	}
 }
+// @KESH_CHANGE - END
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: responder silos (Phase C, spec input-mouse MR8): a click on a menu title opens its popup and is consumed by answer; hover tracking repaints without consuming
+bool MenuBar::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
+	if (is_native_menu()) {
+		return false; // Handled by OS.
+	}
+	MutexLock lock(mutex);
+
+	int old_sel = selected_menu;
+	focused_menu = _get_index_at_point(p_motion->get_position());
+	if (focused_menu >= 0) {
+		selected_menu = focused_menu;
+	}
+	if (selected_menu != old_sel) {
+		queue_redraw();
+	}
+
+	return false; // hover tracking repaints: it consumes nothing (MR15)
+}
+
+bool MenuBar::on_event(const Ref<InputEventMouseButton> &p_event) {
+	if (is_native_menu()) {
+		return false; // Handled by OS.
+	}
+	MutexLock lock(mutex);
+
+	if (p_event->get_device() == InputEvent::DEVICE_ID_EMULATION) {
+		return false;
+	}
+
+	if (p_event->is_pressed() && (p_event->get_button_index() == MouseButton::LEFT || p_event->get_button_index() == MouseButton::RIGHT)) {
+		int index = _get_index_at_point(p_event->get_position());
+		if (index >= 0) {
+			_open_popup(index);
+			return true; // the bar opened a popup: the answer is the consumption
+		}
+	}
+
+	// A release is the tail of the gesture the pairing brought here (BaseButton's both-edges law). Everything else -
+	// a press between or below the titles - walks on behind the bar (MR15).
+	return !p_event->is_pressed() && (p_event->get_button_index() == MouseButton::LEFT || p_event->get_button_index() == MouseButton::RIGHT);
+}
+// @KESH_CHANGE - END
 
 void MenuBar::_open_popup(int p_index, bool p_focus_item) {
 	ERR_FAIL_INDEX(p_index, menu_cache.size());

@@ -961,6 +961,12 @@ public:
 	virtual CursorShape get_cursor_shape(const Point2 &p_pos) const override;
 	virtual Variant get_drag_data(const Point2 &p_point) override;
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the label answers raw mouse through the responders; its selection hold answers the exclusive-arrival cancel (Phase C, spec input-mouse MR8)
+	virtual bool on_event(const Ref<InputEventMouseButton> &p_event) override;
+	virtual bool on_motion(const Ref<InputEventMouseMotion> &p_motion) override;
+	void cancel_hold() override;
+// @KESH_CHANGE - END
+
 	void set_selection_enabled(bool p_enabled);
 	bool is_selection_enabled() const;
 	int get_selection_from() const;

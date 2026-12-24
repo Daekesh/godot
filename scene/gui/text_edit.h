@@ -860,6 +860,11 @@ public:
 	/* General overrides. */
 	virtual void unhandled_key_input(const Ref<InputEvent> &p_event) override;
 	virtual void gui_input(const Ref<InputEvent> &p_gui_input) override;
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the edit answers raw mouse through the responders; its selection hold answers the exclusive-arrival cancel (Phase C, spec input-mouse MR8)
+	virtual bool on_event(const Ref<InputEventMouseButton> &p_event) override;
+	virtual bool on_motion(const Ref<InputEventMouseMotion> &p_motion) override;
+	void cancel_hold() override;
+// @KESH_CHANGE - END
 	bool alt_input(const Ref<InputEvent> &p_gui_input);
 	virtual Size2 get_minimum_size() const override;
 	virtual bool is_text_field() const override;

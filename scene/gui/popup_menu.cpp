@@ -658,6 +658,9 @@ void PopupMenu::_input_from_window_internal(const Ref<InputEvent> &p_event) {
 					panel_area.size *= win_scale;
 					if (!panel_area.has_point(b->get_position())) {
 						_close_pressed();
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the closed shadow is the popup's answer; the tower's class door reads the mark (Phase C, spec input-mouse MR8)
+						set_input_as_handled();
+// @KESH_CHANGE - END
 						return;
 					}
 				}
@@ -700,6 +703,9 @@ void PopupMenu::_input_from_window_internal(const Ref<InputEvent> &p_event) {
 					}
 					if (!was_during_grabbed_click) {
 						hide();
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: retiring on the shadow release is the popup's answer; the tower's class door reads the mark (Phase C, spec input-mouse MR8)
+						set_input_as_handled();
+// @KESH_CHANGE - END
 					}
 					return;
 				}
@@ -717,10 +723,16 @@ void PopupMenu::_input_from_window_internal(const Ref<InputEvent> &p_event) {
 				if (items[over].submenu) {
 					if (!items[over].submenu->is_visible()) {
 						_activate_submenu(over);
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: opening the submenu is the popup's answer; the tower's class door reads the mark (Phase C, spec input-mouse MR8)
+						set_input_as_handled();
+// @KESH_CHANGE - END
 					}
 					return;
 				}
 				activate_item(over);
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the activated item is the popup's answer; the tower's class door reads the mark (Phase C, spec input-mouse MR8)
+				set_input_as_handled();
+// @KESH_CHANGE - END
 			}
 		}
 	}
@@ -739,6 +751,9 @@ void PopupMenu::_input_from_window_internal(const Ref<InputEvent> &p_event) {
 			for (const Rect2 &E : autohide_areas) {
 				if (!scroll_container->get_global_rect().has_point(m->get_position()) && E.has_point(areas_mouse_pos)) {
 					_close_or_suspend();
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the retired submenu is the popup's answer to this motion; the tower's class door reads the mark (Phase C, spec input-mouse MR8)
+					set_input_as_handled();
+// @KESH_CHANGE - END
 					return;
 				}
 			}
@@ -787,6 +802,9 @@ void PopupMenu::_input_from_window_internal(const Ref<InputEvent> &p_event) {
 				panel_area.size *= win_scale;
 				if (!panel_area.has_point(pos)) {
 					_close_pressed();
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the closed shadow is the popup's answer; the tower's class door reads the mark (Phase C, spec input-mouse MR8)
+					set_input_as_handled();
+// @KESH_CHANGE - END
 					return;
 				}
 			}
@@ -828,10 +846,16 @@ void PopupMenu::_input_from_window_internal(const Ref<InputEvent> &p_event) {
 				if (items[over].submenu) {
 					if (!items[over].submenu->is_visible()) {
 						_activate_submenu(over);
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the touch answers mark too - the class door carries the popup's touch law as well (Phase C, spec input-mouse MR8)
+						set_input_as_handled();
+// @KESH_CHANGE - END
 					}
 					return;
 				}
 				activate_item(over);
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the activated item is the popup's answer; the tower's class door reads the mark (Phase C, spec input-mouse MR8)
+				set_input_as_handled();
+// @KESH_CHANGE - END
 			}
 
 			touch_pressed_item = -1;
@@ -3904,6 +3928,12 @@ void PopupMenuItems::gui_input(const Ref<InputEvent> &p_event) {
 		return;
 	}
 }
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the item area's face (Phase C, spec input-mouse MR8/MR15): the class door has already answered for the items it acts on; this face keeps the rest - gaps, separators, disabled rows, the grabbed-click guard - from leaking behind an open menu, the promise the monolith's tower made by eating its own rect. A wheel turn is the scroll container's to answer behind
+bool PopupMenuItems::on_event(const Ref<InputEventMouseButton> &p_event) {
+	return p_event->get_button_index() == MouseButton::LEFT || p_event->get_button_index() == MouseButton::RIGHT;
+}
+// @KESH_CHANGE - END
 
 PopupMenu::PopupMenu() {
 	set_flag(FLAG_TRANSPARENT, true);

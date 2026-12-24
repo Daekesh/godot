@@ -305,118 +305,150 @@ void SpinBox::_mouse_exited() {
 	}
 }
 
-void SpinBox::gui_input(const Ref<InputEvent> &p_event) {
-	ERR_FAIL_COND(p_event.is_null());
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the raw-mouse reactions moved to the on_event/on_motion silos, the answer being the consumption; the scrub rides the capture stream, and cancel_hold ends the spin hold releasing its mouse capture (Phase C, spec input-mouse MR8/MR15)
 
+// CODE REMOVED: SpinBox::gui_input - the arrow, right-jump, wheel and drag bodies answer through on_event/on_motion now; the class keeps no key or joypad verb at the door (keys belong to the inner LineEdit).
+
+bool SpinBox::on_event(const Ref<InputEventMouseButton> &p_event) {
 	if (!is_editable()) {
-		return;
+		return false;
 	}
 
-	Ref<InputEventMouse> me = p_event;
-	Ref<InputEventMouseButton> mb = p_event;
-	Ref<InputEventMouseMotion> mm = p_event;
+	const double step = get_step();
+	const Vector2 mpos = p_event->get_position();
 
-	double step = get_step();
-	Vector2 mpos;
-	bool mouse_on_up_button = false;
-	bool mouse_on_down_button = false;
-	if (mb.is_valid() || mm.is_valid()) {
-		Rect2 up_button_rc = Rect2(sizing_cache.buttons_left, 0, sizing_cache.buttons_width, sizing_cache.button_up_height);
-		Rect2 down_button_rc = Rect2(sizing_cache.buttons_left, sizing_cache.second_button_top, sizing_cache.buttons_width, sizing_cache.button_down_height);
+	const Rect2 up_button_rc(sizing_cache.buttons_left, 0, sizing_cache.buttons_width, sizing_cache.button_up_height);
+	const Rect2 down_button_rc(sizing_cache.buttons_left, sizing_cache.second_button_top, sizing_cache.buttons_width, sizing_cache.button_down_height);
+	const bool mouse_on_up_button = up_button_rc.has_point(mpos);
+	const bool mouse_on_down_button = down_button_rc.has_point(mpos);
 
-		mpos = me->get_position();
-
-		mouse_on_up_button = up_button_rc.has_point(mpos);
-		mouse_on_down_button = down_button_rc.has_point(mpos);
-	}
-
-	if (mb.is_valid() && mb->is_pressed()) {
-		switch (mb->get_button_index()) {
-			case MouseButton::LEFT: {
-				accepted = true;
-				line_edit->grab_focus(true);
-
-				if (mouse_on_up_button || mouse_on_down_button) {
-					_arrow_clicked(mouse_on_up_button);
-				}
-				state_cache.up_button_pressed = mouse_on_up_button;
-				state_cache.down_button_pressed = mouse_on_down_button;
+	if (!p_event->is_pressed()) {
+		if (p_event->get_button_index() == MouseButton::LEFT) {
+			if (state_cache.up_button_pressed || state_cache.down_button_pressed) {
+				state_cache.up_button_pressed = false;
+				state_cache.down_button_pressed = false;
 				queue_redraw();
+			}
 
-				range_click_timer->set_wait_time(0.6);
-				range_click_timer->set_one_shot(true);
-				range_click_timer->start();
-
-				drag.allowed = true;
-				drag.capture_pos = mb->get_position();
-			} break;
-			case MouseButton::RIGHT: {
-				line_edit->grab_focus(true);
-				if (mouse_on_up_button || mouse_on_down_button) {
-					const bool disabled = mouse_on_up_button ? state_cache.up_button_disabled : state_cache.down_button_disabled;
-					play_theme_sound(disabled ? theme_cache.pressed_disabled_sound : theme_cache.pressed_sound);
-					set_value(mouse_on_up_button ? get_max() : get_min());
-				}
-			} break;
-			case MouseButton::WHEEL_UP: {
-				if (line_edit->is_editing()) {
-					play_theme_sound(state_cache.up_button_disabled ? theme_cache.pressed_disabled_sound : theme_cache.pressed_sound);
-					set_value(get_value() + step * mb->get_factor());
-					accept_event();
-				}
-			} break;
-			case MouseButton::WHEEL_DOWN: {
-				if (line_edit->is_editing()) {
-					play_theme_sound(state_cache.down_button_disabled ? theme_cache.pressed_disabled_sound : theme_cache.pressed_sound);
-					set_value(get_value() - step * mb->get_factor());
-					accept_event();
-				}
-			} break;
-			default:
-				break;
+			range_click_timer->stop();
+			_release_mouse_from_drag_mode();
+			drag.allowed = false;
+			line_edit->clear_pending_select_all_on_focus();
+			return true; // the held left button's release retires the spin hold (gesture tail)
 		}
+
+		return false;
 	}
 
-	if (mb.is_valid() && !mb->is_pressed() && mb->get_button_index() == MouseButton::LEFT) {
-		if (state_cache.up_button_pressed || state_cache.down_button_pressed) {
-			state_cache.up_button_pressed = false;
-			state_cache.down_button_pressed = false;
+	switch (p_event->get_button_index()) {
+		case MouseButton::LEFT: {
+			accepted = true;
+			line_edit->grab_focus(true);
+
+			if (mouse_on_up_button || mouse_on_down_button) {
+				_arrow_clicked(mouse_on_up_button);
+			}
+			state_cache.up_button_pressed = mouse_on_up_button;
+			state_cache.down_button_pressed = mouse_on_down_button;
 			queue_redraw();
-		}
 
-		//set_default_cursor_shape(CURSOR_ARROW);
-		range_click_timer->stop();
-		_release_mouse_from_drag_mode();
-		drag.allowed = false;
-		line_edit->clear_pending_select_all_on_focus();
+			range_click_timer->set_wait_time(0.6);
+			range_click_timer->set_one_shot(true);
+			range_click_timer->start();
+
+			drag.allowed = true;
+			drag.capture_pos = mpos;
+			return true; // the spin box owns its left button: the press at the leaf, the release through the pairing
+		}
+		case MouseButton::RIGHT: {
+			line_edit->grab_focus(true);
+			if (mouse_on_up_button || mouse_on_down_button) {
+				const bool disabled = mouse_on_up_button ? state_cache.up_button_disabled : state_cache.down_button_disabled;
+				play_theme_sound(disabled ? theme_cache.pressed_disabled_sound : theme_cache.pressed_sound);
+				set_value(mouse_on_up_button ? get_max() : get_min());
+				return true; // the extremes jump is the class's own answer
+			}
+
+			return false; // an off-arrow right click only seated the field: the walk continues behind
+		}
+		case MouseButton::WHEEL_UP: {
+			if (!line_edit->is_editing()) {
+				return false; // not editing: the turn moves content behind (MR15)
+			}
+			play_theme_sound(state_cache.up_button_disabled ? theme_cache.pressed_disabled_sound : theme_cache.pressed_sound);
+			set_value(get_value() + step * p_event->get_factor());
+			return true;
+		}
+		case MouseButton::WHEEL_DOWN: {
+			if (!line_edit->is_editing()) {
+				return false;
+			}
+			play_theme_sound(state_cache.down_button_disabled ? theme_cache.pressed_disabled_sound : theme_cache.pressed_sound);
+			set_value(get_value() - step * p_event->get_factor());
+			return true;
+		}
+		default:
+			break;
 	}
 
-	if (mm.is_valid()) {
-		bool old_up_hovered = state_cache.up_button_hovered;
-		bool old_down_hovered = state_cache.down_button_hovered;
+	return false; // a button the spin box never speaks: the walk continues behind
+}
 
-		state_cache.up_button_hovered = mouse_on_up_button;
-		state_cache.down_button_hovered = mouse_on_down_button;
-
-		if (old_up_hovered != state_cache.up_button_hovered || old_down_hovered != state_cache.down_button_hovered) {
-			queue_redraw();
-		}
+bool SpinBox::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
+	if (!is_editable()) {
+		return false;
 	}
 
-	if (mm.is_valid() && (mm->get_button_mask().has_flag(MouseButtonMask::LEFT))) {
-		if (drag.enabled) {
-			drag.diff_y += mm->get_relative().y;
-			double diff_y = -0.01 * Math::pow(Math::abs(drag.diff_y), 1.8) * SIGN(drag.diff_y);
-			set_value(CLAMP(drag.base_val + step * diff_y, get_min(), get_max()));
-		} else if (drag.allowed && drag.capture_pos.distance_to(mm->get_position()) > 2) {
-			Input::get_singleton()->set_mouse_mode(Input::MouseMode::MOUSE_MODE_CAPTURED);
-			drag.enabled = true;
-			drag.base_val = get_value();
-			drag.diff_y = 0;
-			play_theme_sound(theme_cache.drag_started_sound);
-		}
+	const double step = get_step();
+	const Vector2 mpos = p_motion->get_position();
+
+	const Rect2 up_button_rc(sizing_cache.buttons_left, 0, sizing_cache.buttons_width, sizing_cache.button_up_height);
+	const Rect2 down_button_rc(sizing_cache.buttons_left, sizing_cache.second_button_top, sizing_cache.buttons_width, sizing_cache.button_down_height);
+
+	const bool old_up_hovered = state_cache.up_button_hovered;
+	const bool old_down_hovered = state_cache.down_button_hovered;
+	state_cache.up_button_hovered = up_button_rc.has_point(mpos);
+	state_cache.down_button_hovered = down_button_rc.has_point(mpos);
+
+	if (old_up_hovered != state_cache.up_button_hovered || old_down_hovered != state_cache.down_button_hovered) {
+		queue_redraw(); // the hover moves the arrow highlight: that alone claims nothing
+	}
+
+	if (!p_motion->get_button_mask().has_flag(MouseButtonMask::LEFT)) {
+		return false;
+	}
+
+	if (drag.enabled) {
+		drag.diff_y += p_motion->get_relative().y;
+		const double diff_y = -0.01 * Math::pow(Math::abs(drag.diff_y), 1.8) * SIGN(drag.diff_y);
+		set_value(CLAMP(drag.base_val + step * diff_y, get_min(), get_max()));
+		return true; // the scrub rides the capture stream: the spin box translates the pointer wherever it goes
+	}
+
+	if (drag.allowed && drag.capture_pos.distance_to(mpos) > 2) {
+		Input::get_singleton()->set_mouse_mode(Input::MouseMode::MOUSE_MODE_CAPTURED);
+		drag.enabled = true;
+		drag.base_val = get_value();
+		drag.diff_y = 0;
+		play_theme_sound(theme_cache.drag_started_sound);
+		return true;
+	}
+
+	return false;
+}
+
+void SpinBox::cancel_hold() {
+	range_click_timer->stop();
+	_release_mouse_from_drag_mode(); // a captured pointer must be released even on cancel: the warp-and-restore is this hold's only exit
+	drag.allowed = false;
+
+	if (state_cache.up_button_pressed || state_cache.down_button_pressed) {
+		state_cache.up_button_pressed = false;
+		state_cache.down_button_pressed = false;
+		queue_redraw(); // a canceled hold dies with no step, like a release outside
 	}
 }
+// @KESH_CHANGE - END
 
 void SpinBox::_line_edit_editing_toggled(bool p_toggled_on) {
 	if (p_toggled_on) {

@@ -201,7 +201,9 @@ void SubViewportContainer::_propagate_nonpositional_event(const Ref<InputEvent> 
 		}
 	}
 
-	_send_event_to_viewports(p_event);
+	if (_send_event_to_viewports(p_event)) {
+		accept_event(); // the same bubble on the nonpositional leg: an inside answer is a claim (MR15)
+	}
 }
 
 void SubViewportContainer::gui_input(const Ref<InputEvent> &p_event) {
@@ -225,13 +227,17 @@ void SubViewportContainer::gui_input(const Ref<InputEvent> &p_event) {
 	if (stretch && shrink > 1) {
 		Transform2D xform;
 		xform.scale(Vector2(1, 1) / shrink);
-		_send_event_to_viewports(p_event->xformed_by(xform));
-	} else {
-		_send_event_to_viewports(p_event);
+		if (_send_event_to_viewports(p_event->xformed_by(xform))) {
+			accept_event(); // the inside answered: the forwarding is the container's consumption (MR15)
+		}
+	} else if (_send_event_to_viewports(p_event)) {
+		accept_event();
 	}
 }
 
-void SubViewportContainer::_send_event_to_viewports(const Ref<InputEvent> &p_event) {
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: a forwarding that the inside consumed is the container's to claim (the monolith's bubble law): the inner Viewport's mark is local, so the forwarder is the one who tells the tower walk the event answered
+bool SubViewportContainer::_send_event_to_viewports(const Ref<InputEvent> &p_event) {
+	bool consumed = false;
 	for (int i = 0; i < get_child_count(); i++) {
 		SubViewport *c = Object::cast_to<SubViewport>(get_child(i));
 		if (!c || c->is_input_disabled()) {
@@ -239,8 +245,11 @@ void SubViewportContainer::_send_event_to_viewports(const Ref<InputEvent> &p_eve
 		}
 
 		c->push_input(p_event);
+		consumed = consumed || c->is_input_handled();
 	}
+	return consumed;
 }
+// @KESH_CHANGE - END
 
 bool SubViewportContainer::_is_propagated_in_gui_input(const Ref<InputEvent> &p_event) {
 	// Propagation of events with a position property happen in gui_input

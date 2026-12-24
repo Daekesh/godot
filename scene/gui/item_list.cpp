@@ -732,205 +732,18 @@ void ItemList::set_fixed_tag_icon_size(const Size2i &p_size) {
 	shape_changed = true;
 }
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the raw-mouse reactions moved to the on_event/on_motion silos (the answer is the consumption, spec input-mouse MR5/MR15 via MR8); the door keeps the key verbs and the pan gesture (Phase C, owner ruling 2026-12-24)
+// CODE REMOVED: the hover-motion, selection-press and wheel blocks from gui_input - they answer through ItemList::on_motion/on_event now.
 void ItemList::gui_input(const Ref<InputEvent> &p_event) {
 	ERR_FAIL_COND(p_event.is_null());
 
 #define CAN_SELECT(i) (items[i].selectable && !items[i].disabled)
 #define IS_SAME_ROW(i, row) (i / current_columns == row)
 
-	double prev_scroll_v = scroll_bar_v->get_value();
-	double prev_scroll_h = scroll_bar_h->get_value();
-	bool scroll_value_modified = false;
-
-	Ref<InputEventMouseMotion> mm = p_event;
-	if (defer_select_single >= 0 && mm.is_valid()) {
-		defer_select_single = -1;
-		return;
-	}
-
-	Ref<InputEventMouseButton> mb = p_event;
 	Ref<InputEventKey> ev_key = p_event;
 
 	if (ev_key.is_valid() && ev_key->get_keycode() == Key::SHIFT && !ev_key->is_pressed()) {
 		shift_anchor = -1;
-	}
-
-	if (defer_select_single >= 0 && mb.is_valid() && mb->get_button_index() == MouseButton::LEFT && !mb->is_pressed()) {
-		select(defer_select_single, true);
-
-		emit_signal(SNAME("multi_selected"), defer_select_single, true);
-		defer_select_single = -1;
-		return;
-	}
-
-	if (mm.is_valid()) {
-		int closest = get_item_at_position(mm->get_position(), true);
-		if (closest != hovered) {
-			prev_hovered = hovered;
-			hovered = closest;
-			if (hovered != -1 && !items[hovered].disabled) {
-				play_theme_sound(theme_cache.item_hovered_sound);
-			}
-			queue_accessibility_update();
-			queue_redraw();
-		}
-	}
-
-	if (mb.is_valid() && mb->is_pressed()) {
-		search_string = ""; //any mousepress cancels
-
-		int closest = get_item_at_position(mb->get_position(), true);
-
-		const bool input_can_select = mb->get_button_index() == MouseButton::LEFT || (allow_rmb_select && mb->get_button_index() == MouseButton::RIGHT);
-
-		if (closest != -1 && input_can_select) {
-			int i = closest;
-
-			// Don't emit any signal or do any action with clicked item when disabled (other than playing the "disabled" audio feedback).
-			const bool audio_only = items[i].disabled;
-
-			if (!audio_only && select_mode == SELECT_MULTI && items[i].selected && mb->is_command_or_control_pressed()) {
-				deselect(i);
-				emit_signal(SNAME("multi_selected"), i, false);
-				emit_signal(SNAME("item_clicked"), i, get_local_mouse_position(), mb->get_button_index());
-
-			} else if (select_mode == SELECT_MULTI && mb->is_shift_pressed() && current >= 0 && current < items.size() && current != i) {
-				if (!audio_only) {
-					// Range selection.
-
-					int from = current;
-					int to = i;
-					if (i < current) {
-						SWAP(from, to);
-					}
-					for (int j = from; j <= to; j++) {
-						if (!CAN_SELECT(j)) {
-							// Item is not selectable during a range selection, so skip it.
-							continue;
-						}
-						bool selected = !items[j].selected;
-						select(j, false);
-						if (selected) {
-							emit_signal(SNAME("multi_selected"), j, true);
-						}
-					}
-
-					emit_signal(SNAME("item_clicked"), i, get_local_mouse_position(), mb->get_button_index());
-				}
-				if (input_can_select) {
-					play_theme_sound(items[i].disabled ? theme_cache.item_selected_disabled_sound : theme_cache.item_selected_sound);
-				}
-
-			} else {
-				if (!audio_only && !mb->is_double_click() &&
-						!mb->is_command_or_control_pressed() &&
-						select_mode == SELECT_MULTI &&
-						items[i].selectable &&
-						items[i].selected &&
-						mb->get_button_index() == MouseButton::LEFT) {
-					defer_select_single = i;
-					return;
-				}
-
-				if (select_mode == SELECT_TOGGLE) {
-					if (items[i].selectable) {
-						if (!audio_only) {
-							if (items[i].selected) {
-								deselect(i);
-								current = i;
-								emit_signal(SNAME("multi_selected"), i, false);
-							} else {
-								select(i, false);
-								current = i;
-								emit_signal(SNAME("multi_selected"), i, true);
-							}
-						}
-
-						if (input_can_select) {
-							play_theme_sound(items[i].disabled ? theme_cache.item_selected_disabled_sound : theme_cache.item_selected_sound);
-						}
-					}
-				} else if (items[i].selectable && (!items[i].selected || allow_reselect)) {
-					if (!audio_only) {
-						select(i, select_mode == SELECT_SINGLE || !mb->is_command_or_control_pressed());
-					}
-
-					if (input_can_select) {
-						play_theme_sound(items[i].disabled ? theme_cache.item_selected_disabled_sound : theme_cache.item_selected_sound);
-					}
-
-					if (!audio_only) {
-						if (select_mode == SELECT_SINGLE) {
-							emit_signal(SceneStringName(item_selected), i);
-						} else {
-							emit_signal(SNAME("multi_selected"), i, true);
-						}
-					}
-				}
-
-				if (!audio_only) {
-					emit_signal(SNAME("item_clicked"), i, get_local_mouse_position(), mb->get_button_index());
-
-					if (mb->get_button_index() == MouseButton::LEFT && mb->is_double_click()) {
-						emit_signal(SNAME("item_activated"), i);
-					}
-				}
-			}
-
-			return;
-		} else if (closest != -1) {
-			if (!items[closest].disabled) {
-				emit_signal(SNAME("item_clicked"), closest, get_local_mouse_position(), mb->get_button_index());
-			}
-		} else {
-			// Since closest is null, more likely we clicked on empty space, so send signal to interested controls. Allows, for example, implement items deselecting.
-			emit_signal(SNAME("empty_clicked"), get_local_mouse_position(), mb->get_button_index());
-		}
-	}
-	if (mb.is_valid()) { // Copied from ScrollContainer.
-		if (mb->is_pressed()) {
-			bool v_scroll_hidden = !scroll_bar_v->is_visible();
-			if (mb->get_button_index() == MouseButton::WHEEL_UP) {
-				// By default, the vertical orientation takes precedence. This is an exception.
-				if (mb->is_shift_pressed() || v_scroll_hidden) {
-					scroll_bar_h->scroll(-scroll_bar_h->get_page() / 8 * mb->get_factor());
-					scroll_value_modified = true;
-				} else {
-					scroll_bar_v->scroll(-scroll_bar_v->get_page() / 8 * mb->get_factor());
-					scroll_value_modified = true;
-				}
-			}
-			if (mb->get_button_index() == MouseButton::WHEEL_DOWN) {
-				if (mb->is_shift_pressed() || v_scroll_hidden) {
-					scroll_bar_h->scroll(scroll_bar_h->get_page() / 8 * mb->get_factor());
-					scroll_value_modified = true;
-				} else {
-					scroll_bar_v->scroll(scroll_bar_v->get_page() / 8 * mb->get_factor());
-					scroll_value_modified = true;
-				}
-			}
-
-			bool h_scroll_hidden = !scroll_bar_h->is_visible();
-			if (mb->get_button_index() == MouseButton::WHEEL_LEFT) {
-				// By default, the horizontal orientation takes precedence. This is an exception.
-				if (mb->is_shift_pressed() || h_scroll_hidden) {
-					scroll_bar_v->scroll(-scroll_bar_v->get_page() / 8 * mb->get_factor());
-					scroll_value_modified = true;
-				} else {
-					scroll_bar_h->scroll(-scroll_bar_h->get_page() / 8 * mb->get_factor());
-					scroll_value_modified = true;
-				}
-			}
-			if (mb->get_button_index() == MouseButton::WHEEL_RIGHT) {
-				if (mb->is_shift_pressed() || h_scroll_hidden) {
-					scroll_bar_v->scroll(scroll_bar_v->get_page() / 8 * mb->get_factor());
-					scroll_value_modified = true;
-				} else {
-					scroll_bar_h->scroll(scroll_bar_h->get_page() / 8 * mb->get_factor());
-					scroll_value_modified = true;
-				}
-			}
-		}
 	}
 
 	if (p_event->is_pressed() && items.size() > 0) {
@@ -1135,7 +948,10 @@ void ItemList::gui_input(const Ref<InputEvent> &p_event) {
 				accept_event();
 			}
 		} else if (p_event->is_action("ui_cancel", true)) {
-			search_string = "";
+			if (!search_string.is_empty()) {
+				search_string = ""; // the typed search dies here: the list answered, and the answer is the consumption (MR14)
+				accept_event();
+			}
 		// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: ui_select retires - its slot is ItemList's own Use answer in multi/toggle modes (select-vs-activate law); edge policy unchanged
 		} else if (p_event->is_action("ui_use", true) && (select_mode == SELECT_MULTI || select_mode == SELECT_TOGGLE)) {
 		// @KESH_CHANGE - END
@@ -1149,6 +965,7 @@ void ItemList::gui_input(const Ref<InputEvent> &p_event) {
 					play_theme_sound(items[current].disabled ? theme_cache.item_selected_disabled_sound : theme_cache.item_selected_sound);
 					emit_signal(SNAME("multi_selected"), current, false);
 				}
+				accept_event(); // the list owns Use in multi/toggle modes even when the current item declines: the answer is the consumption (MR14)
 			}
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: upstream ui_accept retires into the Use/Commit pair (spec input-mouse MR20); edge policy unchanged
 		} else if (p_event->is_action("ui_use", true) || p_event->is_action("ui_commit", true)) {
@@ -1158,6 +975,7 @@ void ItemList::gui_input(const Ref<InputEvent> &p_event) {
 			if (current >= 0 && current < items.size() && !items[current].disabled) {
 				play_theme_sound(items[current].disabled ? theme_cache.item_selected_disabled_sound : theme_cache.item_selected_sound);
 				emit_signal(SNAME("item_activated"), current);
+				accept_event(); // the list activated its current item: the answer is the consumption (MR14)
 			}
 		} else {
 			Ref<InputEventKey> k = p_event;
@@ -1210,13 +1028,230 @@ void ItemList::gui_input(const Ref<InputEvent> &p_event) {
 		scroll_bar_h->set_value(scroll_bar_h->get_value() + delta.x);
 	}
 
-	if (scroll_value_modified && (scroll_bar_v->get_value() != prev_scroll_v || scroll_bar_h->get_value() != prev_scroll_h)) {
-		accept_event(); //accept event if scroll changed
-	}
-
 #undef CAN_SELECT
 #undef IS_SAME_ROW
 }
+// @KESH_CHANGE - END
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: responder silos holding the moved mouse reactions (Phase C, spec input-mouse MR8): selection and the wheel answer here, the answer being the consumption; hover alone and the empty click walk on, and the deferred single-select hold answers the exclusive-arrival cancel
+bool ItemList::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
+	if (defer_select_single >= 0) {
+		defer_select_single = -1; // the list commits itself before the pointer moves on: the motion is its own to retire the hold
+		return true;
+	}
+
+	int closest = get_item_at_position(p_motion->get_position(), true);
+	if (closest != hovered) {
+		prev_hovered = hovered;
+		hovered = closest;
+		if (hovered != -1 && !items[hovered].disabled) {
+			play_theme_sound(theme_cache.item_hovered_sound);
+		}
+		queue_accessibility_update();
+		queue_redraw();
+	}
+
+	return false; // hover redraw is not consumption: the motion walks on
+}
+
+bool ItemList::on_event(const Ref<InputEventMouseButton> &p_event) {
+#define CAN_SELECT(i) (items[i].selectable && !items[i].disabled)
+
+	const double prev_scroll_v = scroll_bar_v->get_value();
+	const double prev_scroll_h = scroll_bar_h->get_value();
+	bool scroll_value_modified = false;
+
+	if (defer_select_single >= 0 && p_event->get_button_index() == MouseButton::LEFT && !p_event->is_pressed()) {
+		select(defer_select_single, true);
+
+		emit_signal(SNAME("multi_selected"), defer_select_single, true);
+		defer_select_single = -1;
+		return true; // the deferred single-select completes on the release it was waiting for
+	}
+
+	if (p_event->is_pressed()) {
+		search_string = ""; //any mousepress cancels
+
+		int closest = get_item_at_position(p_event->get_position(), true);
+
+		const bool input_can_select = p_event->get_button_index() == MouseButton::LEFT || (allow_rmb_select && p_event->get_button_index() == MouseButton::RIGHT);
+
+		if (closest != -1 && input_can_select) {
+			int i = closest;
+
+			// Don't emit any signal or do any action with clicked item when disabled (other than playing the "disabled" audio feedback).
+			const bool audio_only = items[i].disabled;
+
+			if (!audio_only && select_mode == SELECT_MULTI && items[i].selected && p_event->is_command_or_control_pressed()) {
+				deselect(i);
+				emit_signal(SNAME("multi_selected"), i, false);
+				emit_signal(SNAME("item_clicked"), i, get_local_mouse_position(), p_event->get_button_index());
+				return true; // the list toggled the item: the click is its own
+
+			} else if (select_mode == SELECT_MULTI && p_event->is_shift_pressed() && current >= 0 && current < items.size() && current != i) {
+				if (!audio_only) {
+					// Range selection.
+
+					int from = current;
+					int to = i;
+					if (i < current) {
+						SWAP(from, to);
+					}
+					for (int j = from; j <= to; j++) {
+						if (!CAN_SELECT(j)) {
+							// Item is not selectable during a range selection, so skip it.
+							continue;
+						}
+						bool selected = !items[j].selected;
+						select(j, false);
+						if (selected) {
+							emit_signal(SNAME("multi_selected"), j, true);
+						}
+					}
+
+					emit_signal(SNAME("item_clicked"), i, get_local_mouse_position(), p_event->get_button_index());
+				}
+				if (input_can_select) {
+					play_theme_sound(items[i].disabled ? theme_cache.item_selected_disabled_sound : theme_cache.item_selected_sound);
+				}
+				return true; // the list ran the range: the click is its own
+
+			} else {
+				if (!audio_only && !p_event->is_double_click() &&
+						!p_event->is_command_or_control_pressed() &&
+						select_mode == SELECT_MULTI &&
+						items[i].selectable &&
+						items[i].selected &&
+						p_event->get_button_index() == MouseButton::LEFT) {
+					defer_select_single = i; // the press holds its decision: the release, motion, or cancel ends it
+					return true;
+				}
+
+				const bool acted = (select_mode == SELECT_TOGGLE && items[i].selectable) || (select_mode != SELECT_TOGGLE && items[i].selectable && (!items[i].selected || allow_reselect));
+
+				if (select_mode == SELECT_TOGGLE) {
+					if (items[i].selectable) {
+						if (!audio_only) {
+							if (items[i].selected) {
+								deselect(i);
+								current = i;
+								emit_signal(SNAME("multi_selected"), i, false);
+							} else {
+								select(i, false);
+								current = i;
+								emit_signal(SNAME("multi_selected"), i, true);
+							}
+						}
+
+						if (input_can_select) {
+							play_theme_sound(items[i].disabled ? theme_cache.item_selected_disabled_sound : theme_cache.item_selected_sound);
+						}
+					}
+				} else if (items[i].selectable && (!items[i].selected || allow_reselect)) {
+					if (!audio_only) {
+						select(i, select_mode == SELECT_SINGLE || !p_event->is_command_or_control_pressed());
+					}
+
+					if (input_can_select) {
+						play_theme_sound(items[i].disabled ? theme_cache.item_selected_disabled_sound : theme_cache.item_selected_sound);
+					}
+
+					if (!audio_only) {
+						if (select_mode == SELECT_SINGLE) {
+							emit_signal(SceneStringName(item_selected), i);
+						} else {
+							emit_signal(SNAME("multi_selected"), i, true);
+						}
+					}
+				}
+
+				if (!audio_only) {
+					emit_signal(SNAME("item_clicked"), i, get_local_mouse_position(), p_event->get_button_index());
+
+					if (p_event->get_button_index() == MouseButton::LEFT && p_event->is_double_click()) {
+						emit_signal(SNAME("item_activated"), i);
+					}
+				}
+
+				return acted || !audio_only; // the list answered for its item (even a disabled one is the list's own click); a reselected, unselectable item declines (MR15)
+			}
+		} else if (closest != -1) {
+			const bool click_code = p_event->get_button_index() == MouseButton::LEFT || p_event->get_button_index() == MouseButton::RIGHT;
+			if (click_code) {
+				if (!items[closest].disabled) {
+					emit_signal(SNAME("item_clicked"), closest, get_local_mouse_position(), p_event->get_button_index());
+				}
+				return true; // a click into an item the list does not select for is still the list's click
+			}
+			// A wheel turn that lands on a row is still a wheel turn, not a click: it falls through to the scroll block below, as upstream had it
+		} else {
+			// Since closest is null, more likely we clicked on empty space, so send signal to interested controls. Allows, for example, implement items deselecting.
+			emit_signal(SNAME("empty_clicked"), get_local_mouse_position(), p_event->get_button_index());
+		}
+	}
+
+	if (p_event->is_pressed()) { // Copied from ScrollContainer.
+		bool v_scroll_hidden = !scroll_bar_v->is_visible();
+		if (p_event->get_button_index() == MouseButton::WHEEL_UP) {
+			// By default, the vertical orientation takes precedence. This is an exception.
+			if (p_event->is_shift_pressed() || v_scroll_hidden) {
+				scroll_bar_h->scroll(-scroll_bar_h->get_page() / 8 * p_event->get_factor());
+				scroll_value_modified = true;
+			} else {
+				scroll_bar_v->scroll(-scroll_bar_v->get_page() / 8 * p_event->get_factor());
+				scroll_value_modified = true;
+			}
+		}
+		if (p_event->get_button_index() == MouseButton::WHEEL_DOWN) {
+			if (p_event->is_shift_pressed() || v_scroll_hidden) {
+				scroll_bar_h->scroll(scroll_bar_h->get_page() / 8 * p_event->get_factor());
+				scroll_value_modified = true;
+			} else {
+				scroll_bar_v->scroll(scroll_bar_v->get_page() / 8 * p_event->get_factor());
+				scroll_value_modified = true;
+			}
+		}
+
+		bool h_scroll_hidden = !scroll_bar_h->is_visible();
+		if (p_event->get_button_index() == MouseButton::WHEEL_LEFT) {
+			// By default, the horizontal orientation takes precedence. This is an exception.
+			if (p_event->is_shift_pressed() || h_scroll_hidden) {
+				scroll_bar_v->scroll(-scroll_bar_v->get_page() / 8 * p_event->get_factor());
+				scroll_value_modified = true;
+			} else {
+				scroll_bar_h->scroll(-scroll_bar_h->get_page() / 8 * p_event->get_factor());
+				scroll_value_modified = true;
+			}
+		}
+		if (p_event->get_button_index() == MouseButton::WHEEL_RIGHT) {
+			if (p_event->is_shift_pressed() || h_scroll_hidden) {
+				scroll_bar_v->scroll(scroll_bar_v->get_page() / 8 * p_event->get_factor());
+				scroll_value_modified = true;
+			} else {
+				scroll_bar_h->scroll(scroll_bar_h->get_page() / 8 * p_event->get_factor());
+				scroll_value_modified = true;
+			}
+		}
+	}
+
+#undef CAN_SELECT
+
+	const bool scrolled = scroll_value_modified && (scroll_bar_v->get_value() != prev_scroll_v || scroll_bar_h->get_value() != prev_scroll_h);
+	if (scrolled) {
+		return true; // the wheel moved a bar: the answer is the consumption
+	}
+
+	// A release is the tail of the gesture the pairing brought here, so the list answers it (BaseButton's both-edges law).
+	// Everything else - an empty-space click, a turn at the far end that moves nothing - walks on behind the list (MR15).
+	return !p_event->is_pressed() && (p_event->get_button_index() == MouseButton::LEFT || p_event->get_button_index() == MouseButton::RIGHT);
+}
+
+void ItemList::cancel_hold() {
+	if (defer_select_single >= 0) {
+		defer_select_single = -1; // the held press dies silently: no multi_selected follows a canceled hold (BaseButton's cancel idiom)
+	}
+}
+// @KESH_CHANGE - END
 
 void ItemList::ensure_current_is_visible() {
 	ensure_selected_visible = true;

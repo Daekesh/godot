@@ -158,6 +158,10 @@ protected:
 public:
 	virtual void gui_input(const Ref<InputEvent> &p_gui_input) override;
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the container answers the wheel through the responder (Phase C, spec input-mouse MR8)
+	virtual bool on_event(const Ref<InputEventMouseButton> &p_event) override;
+// @KESH_CHANGE - END
+
 	void set_h_scroll(int p_pos);
 	int get_h_scroll() const;
 

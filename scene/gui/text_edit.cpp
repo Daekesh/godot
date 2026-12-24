@@ -2473,6 +2473,328 @@ bool TextEdit::alt_input(const Ref<InputEvent> &p_gui_input) {
 	return false;
 }
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the responder silos (Phase C, spec input-mouse MR8/MR15): the click family answers through on_event (upstream's own scroll-tail accept carried over), the selection drag claims its motion stream through on_motion, and the exclusive arrival ends the drag via cancel_hold; refusals walk behind
+bool TextEdit::on_event(const Ref<InputEventMouseButton> &p_event) {
+	if (p_event->get_device() == InputEvent::DEVICE_ID_EMULATION) {
+		return false;
+	}
+
+	const double prev_v_scroll = v_scroll->get_value();
+	const double prev_h_scroll = h_scroll->get_value();
+	bool answered = false;
+
+	show_selection_handle = false; // Hiding selection handle because mouse is used.
+
+	Vector2i mpos = p_event->get_position();
+	if (is_layout_rtl()) {
+		mpos.x = get_size().x - mpos.x;
+	}
+
+	if (p_event->is_pressed() && p_event->get_button_index() >= MouseButton::WHEEL_UP && p_event->get_button_index() <= MouseButton::WHEEL_RIGHT) {
+		touch_dragging_in_progress = false;
+		pan_gesture_performed = false;
+	}
+
+	if (p_event->is_pressed()) {
+		if (p_event->get_button_index() == MouseButton::WHEEL_UP && !p_event->is_command_or_control_pressed()) {
+			if (p_event->is_shift_pressed()) {
+				h_scroll->set_value(h_scroll->get_value() - (100 * p_event->get_factor()));
+				queue_accessibility_update();
+			} else if (p_event->is_alt_pressed()) {
+				// Scroll 5 times as fast as normal (like in Visual Studio Code).
+				_scroll_up(15 * p_event->get_factor(), true);
+			} else if (v_scroll->is_visible()) {
+				// Scroll 3 lines.
+				_scroll_up(3 * p_event->get_factor(), true);
+			}
+			_selection_mode_update();
+		}
+		if (p_event->get_button_index() == MouseButton::WHEEL_DOWN && !p_event->is_command_or_control_pressed()) {
+			if (p_event->is_shift_pressed()) {
+				h_scroll->set_value(h_scroll->get_value() + (100 * p_event->get_factor()));
+				queue_accessibility_update();
+			} else if (p_event->is_alt_pressed()) {
+				// Scroll 5 times as fast as normal (like in Visual Studio Code).
+				_scroll_down(15 * p_event->get_factor(), true);
+			} else if (v_scroll->is_visible()) {
+				// Scroll 3 lines.
+				_scroll_down(3 * p_event->get_factor(), true);
+			}
+			_selection_mode_update();
+		}
+		if (p_event->get_button_index() == MouseButton::WHEEL_LEFT) {
+			h_scroll->set_value(h_scroll->get_value() - (100 * p_event->get_factor()));
+			queue_accessibility_update();
+			_selection_mode_update();
+		}
+		if (p_event->get_button_index() == MouseButton::WHEEL_RIGHT) {
+			h_scroll->set_value(h_scroll->get_value() + (100 * p_event->get_factor()));
+			queue_accessibility_update();
+			_selection_mode_update();
+		}
+
+		if (p_event->get_button_index() == MouseButton::LEFT) {
+			_reset_caret_blink_timer();
+
+			apply_ime();
+
+			Point2i pos = get_line_column_at_pos(mpos);
+			int line = pos.y;
+			int col = pos.x;
+
+			// Gutters.
+			Vector2i current_hovered_gutter = _get_hovered_gutter(mpos);
+			if (current_hovered_gutter != hovered_gutter) {
+				hovered_gutter = current_hovered_gutter;
+				queue_redraw();
+			}
+			if (hovered_gutter != Vector2i(-1, -1)) {
+				emit_signal(SNAME("gutter_clicked"), hovered_gutter.y, hovered_gutter.x);
+				return true; // the gutter click is the edit's own answer
+			}
+			int left_margin = get_line_start_margin();
+			if (mpos.x < left_margin + gutters_width + gutter_padding) {
+				return false; // the margin answers nothing: the walk continues behind
+			}
+
+			// Minimap.
+			if (draw_minimap) {
+				_update_minimap_click();
+				if (dragging_minimap) {
+					return false; // the minimap drag is the DnD-era slice: unclaimed, as at the door
+				}
+			}
+
+			// Update caret.
+
+			int caret = carets.size() - 1;
+			int prev_col = get_caret_column(caret);
+			int prev_line = get_caret_line(caret);
+
+			int mouse_over_selection_caret = get_selection_at_line_column(line, col, true);
+
+			const int triple_click_timeout = 600;
+			const int triple_click_tolerance = 5;
+			bool is_triple_click = (!p_event->is_double_click() && (OS::get_singleton()->get_ticks_msec() - last_dblclk) < triple_click_timeout && p_event->get_position().distance_to(last_dblclk_pos) < triple_click_tolerance);
+
+			if (!p_event->is_double_click() && !is_triple_click) {
+				if (p_event->is_alt_pressed()) {
+					prev_line = line;
+					prev_col = col;
+
+					// Remove caret at clicked location.
+					if (get_caret_count() > 1) {
+						// Deselect if clicked on caret or its selection.
+						int clicked_caret = get_selection_at_line_column(line, col, true, false);
+						if (clicked_caret != -1) {
+							remove_caret(clicked_caret);
+							last_dblclk = 0;
+							return true; // a caret was removed: the edit answered
+						}
+					}
+
+					if (mouse_over_selection_caret >= 0) {
+						// Did not remove selection under mouse, don't add a new caret.
+						return true; // the click landed on the edit's own selection: it belongs to the edit
+					}
+
+					// Create new caret at clicked location.
+					caret = add_caret(line, col);
+					if (caret == -1) {
+						return false; // nothing could be seated: no answer
+					}
+
+					queue_accessibility_update();
+
+					last_dblclk = 0;
+				} else if (!p_event->is_shift_pressed()) {
+					if (drag_and_drop_selection_enabled && mouse_over_selection_caret >= 0) {
+						// Try to drag and drop.
+						set_selection_mode(SelectionMode::SELECTION_MODE_NONE);
+						selection_drag_attempt = true;
+						drag_and_drop_origin_caret_index = mouse_over_selection_caret;
+						last_dblclk = 0;
+						// Don't update caret until we know if it is not drag and drop.
+						return true; // the press armed the edit's own selection as a drag source
+					} else {
+						// A regular click clears all other carets.
+						caret = 0;
+						remove_secondary_carets();
+						deselect();
+					}
+				}
+
+				_push_current_op();
+				set_caret_line(line, false, true, -1, caret);
+				set_caret_column(col, false, caret);
+				play_theme_sound(theme_cache.caret_moved_sound);
+				selection_drag_attempt = false;
+				bool caret_moved = get_caret_column(caret) != prev_col || get_caret_line(caret) != prev_line;
+
+				if (selecting_enabled && p_event->is_shift_pressed() && !has_selection(caret) && caret_moved) {
+					// Select from the previous caret position.
+					select(prev_line, prev_col, line, col, caret);
+				}
+
+				// Start regular select mode.
+				set_selection_mode(SelectionMode::SELECTION_MODE_POINTER);
+				_update_selection_mode_pointer(true);
+			} else if (is_triple_click) {
+				// Start triple-click select line mode.
+				set_selection_mode(SelectionMode::SELECTION_MODE_LINE);
+				_update_selection_mode_line(true);
+				last_dblclk = 0;
+			} else if (p_event->is_double_click()) {
+				// Start double-click select word mode.
+				set_selection_mode(SelectionMode::SELECTION_MODE_WORD);
+				_update_selection_mode_word(true);
+				last_dblclk = OS::get_singleton()->get_ticks_msec();
+				last_dblclk_pos = p_event->get_position();
+			}
+
+			// Click inline objects.
+			if (inline_object_click_handler.is_valid()) {
+				int xmargin_beg = left_margin + gutters_width + gutter_padding;
+				int wrap_i = get_line_wrap_index_at_column(pos.y, pos.x);
+				const float wrap_indent = _get_wrap_indent_offset(pos.y, wrap_i, is_layout_rtl());
+
+				Ref<TextParagraph> ldata = text.get_line_data(line);
+				for (const Variant &inline_key : ldata->get_line_objects(wrap_i)) {
+					if (!is_inline_info_valid(inline_key)) {
+						continue;
+					}
+					Dictionary info = inline_key.duplicate();
+					info["line"] = line;
+					Rect2 obj_rect = ldata->get_line_object_rect(wrap_i, inline_key);
+					obj_rect.position.x += xmargin_beg + wrap_indent - first_visible_col;
+
+					if (mpos.x > obj_rect.position.x && mpos.x < obj_rect.get_end().x) {
+						Rect2 col_rect = get_rect_at_line_column(line, col);
+						col_rect.position += get_screen_position() + Vector2(col_rect.size.x, 0);
+						col_rect.size = obj_rect.size;
+						set_selection_mode(TextEdit::SelectionMode::SELECTION_MODE_NONE);
+						inline_object_click_handler.call(info, col_rect);
+						break;
+					}
+				}
+			}
+
+			queue_accessibility_update();
+			queue_redraw();
+			answered = true; // the caret click seats the caret: the edit's own answer
+		}
+
+		if (is_middle_mouse_paste_enabled() && p_event->get_button_index() == MouseButton::MIDDLE && DisplayServer::get_singleton()->has_feature(DisplayServerEnums::FEATURE_CLIPBOARD_PRIMARY)) {
+			apply_ime();
+			paste_primary_clipboard();
+			answered = true; // the primary-clipboard paste is the edit's answer
+		}
+
+		if (p_event->get_button_index() == MouseButton::RIGHT && (context_menu_enabled || is_move_caret_on_right_click_enabled())) {
+			_push_current_op();
+			_reset_caret_blink_timer();
+			apply_ime();
+			_cancel_drag_and_drop_text();
+			set_selection_mode(SELECTION_MODE_NONE);
+
+			Point2i pos = get_line_column_at_pos(mpos);
+			int mouse_line = pos.y;
+			int mouse_column = pos.x;
+
+			if (is_move_caret_on_right_click_enabled()) {
+				bool selection_clicked = get_selection_at_line_column(mouse_line, mouse_column, true) >= 0;
+				if (!selection_clicked) {
+					deselect();
+					remove_secondary_carets();
+					if (get_caret_line() != mouse_line || get_caret_column() != mouse_column) {
+						play_theme_sound(theme_cache.caret_moved_sound);
+					}
+					set_caret_line(mouse_line, false, false, -1);
+					set_caret_column(mouse_column);
+				}
+			}
+
+			if (context_menu_enabled) {
+				_update_context_menu();
+				menu->set_position(get_screen_transform().xform(mpos));
+				menu->reset_size();
+				menu->popup();
+				grab_focus(true);
+			}
+			answered = true; // the caret jump and the menu are the edit's own answers
+		}
+	} else {
+		if (has_ime_text()) {
+			// Ignore mouse up in IME input mode.
+			return false;
+		}
+
+		if (p_event->get_button_index() == MouseButton::LEFT) {
+			if (!drag_action && selection_drag_attempt && is_mouse_over_selection()) {
+				// This is not a drag and drop attempt, update the caret.
+				selection_drag_attempt = false;
+				remove_secondary_carets();
+				deselect();
+
+				Point2i pos = get_line_column_at_pos(get_local_mouse_pos());
+				if (get_caret_line() != pos.y || get_caret_column() != pos.x) {
+					play_theme_sound(theme_cache.caret_moved_sound);
+				}
+				set_caret_line(pos.y, false, true, -1, 0);
+				set_caret_column(pos.x, true, 0);
+			}
+			dragging_minimap = false;
+			dragging_selection = false;
+			can_drag_minimap = false;
+			set_selection_mode(SelectionMode::SELECTION_MODE_NONE);
+			click_select_held->stop();
+			if (DisplayServer::get_singleton()->has_feature(DisplayServerEnums::FEATURE_CLIPBOARD_PRIMARY)) {
+				DisplayServer::get_singleton()->clipboard_set_primary(get_selected_text());
+			}
+
+			if (editable) {
+				_show_virtual_keyboard();
+			}
+			answered = true; // the release closes the edit's own press: the gesture tail
+		}
+	}
+
+	if (v_scroll->get_value() != prev_v_scroll || h_scroll->get_value() != prev_h_scroll) {
+		return true; // the scroll moved: upstream's own tail accept, carried over (the wheel rides on this)
+	}
+
+	return answered;
+}
+
+
+bool TextEdit::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
+	if (p_motion->get_device() == InputEvent::DEVICE_ID_EMULATION) {
+		return false;
+	}
+
+	const double prev_v_scroll = v_scroll->get_value();
+	const double prev_h_scroll = h_scroll->get_value();
+
+	const bool holding = p_motion->get_button_mask().has_flag(MouseButtonMask::LEFT);
+	_on_drag_or_mouse_motion_event(p_motion->get_position(), holding);
+
+	const bool scrolled = v_scroll->get_value() != prev_v_scroll || h_scroll->get_value() != prev_h_scroll;
+
+	return scrolled || (holding && get_selection_mode() != SelectionMode::SELECTION_MODE_NONE); // the selection stream and its auto-scroll are the edit's own; a bare hover claims nothing (MR15)
+}
+
+
+void TextEdit::cancel_hold() {
+	set_selection_mode(SelectionMode::SELECTION_MODE_NONE);
+	dragging_selection = false;
+	dragging_minimap = false;
+	can_drag_minimap = false;
+	selection_drag_attempt = false;
+	click_select_held->stop(); // a canceled hold completes nothing: no clipboard, no virtual keyboard, no drag hand-off
+}
+// @KESH_CHANGE - END
+
+
 void TextEdit::gui_input(const Ref<InputEvent> &p_gui_input) {
 	ERR_FAIL_COND(p_gui_input.is_null());
 
@@ -2480,281 +2802,7 @@ void TextEdit::gui_input(const Ref<InputEvent> &p_gui_input) {
 	double prev_h_scroll = h_scroll->get_value();
 
 	int event_device_id = p_gui_input->get_device();
-	Ref<InputEventMouseButton> mb = p_gui_input;
-
-	if (mb.is_valid() && event_device_id != InputEvent::DEVICE_ID_EMULATION) {
-		show_selection_handle = false; // Hiding selection handle because mouse is used.
-
-		Vector2i mpos = mb->get_position();
-		if (is_layout_rtl()) {
-			mpos.x = get_size().x - mpos.x;
-		}
-
-		if (mb->is_pressed() && mb->get_button_index() >= MouseButton::WHEEL_UP && mb->get_button_index() <= MouseButton::WHEEL_RIGHT) {
-			touch_dragging_in_progress = false;
-			pan_gesture_performed = false;
-		}
-
-		if (mb->is_pressed()) {
-			if (mb->get_button_index() == MouseButton::WHEEL_UP && !mb->is_command_or_control_pressed()) {
-				if (mb->is_shift_pressed()) {
-					h_scroll->set_value(h_scroll->get_value() - (100 * mb->get_factor()));
-					queue_accessibility_update();
-				} else if (mb->is_alt_pressed()) {
-					// Scroll 5 times as fast as normal (like in Visual Studio Code).
-					_scroll_up(15 * mb->get_factor(), true);
-				} else if (v_scroll->is_visible()) {
-					// Scroll 3 lines.
-					_scroll_up(3 * mb->get_factor(), true);
-				}
-				_selection_mode_update();
-			}
-			if (mb->get_button_index() == MouseButton::WHEEL_DOWN && !mb->is_command_or_control_pressed()) {
-				if (mb->is_shift_pressed()) {
-					h_scroll->set_value(h_scroll->get_value() + (100 * mb->get_factor()));
-					queue_accessibility_update();
-				} else if (mb->is_alt_pressed()) {
-					// Scroll 5 times as fast as normal (like in Visual Studio Code).
-					_scroll_down(15 * mb->get_factor(), true);
-				} else if (v_scroll->is_visible()) {
-					// Scroll 3 lines.
-					_scroll_down(3 * mb->get_factor(), true);
-				}
-				_selection_mode_update();
-			}
-			if (mb->get_button_index() == MouseButton::WHEEL_LEFT) {
-				h_scroll->set_value(h_scroll->get_value() - (100 * mb->get_factor()));
-				queue_accessibility_update();
-				_selection_mode_update();
-			}
-			if (mb->get_button_index() == MouseButton::WHEEL_RIGHT) {
-				h_scroll->set_value(h_scroll->get_value() + (100 * mb->get_factor()));
-				queue_accessibility_update();
-				_selection_mode_update();
-			}
-
-			if (mb->get_button_index() == MouseButton::LEFT) {
-				_reset_caret_blink_timer();
-
-				apply_ime();
-
-				Point2i pos = get_line_column_at_pos(mpos);
-				int line = pos.y;
-				int col = pos.x;
-
-				// Gutters.
-				Vector2i current_hovered_gutter = _get_hovered_gutter(mpos);
-				if (current_hovered_gutter != hovered_gutter) {
-					hovered_gutter = current_hovered_gutter;
-					queue_redraw();
-				}
-				if (hovered_gutter != Vector2i(-1, -1)) {
-					emit_signal(SNAME("gutter_clicked"), hovered_gutter.y, hovered_gutter.x);
-					return;
-				}
-				int left_margin = get_line_start_margin();
-				if (mpos.x < left_margin + gutters_width + gutter_padding) {
-					return;
-				}
-
-				// Minimap.
-				if (draw_minimap) {
-					_update_minimap_click();
-					if (dragging_minimap) {
-						return;
-					}
-				}
-
-				// Update caret.
-
-				int caret = carets.size() - 1;
-				int prev_col = get_caret_column(caret);
-				int prev_line = get_caret_line(caret);
-
-				int mouse_over_selection_caret = get_selection_at_line_column(line, col, true);
-
-				const int triple_click_timeout = 600;
-				const int triple_click_tolerance = 5;
-				bool is_triple_click = (!mb->is_double_click() && (OS::get_singleton()->get_ticks_msec() - last_dblclk) < triple_click_timeout && mb->get_position().distance_to(last_dblclk_pos) < triple_click_tolerance);
-
-				if (!mb->is_double_click() && !is_triple_click) {
-					if (mb->is_alt_pressed()) {
-						prev_line = line;
-						prev_col = col;
-
-						// Remove caret at clicked location.
-						if (get_caret_count() > 1) {
-							// Deselect if clicked on caret or its selection.
-							int clicked_caret = get_selection_at_line_column(line, col, true, false);
-							if (clicked_caret != -1) {
-								remove_caret(clicked_caret);
-								last_dblclk = 0;
-								return;
-							}
-						}
-
-						if (mouse_over_selection_caret >= 0) {
-							// Did not remove selection under mouse, don't add a new caret.
-							return;
-						}
-
-						// Create new caret at clicked location.
-						caret = add_caret(line, col);
-						if (caret == -1) {
-							return;
-						}
-
-						queue_accessibility_update();
-
-						last_dblclk = 0;
-					} else if (!mb->is_shift_pressed()) {
-						if (drag_and_drop_selection_enabled && mouse_over_selection_caret >= 0) {
-							// Try to drag and drop.
-							set_selection_mode(SelectionMode::SELECTION_MODE_NONE);
-							selection_drag_attempt = true;
-							drag_and_drop_origin_caret_index = mouse_over_selection_caret;
-							last_dblclk = 0;
-							// Don't update caret until we know if it is not drag and drop.
-							return;
-						} else {
-							// A regular click clears all other carets.
-							caret = 0;
-							remove_secondary_carets();
-							deselect();
-						}
-					}
-
-					_push_current_op();
-					set_caret_line(line, false, true, -1, caret);
-					set_caret_column(col, false, caret);
-					play_theme_sound(theme_cache.caret_moved_sound);
-					selection_drag_attempt = false;
-					bool caret_moved = get_caret_column(caret) != prev_col || get_caret_line(caret) != prev_line;
-
-					if (selecting_enabled && mb->is_shift_pressed() && !has_selection(caret) && caret_moved) {
-						// Select from the previous caret position.
-						select(prev_line, prev_col, line, col, caret);
-					}
-
-					// Start regular select mode.
-					set_selection_mode(SelectionMode::SELECTION_MODE_POINTER);
-					_update_selection_mode_pointer(true);
-				} else if (is_triple_click) {
-					// Start triple-click select line mode.
-					set_selection_mode(SelectionMode::SELECTION_MODE_LINE);
-					_update_selection_mode_line(true);
-					last_dblclk = 0;
-				} else if (mb->is_double_click()) {
-					// Start double-click select word mode.
-					set_selection_mode(SelectionMode::SELECTION_MODE_WORD);
-					_update_selection_mode_word(true);
-					last_dblclk = OS::get_singleton()->get_ticks_msec();
-					last_dblclk_pos = mb->get_position();
-				}
-
-				// Click inline objects.
-				if (inline_object_click_handler.is_valid()) {
-					int xmargin_beg = left_margin + gutters_width + gutter_padding;
-					int wrap_i = get_line_wrap_index_at_column(pos.y, pos.x);
-					const float wrap_indent = _get_wrap_indent_offset(pos.y, wrap_i, is_layout_rtl());
-
-					Ref<TextParagraph> ldata = text.get_line_data(line);
-					for (const Variant &inline_key : ldata->get_line_objects(wrap_i)) {
-						if (!is_inline_info_valid(inline_key)) {
-							continue;
-						}
-						Dictionary info = inline_key.duplicate();
-						info["line"] = line;
-						Rect2 obj_rect = ldata->get_line_object_rect(wrap_i, inline_key);
-						obj_rect.position.x += xmargin_beg + wrap_indent - first_visible_col;
-
-						if (mpos.x > obj_rect.position.x && mpos.x < obj_rect.get_end().x) {
-							Rect2 col_rect = get_rect_at_line_column(line, col);
-							col_rect.position += get_screen_position() + Vector2(col_rect.size.x, 0);
-							col_rect.size = obj_rect.size;
-							set_selection_mode(TextEdit::SelectionMode::SELECTION_MODE_NONE);
-							inline_object_click_handler.call(info, col_rect);
-							break;
-						}
-					}
-				}
-
-				queue_accessibility_update();
-				queue_redraw();
-			}
-
-			if (is_middle_mouse_paste_enabled() && mb->get_button_index() == MouseButton::MIDDLE && DisplayServer::get_singleton()->has_feature(DisplayServerEnums::FEATURE_CLIPBOARD_PRIMARY)) {
-				apply_ime();
-				paste_primary_clipboard();
-			}
-
-			if (mb->get_button_index() == MouseButton::RIGHT && (context_menu_enabled || is_move_caret_on_right_click_enabled())) {
-				_push_current_op();
-				_reset_caret_blink_timer();
-				apply_ime();
-				_cancel_drag_and_drop_text();
-				set_selection_mode(SELECTION_MODE_NONE);
-
-				Point2i pos = get_line_column_at_pos(mpos);
-				int mouse_line = pos.y;
-				int mouse_column = pos.x;
-
-				if (is_move_caret_on_right_click_enabled()) {
-					bool selection_clicked = get_selection_at_line_column(mouse_line, mouse_column, true) >= 0;
-					if (!selection_clicked) {
-						deselect();
-						remove_secondary_carets();
-						if (get_caret_line() != mouse_line || get_caret_column() != mouse_column) {
-							play_theme_sound(theme_cache.caret_moved_sound);
-						}
-						set_caret_line(mouse_line, false, false, -1);
-						set_caret_column(mouse_column);
-					}
-				}
-
-				if (context_menu_enabled) {
-					_update_context_menu();
-					menu->set_position(get_screen_transform().xform(mpos));
-					menu->reset_size();
-					menu->popup();
-					grab_focus(true);
-				}
-			}
-		} else {
-			if (has_ime_text()) {
-				// Ignore mouse up in IME input mode.
-				return;
-			}
-
-			if (mb->get_button_index() == MouseButton::LEFT) {
-				if (!drag_action && selection_drag_attempt && is_mouse_over_selection()) {
-					// This is not a drag and drop attempt, update the caret.
-					selection_drag_attempt = false;
-					remove_secondary_carets();
-					deselect();
-
-					Point2i pos = get_line_column_at_pos(get_local_mouse_pos());
-					if (get_caret_line() != pos.y || get_caret_column() != pos.x) {
-						play_theme_sound(theme_cache.caret_moved_sound);
-					}
-					set_caret_line(pos.y, false, true, -1, 0);
-					set_caret_column(pos.x, true, 0);
-				}
-				dragging_minimap = false;
-				dragging_selection = false;
-				can_drag_minimap = false;
-				set_selection_mode(SelectionMode::SELECTION_MODE_NONE);
-				click_select_held->stop();
-				if (DisplayServer::get_singleton()->has_feature(DisplayServerEnums::FEATURE_CLIPBOARD_PRIMARY)) {
-					DisplayServer::get_singleton()->clipboard_set_primary(get_selected_text());
-				}
-
-				if (editable) {
-					_show_virtual_keyboard();
-				}
-			}
-		}
-	}
+	// CODE REMOVED: the mouse button body from gui_input - the edit's clicks answer through on_event now.
 
 	Ref<InputEventScreenTouch> touch = p_gui_input;
 	if (touch.is_valid() && event_device_id != InputEvent::DEVICE_ID_EMULATION) {
@@ -3032,11 +3080,7 @@ void TextEdit::gui_input(const Ref<InputEvent> &p_gui_input) {
 		return;
 	}
 
-	Ref<InputEventMouseMotion> mm = p_gui_input;
-
-	if (mm.is_valid() && event_device_id != InputEvent::DEVICE_ID_EMULATION) {
-		_on_drag_or_mouse_motion_event(mm->get_position(), mm->get_button_mask().has_flag(MouseButtonMask::LEFT));
-	}
+	// CODE REMOVED: the mouse motion body from gui_input - the selection stream answers through on_motion now.
 
 	if (draw_minimap && !dragging_selection) {
 		_update_minimap_hover();

@@ -47,6 +47,8 @@ Size2 Slider::get_minimum_size() const {
 	}
 }
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the raw-mouse reactions moved to the on_event/on_motion silos; the door keeps only the key/joypad verbs, where the action leg offers them (Phase C, owner ruling 2026-12-24)
+// CODE REMOVED: the left-button press/release and wheel bodies from gui_input - they answer through Slider::on_event now, the answer being the consumption (spec input-mouse MR5/MR15 via MR8).
 void Slider::gui_input(const Ref<InputEvent> &p_event) {
 	ERR_FAIL_COND(p_event.is_null());
 
@@ -54,166 +56,186 @@ void Slider::gui_input(const Ref<InputEvent> &p_event) {
 		return;
 	}
 
-	Ref<InputEventMouseButton> mb = p_event;
-
-	if (mb.is_valid()) {
-		if (mb->get_button_index() == MouseButton::LEFT) {
-			if (mb->is_pressed()) {
-				Ref<Texture2D> grabber;
-				if (mouse_inside || has_focus(true)) {
-					grabber = theme_cache.grabber_hl_icon;
-				} else {
-					grabber = theme_cache.grabber_icon;
-				}
-
-				grab.pos = orientation == VERTICAL ? mb->get_position().y : mb->get_position().x;
-				grab.value_before_dragging = get_as_ratio();
-				play_theme_sound(theme_cache.drag_started_sound);
-				emit_signal(SNAME("drag_started"));
-
-				double grab_width = theme_cache.center_grabber ? 0.0 : (double)grabber->get_width();
-				double grab_height = theme_cache.center_grabber ? 0.0 : (double)grabber->get_height();
-				double max = orientation == VERTICAL ? get_size().height - grab_height : get_size().width - grab_width;
-				set_block_signals(true);
-				if (orientation == VERTICAL) {
-					set_as_ratio(1 - (((double)grab.pos - (grab_height / 2.0)) / max));
-				} else {
-					double v = ((double)grab.pos - (grab_width / 2.0)) / max;
-					set_as_ratio(is_layout_rtl() ? 1 - v : v);
-				}
-				set_block_signals(false);
-				grab.active = true;
-				grab.uvalue = get_as_ratio();
-
-				_notify_shared_value_changed();
-			} else {
-				grab.active = false;
-
-				const bool value_changed = !Math::is_equal_approx((double)grab.value_before_dragging, get_as_ratio());
-				play_theme_sound(theme_cache.drag_ended_sound);
-				emit_signal(SNAME("drag_ended"), value_changed);
-			}
-		} else if (scrollable) {
-			if (mb->is_pressed() && mb->get_button_index() == MouseButton::WHEEL_UP) {
-				if (_is_focusable()) {
-					grab_focus();
-				}
-				play_theme_sound(Math::is_equal_approx(get_value(), get_max()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
-				set_value(get_value() + get_step());
-			} else if (mb->is_pressed() && mb->get_button_index() == MouseButton::WHEEL_DOWN) {
-				if (_is_focusable()) {
-					grab_focus();
-				}
-				play_theme_sound(Math::is_equal_approx(get_value(), get_min()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
-				set_value(get_value() - get_step());
-			}
-		}
-	}
-
-	Ref<InputEventMouseMotion> mm = p_event;
-
-	if (mm.is_valid()) {
-		if (grab.active) {
-			Size2i size = get_size();
-			Ref<Texture2D> grabber = theme_cache.grabber_hl_icon;
-			double grab_width = theme_cache.center_grabber ? 0.0 : (double)grabber->get_width();
-			double grab_height = theme_cache.center_grabber ? 0.0 : (double)grabber->get_height();
-			double motion = (orientation == VERTICAL ? mm->get_position().y : mm->get_position().x) - grab.pos;
-			if (orientation == VERTICAL) {
-				motion = -motion;
-			} else if (is_layout_rtl()) {
-				motion = -motion;
-			}
-			double areasize = orientation == VERTICAL ? size.height - grab_height : size.width - grab_width;
-			if (areasize <= 0) {
-				return;
-			}
-			double umotion = motion / double(areasize);
-			set_as_ratio(grab.uvalue + umotion);
-		}
-	}
-
 	Input *input = Input::get_singleton();
 	Ref<InputEventJoypadMotion> joypadmotion_event = p_event;
 	Ref<InputEventJoypadButton> joypadbutton_event = p_event;
 	bool is_joypad_event = (joypadmotion_event.is_valid() || joypadbutton_event.is_valid());
 
-	if (mm.is_null() && mb.is_null()) {
-		if (p_event->is_action_pressed("ui_left", true)) {
-			if (orientation != HORIZONTAL) {
-				return;
-			}
-			if (is_joypad_event) {
-				if (!input->is_action_just_pressed_by_event("ui_left", p_event, true)) {
-					return;
-				}
-				set_process_internal(true);
-			}
-
-			play_theme_sound(Math::is_equal_approx(get_value(), get_min()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
-			if (is_layout_rtl()) {
-				set_value(get_value() + (custom_step >= 0 ? custom_step : get_step()));
-			} else {
-				set_value(get_value() - (custom_step >= 0 ? custom_step : get_step()));
-			}
-
-			accept_event();
-		} else if (p_event->is_action_pressed("ui_right", true)) {
-			if (orientation != HORIZONTAL) {
-				return;
-			}
-			if (is_joypad_event) {
-				if (!input->is_action_just_pressed_by_event("ui_right", p_event, true)) {
-					return;
-				}
-				set_process_internal(true);
-			}
-
-			play_theme_sound(Math::is_equal_approx(get_value(), get_max()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
-			if (is_layout_rtl()) {
-				set_value(get_value() - (custom_step >= 0 ? custom_step : get_step()));
-			} else {
-				set_value(get_value() + (custom_step >= 0 ? custom_step : get_step()));
-			}
-
-			accept_event();
-		} else if (p_event->is_action_pressed("ui_up", true)) {
-			if (orientation != VERTICAL) {
-				return;
-			}
-			if (is_joypad_event) {
-				if (!input->is_action_just_pressed_by_event("ui_up", p_event, true)) {
-					return;
-				}
-				set_process_internal(true);
-			}
-			play_theme_sound(Math::is_equal_approx(get_value(), get_min()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
-			set_value(get_value() + (custom_step >= 0 ? custom_step : get_step()));
-			accept_event();
-		} else if (p_event->is_action_pressed("ui_down", true)) {
-			if (orientation != VERTICAL) {
-				return;
-			}
-			if (is_joypad_event) {
-				if (!input->is_action_just_pressed_by_event("ui_down", p_event, true)) {
-					return;
-				}
-				set_process_internal(true);
-			}
-			play_theme_sound(Math::is_equal_approx(get_value(), get_max()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
-			set_value(get_value() - (custom_step >= 0 ? custom_step : get_step()));
-			accept_event();
-		} else if (p_event->is_action("ui_home", true) && p_event->is_pressed()) {
-			play_theme_sound(Math::is_equal_approx(get_value(), get_min()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
-			set_value(get_min());
-			accept_event();
-		} else if (p_event->is_action("ui_end", true) && p_event->is_pressed()) {
-			play_theme_sound(Math::is_equal_approx(get_value(), get_max()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
-			set_value(get_max());
-			accept_event();
+	if (p_event->is_action_pressed("ui_left", true)) {
+		if (orientation != HORIZONTAL) {
+			return;
 		}
+		if (is_joypad_event) {
+			if (!input->is_action_just_pressed_by_event("ui_left", p_event, true)) {
+				return;
+			}
+			set_process_internal(true);
+		}
+
+		play_theme_sound(Math::is_equal_approx(get_value(), get_min()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
+		if (is_layout_rtl()) {
+			set_value(get_value() + (custom_step >= 0 ? custom_step : get_step()));
+		} else {
+			set_value(get_value() - (custom_step >= 0 ? custom_step : get_step()));
+		}
+
+		accept_event();
+	} else if (p_event->is_action_pressed("ui_right", true)) {
+		if (orientation != HORIZONTAL) {
+			return;
+		}
+		if (is_joypad_event) {
+			if (!input->is_action_just_pressed_by_event("ui_right", p_event, true)) {
+				return;
+			}
+			set_process_internal(true);
+		}
+
+		play_theme_sound(Math::is_equal_approx(get_value(), get_max()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
+		if (is_layout_rtl()) {
+			set_value(get_value() - (custom_step >= 0 ? custom_step : get_step()));
+		} else {
+			set_value(get_value() + (custom_step >= 0 ? custom_step : get_step()));
+		}
+
+		accept_event();
+	} else if (p_event->is_action_pressed("ui_up", true)) {
+		if (orientation != VERTICAL) {
+			return;
+		}
+		if (is_joypad_event) {
+			if (!input->is_action_just_pressed_by_event("ui_up", p_event, true)) {
+				return;
+			}
+			set_process_internal(true);
+		}
+		play_theme_sound(Math::is_equal_approx(get_value(), get_min()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
+		set_value(get_value() + (custom_step >= 0 ? custom_step : get_step()));
+		accept_event();
+	} else if (p_event->is_action_pressed("ui_down", true)) {
+		if (orientation != VERTICAL) {
+			return;
+		}
+		if (is_joypad_event) {
+			if (!input->is_action_just_pressed_by_event("ui_down", p_event, true)) {
+				return;
+			}
+			set_process_internal(true);
+		}
+		play_theme_sound(Math::is_equal_approx(get_value(), get_max()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
+		set_value(get_value() - (custom_step >= 0 ? custom_step : get_step()));
+		accept_event();
+	} else if (p_event->is_action("ui_home", true) && p_event->is_pressed()) {
+		play_theme_sound(Math::is_equal_approx(get_value(), get_min()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
+		set_value(get_min());
+		accept_event();
+	} else if (p_event->is_action("ui_end", true) && p_event->is_pressed()) {
+		play_theme_sound(Math::is_equal_approx(get_value(), get_max()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
+		set_value(get_max());
+		accept_event();
 	}
 }
+// @KESH_CHANGE - END
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: responder silos holding the moved mouse reactions (Phase C, spec input-mouse MR8): the left button and the wheel answer here, the answer being the consumption; the grab rides the capture stream, and a canceled hold dies silently like BaseButton's
+bool Slider::on_event(const Ref<InputEventMouseButton> &p_event) {
+	if (!editable) {
+		return false;
+	}
+
+	if (p_event->get_button_index() == MouseButton::LEFT) {
+		if (p_event->is_pressed()) {
+			Ref<Texture2D> grabber;
+			if (mouse_inside || has_focus(true)) {
+				grabber = theme_cache.grabber_hl_icon;
+			} else {
+				grabber = theme_cache.grabber_icon;
+			}
+
+			grab.pos = orientation == VERTICAL ? p_event->get_position().y : p_event->get_position().x;
+			grab.value_before_dragging = get_as_ratio();
+			play_theme_sound(theme_cache.drag_started_sound);
+			emit_signal(SNAME("drag_started"));
+
+			double grab_width = theme_cache.center_grabber ? 0.0 : (double)grabber->get_width();
+			double grab_height = theme_cache.center_grabber ? 0.0 : (double)grabber->get_height();
+			double max = orientation == VERTICAL ? get_size().height - grab_height : get_size().width - grab_width;
+			set_block_signals(true);
+			if (orientation == VERTICAL) {
+				set_as_ratio(1 - (((double)grab.pos - (grab_height / 2.0)) / max));
+			} else {
+				double v = ((double)grab.pos - (grab_width / 2.0)) / max;
+				set_as_ratio(is_layout_rtl() ? 1 - v : v);
+			}
+			set_block_signals(false);
+			grab.active = true;
+			grab.uvalue = get_as_ratio();
+
+			_notify_shared_value_changed();
+		} else {
+			grab.active = false;
+
+			const bool value_changed = !Math::is_equal_approx((double)grab.value_before_dragging, get_as_ratio());
+			play_theme_sound(theme_cache.drag_ended_sound);
+			emit_signal(SNAME("drag_ended"), value_changed);
+		}
+
+		return true; // the slider owns its left button: the press at the leaf, the release through the pairing
+	}
+
+	if (scrollable && p_event->is_pressed()) {
+		if (p_event->get_button_index() == MouseButton::WHEEL_UP) {
+			if (_is_focusable()) {
+				grab_focus();
+			}
+			play_theme_sound(Math::is_equal_approx(get_value(), get_max()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
+			set_value(get_value() + get_step());
+			return true;
+		}
+		if (p_event->get_button_index() == MouseButton::WHEEL_DOWN) {
+			if (_is_focusable()) {
+				grab_focus();
+			}
+			play_theme_sound(Math::is_equal_approx(get_value(), get_min()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
+			set_value(get_value() - get_step());
+			return true;
+		}
+	}
+
+	return false; // a button the slider never speaks: the walk continues behind
+}
+
+bool Slider::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
+	if (!editable || !grab.active) {
+		return false; // outside a grab the slider moves nothing: the motion walks on
+	}
+
+	Size2i size = get_size();
+	Ref<Texture2D> grabber = theme_cache.grabber_hl_icon;
+	double grab_width = theme_cache.center_grabber ? 0.0 : (double)grabber->get_width();
+	double grab_height = theme_cache.center_grabber ? 0.0 : (double)grabber->get_height();
+	double motion = (orientation == VERTICAL ? p_motion->get_position().y : p_motion->get_position().x) - grab.pos;
+	if (orientation == VERTICAL) {
+		motion = -motion;
+	} else if (is_layout_rtl()) {
+		motion = -motion;
+	}
+	double areasize = orientation == VERTICAL ? size.height - grab_height : size.width - grab_width;
+	if (areasize > 0) {
+		double umotion = motion / double(areasize);
+		set_as_ratio(grab.uvalue + umotion);
+	}
+
+	return true; // the grab rides the capture stream: the slider translates the pointer wherever it goes
+}
+
+void Slider::cancel_hold() {
+	if (grab.active) {
+		grab.active = false; // the grabbed hold dies silently: no drag-ended follows a canceled drag (BaseButton's cancel idiom)
+		queue_redraw();
+	}
+}
+// @KESH_CHANGE - END
 
 void Slider::_notification(int p_what) {
 	switch (p_what) {

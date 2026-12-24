@@ -88,6 +88,11 @@ protected:
 	static void _bind_methods();
 
 public:
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the mouse legs answer through the responder silos, the answer being the consumption; the door keeps the touch and screen-drag branch (Phase C, spec input-mouse MR8)
+	virtual bool on_event(const Ref<InputEventMouseButton> &p_event) override;
+	virtual bool on_motion(const Ref<InputEventMouseMotion> &p_motion) override;
+	virtual void cancel_hold() override;
+// @KESH_CHANGE - END
 	Vector2 get_joystick_position() const;
 
 	void set_joystick_mode(JoystickMode p_mode);

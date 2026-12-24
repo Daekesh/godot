@@ -150,6 +150,11 @@ protected:
 public:
 	virtual void gui_input(const Ref<InputEvent> &p_event) override;
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the bar answers title clicks through the responder; hover tracking repaints without consuming (Phase C, spec input-mouse MR8)
+	virtual bool on_event(const Ref<InputEventMouseButton> &p_event) override;
+	virtual bool on_motion(const Ref<InputEventMouseMotion> &p_motion) override;
+// @KESH_CHANGE - END
+
 	void set_switch_on_hover(bool p_enabled);
 	bool is_switch_on_hover();
 	void set_disable_shortcuts(bool p_disabled);

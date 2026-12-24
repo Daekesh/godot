@@ -3264,6 +3264,9 @@ int Tree::propagate_mouse_event(const Point2i &p_pos, int x_ofs, int y_ofs, cons
 			} else {
 				p_item->set_collapsed(!p_item->is_collapsed());
 			}
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the fold toggle is the tree answering the press (MR15)
+			mouse_selection_spoke = true;
+// @KESH_CHANGE - END
 			return -1; // Collapse/uncollapse, because nothing can be done with the item.
 		}
 
@@ -3276,12 +3279,18 @@ int Tree::propagate_mouse_event(const Point2i &p_pos, int x_ofs, int y_ofs, cons
 			if (p_double_click && (!c.editable || c.mode == TreeItem::CELL_MODE_CUSTOM || c.mode == TreeItem::CELL_MODE_ICON)) {
 				// Emits the `item_activated` signal.
 				propagate_mouse_activated = true;
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: activation is the tree answering the press (MR15)
+				mouse_selection_spoke = true;
+// @KESH_CHANGE - END
 
 				incr_search.clear();
 				return -1;
 			}
 
 			if (c.selectable) {
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: every branch below selects, deselects or emits for the clicked cell: the selection law's press is answered (MR15)
+				mouse_selection_spoke = true;
+// @KESH_CHANGE - END
 				if (select_mode == SELECT_MULTI && p_mod->is_command_or_control_pressed()) {
 					if (c.selected && p_button == MouseButton::LEFT) {
 						p_item->deselect(col);
@@ -3918,6 +3927,329 @@ Rect2 Tree::_get_content_rect() const {
 	return content_rect.grow_individual(0, 0, -offset.x, -offset.y);
 }
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the responder silos (Phase C, spec input-mouse MR8/MR15): the item/title/empty click family answers through on_event (the wheel claims only the scroll it performs), the range-drag and touch-scroll streams answer through on_motion, and the exclusive arrival ends the drag via cancel_hold; hover answers nothing
+bool Tree::on_event(const Ref<InputEventMouseButton> &p_event) {
+	const bool released = !p_event->is_pressed();
+	const bool gesture_tail = released && (p_event->get_button_index() == MouseButton::LEFT || p_event->get_button_index() == MouseButton::RIGHT); // the release of the tree's own press closes the gesture
+	bool answered = gesture_tail;
+
+	bool rtl = is_layout_rtl();
+
+	if (!p_event->is_pressed()) {
+		if (p_event->get_button_index() == MouseButton::LEFT ||
+				p_event->get_button_index() == MouseButton::RIGHT) {
+			Point2 pos = p_event->get_position();
+			if (rtl) {
+				pos.x = get_size().width - pos.x - 1;
+			}
+			pos -= theme_cache.panel_style->get_offset();
+			if (show_column_titles) {
+				const int title_button_height = _get_title_button_height();
+				pos.y -= title_button_height;
+
+				if (pos.y < 0 && pos.y >= -title_button_height) {
+					pos.x += theme_cache.offset.x;
+					int len = 0;
+					for (int i = 0; i < columns.size(); i++) {
+						len += get_column_width(i);
+						if (pos.x < static_cast<real_t>(len)) {
+							emit_signal(SNAME("column_title_clicked"), i, p_event->get_button_index());
+							answered = true;
+							break;
+						}
+					}
+				}
+			}
+		}
+
+		if (p_event->get_button_index() == MouseButton::LEFT) {
+			if (single_select_defer) {
+				select_single_item(single_select_defer, root, single_select_defer_column);
+				single_select_defer = nullptr;
+			}
+
+			range_click_timer->stop();
+
+			if (pressing_for_editor) {
+				if (range_drag_enabled) {
+					range_drag_enabled = false;
+					Input::get_singleton()->set_mouse_mode(Input::MouseMode::MOUSE_MODE_VISIBLE);
+					warp_mouse(range_drag_capture_pos);
+				} else {
+					Rect2 rect = _get_item_focus_rect(get_selected());
+					Point2 mpos = p_event->get_position();
+					int icon_size_x = 0;
+					Ref<Texture2D> icon = get_selected()->get_icon(selected_col);
+					if (icon.is_valid()) {
+						icon_size_x = _get_cell_icon_size(get_selected()->cells[selected_col]).x;
+					}
+					// Icon is treated as if it is outside of the rect so that double clicking on it will emit the `item_icon_double_clicked` signal.
+					if (rtl) {
+						mpos.x = get_size().width - (mpos.x + icon_size_x);
+					} else {
+						mpos.x -= icon_size_x;
+					}
+					if (rect.has_point(mpos)) {
+						if (!edit_selected()) {
+							emit_signal(SNAME("item_icon_double_clicked"));
+						}
+					} else {
+						emit_signal(SNAME("item_icon_double_clicked"));
+					}
+				}
+				pressing_for_editor = false;
+			}
+
+			if (drag_touching) {
+				if (drag_speed == 0) {
+					drag_touching_deaccel = false;
+					drag_touching = false;
+					set_process_internal(false);
+				} else {
+					drag_touching_deaccel = true;
+				}
+			}
+		}
+
+		if (cache.click_type == Cache::CLICK_BUTTON && cache.click_item != nullptr) {
+			// Make sure the reference is current in case TreeItems is reconstructed.
+			cache.click_item = get_item_at_position(cache.click_pos);
+
+			// Only emit the event if the click is still within the button rect.
+			TreeItem *current_item;
+			int current_column, current_index, current_section;
+			_find_button_at_pos(p_event->get_position(), current_item, current_column, current_index, current_section);
+			if (current_item == cache.click_item && current_column == cache.click_column && current_index == cache.click_index) {
+				emit_signal("button_clicked", cache.click_item, cache.click_column, cache.click_id, p_event->get_button_index());
+				answered = true;
+			}
+		}
+
+		cache.click_type = Cache::CLICK_NONE;
+		cache.click_index = -1;
+		cache.click_id = -1;
+		cache.click_item = nullptr;
+		cache.click_column = 0;
+		queue_redraw();
+		return answered; // the release leg ends here: L/R releases ride the gesture tail above
+	}
+
+	if (range_drag_enabled) {
+		return true; // the range drag holds: this press belongs to the drag's stream
+	}
+
+	switch (p_event->get_button_index()) {
+		case MouseButton::RIGHT:
+		case MouseButton::LEFT: {
+			Ref<StyleBox> bg = theme_cache.panel_style;
+
+			Point2 pos = p_event->get_position();
+			if (rtl) {
+				pos.x = get_size().width - pos.x - 1;
+			}
+			pos -= bg->get_offset();
+			cache.click_type = Cache::CLICK_NONE;
+			if (show_column_titles) {
+				const int title_button_height = _get_title_button_height();
+				pos.y -= title_button_height;
+
+				if (pos.y < 0 && pos.y >= -title_button_height) {
+					pos.x += theme_cache.offset.x;
+					int len = 0;
+					for (int i = 0; i < columns.size(); i++) {
+						len += get_column_width(i);
+						if (pos.x < static_cast<real_t>(len)) {
+							cache.click_type = Cache::CLICK_TITLE;
+							cache.click_index = i;
+							answered = true; // the press armed the tree's own title click
+							queue_redraw();
+							break;
+						}
+					}
+					break;
+				}
+			}
+
+			if (!root || (!root->get_first_child() && hide_root)) {
+				emit_signal(SNAME("empty_clicked"), get_local_mouse_position(), p_event->get_button_index());
+				answered = true; // the tree speaks its own empty_clicked: MR15 answer
+				break;
+			}
+
+			click_handled = false;
+			pressing_for_editor = false;
+			propagate_mouse_activated = false;
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the press starts silent; the selection law below speaks it (MR15)
+			mouse_selection_spoke = false;
+// @KESH_CHANGE - END
+
+			Size2 limit = _get_content_rect().size;
+			limit.width += theme_cache.offset.width;
+
+			cache.rtl = is_layout_rtl();
+			blocked++;
+			propagate_mouse_event(pos + theme_cache.offset, 0, 0, limit, p_event->is_double_click(), root, p_event->get_button_index(), p_event);
+			blocked--;
+
+			if (pressing_for_editor) {
+				pressing_pos = p_event->get_position();
+				if (rtl) {
+					pressing_pos.x = get_size().width - pressing_pos.x;
+				}
+			} else if (p_event->is_double_click() && cache.click_type != Cache::CLICK_BUTTON && get_item_at_position(p_event->get_position()) != nullptr) {
+				emit_signal(SNAME("item_icon_double_clicked"));
+			}
+
+			if (p_event->get_button_index() == MouseButton::RIGHT) {
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: right-selection (allow_rmb_select) is the right press's only answer; the press law below is left-only (MR15)
+				answered = answered || mouse_selection_spoke;
+// @KESH_CHANGE - END
+				break;
+			}
+
+			if (drag_touching) {
+				set_process_internal(false);
+				drag_touching_deaccel = false;
+				drag_touching = false;
+				drag_speed = 0;
+				drag_from = 0;
+			}
+
+			if (!click_handled) {
+				drag_speed = 0;
+				drag_accum = 0;
+				drag_from = v_scroll->get_value();
+
+				drag_touching = using_native_touch && DisplayServer::get_singleton()->is_touchscreen_available();
+				drag_touching_deaccel = false;
+				if (drag_touching) {
+					set_process_internal(true);
+				}
+
+				if (p_event->get_button_index() == MouseButton::LEFT) {
+					if (get_item_at_position(p_event->get_position()) == nullptr && !p_event->is_shift_pressed() && !p_event->is_command_or_control_pressed()) {
+						emit_signal(SNAME("nothing_selected"));
+						answered = true; // the tree speaks its own nothing_selected: MR15 answer
+					}
+				}
+			}
+
+			if (propagate_mouse_activated) {
+				emit_signal(SNAME("item_activated"));
+				propagate_mouse_activated = false;
+			}
+
+			answered = answered || click_handled || pressing_for_editor || mouse_selection_spoke; // the click the class handled (selection, cell button, editor arm) is the tree's own answer
+		} break;
+		case MouseButton::WHEEL_UP: {
+			if (_scroll(p_event->is_shift_pressed(), -p_event->get_factor() / 8)) {
+				return true;
+			}
+
+		} break;
+		case MouseButton::WHEEL_DOWN: {
+			if (_scroll(p_event->is_shift_pressed(), p_event->get_factor() / 8)) {
+				return true;
+			}
+
+		} break;
+		case MouseButton::WHEEL_LEFT: {
+			if (_scroll(!p_event->is_shift_pressed(), -p_event->get_factor() / 8)) {
+				return true;
+			}
+
+		} break;
+		case MouseButton::WHEEL_RIGHT: {
+			if (_scroll(!p_event->is_shift_pressed(), p_event->get_factor() / 8)) {
+				return true;
+			}
+
+		} break;
+		default:
+			break;
+	}
+
+	return answered;
+}
+
+
+bool Tree::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
+	hovered_pos = p_motion->get_position();
+	_determine_hovered_item();
+
+	bool rtl = is_layout_rtl();
+	if (pressing_for_editor && popup_pressing_edited_item && !popup_pressing_edited_item->cells.is_empty() && (popup_pressing_edited_item->get_cell_mode(popup_pressing_edited_item_column) == TreeItem::CELL_MODE_RANGE)) {
+		// This needs to happen now, because the popup can be closed when pressing another item, and must remain the popup edited item until it actually closes.
+		popup_edited_item = popup_pressing_edited_item;
+		popup_edited_item_col = popup_pressing_edited_item_column;
+
+		popup_pressing_edited_item = nullptr;
+		popup_pressing_edited_item_column = -1;
+
+		if (!range_drag_enabled) {
+			// Range drag.
+			Vector2 cpos = p_motion->get_position();
+			if (rtl) {
+				cpos.x = get_size().width - cpos.x;
+			}
+			if (cpos.distance_to(pressing_pos) > 2) {
+				range_drag_enabled = true;
+				range_drag_capture_pos = cpos;
+				range_drag_base = popup_edited_item->get_range(popup_edited_item_col);
+				Input::get_singleton()->set_mouse_mode(Input::MouseMode::MOUSE_MODE_CAPTURED);
+			}
+		} else {
+			const TreeItem::Cell &c = popup_edited_item->cells[popup_edited_item_col];
+			float diff_y = -p_motion->get_relative().y;
+			diff_y = Math::pow(Math::abs(diff_y), 1.8f) * SIGN(diff_y);
+			diff_y *= 0.1;
+			range_drag_base = CLAMP(range_drag_base + c.step * diff_y, c.min, c.max);
+			popup_edited_item->set_range(popup_edited_item_col, range_drag_base);
+			item_edited(popup_edited_item_col, popup_edited_item);
+		}
+	}
+
+	if (drag_touching && !drag_touching_deaccel) {
+		drag_accum -= p_motion->get_relative().y;
+		v_scroll->set_value(drag_from + drag_accum);
+		drag_speed = -p_motion->get_velocity().y;
+	}
+
+	return range_drag_enabled || (drag_touching && !drag_touching_deaccel); // the range-drag stream and the touch-scroll stream claim themselves; a bare hover claims nothing (MR15)
+}
+
+
+void Tree::cancel_hold() {
+	if (range_drag_enabled) {
+		range_drag_enabled = false;
+		Input::get_singleton()->set_mouse_mode(Input::MouseMode::MOUSE_MODE_VISIBLE);
+		warp_mouse(range_drag_capture_pos);
+	}
+
+	pressing_for_editor = false;
+	popup_pressing_edited_item = nullptr;
+	popup_pressing_edited_item_column = -1;
+	single_select_defer = nullptr; // a canceled hold completes nothing: no deferred select, no item activate, no editor open
+	range_click_timer->stop();
+
+	if (drag_touching) {
+		set_process_internal(false);
+		drag_touching_deaccel = false;
+		drag_touching = false;
+		drag_speed = 0;
+		drag_from = 0;
+	}
+
+	cache.click_type = Cache::CLICK_NONE;
+	cache.click_index = -1;
+	cache.click_id = -1;
+	cache.click_item = nullptr;
+	cache.click_column = 0;
+	queue_redraw();
+}
+// @KESH_CHANGE - END
+
+
 void Tree::gui_input(const Ref<InputEvent> &p_event) {
 	ERR_FAIL_COND(p_event.is_null());
 
@@ -4210,276 +4542,9 @@ void Tree::gui_input(const Ref<InputEvent> &p_event) {
 		}
 	}
 
-	Ref<InputEventMouseMotion> mm = p_event;
-	if (mm.is_valid()) {
-		hovered_pos = mm->get_position();
-		_determine_hovered_item();
+	// CODE REMOVED: the mouse motion body from gui_input - the streams answer through on_motion now.
 
-		bool rtl = is_layout_rtl();
-		if (pressing_for_editor && popup_pressing_edited_item && !popup_pressing_edited_item->cells.is_empty() && (popup_pressing_edited_item->get_cell_mode(popup_pressing_edited_item_column) == TreeItem::CELL_MODE_RANGE)) {
-			// This needs to happen now, because the popup can be closed when pressing another item, and must remain the popup edited item until it actually closes.
-			popup_edited_item = popup_pressing_edited_item;
-			popup_edited_item_col = popup_pressing_edited_item_column;
-
-			popup_pressing_edited_item = nullptr;
-			popup_pressing_edited_item_column = -1;
-
-			if (!range_drag_enabled) {
-				// Range drag.
-				Vector2 cpos = mm->get_position();
-				if (rtl) {
-					cpos.x = get_size().width - cpos.x;
-				}
-				if (cpos.distance_to(pressing_pos) > 2) {
-					range_drag_enabled = true;
-					range_drag_capture_pos = cpos;
-					range_drag_base = popup_edited_item->get_range(popup_edited_item_col);
-					Input::get_singleton()->set_mouse_mode(Input::MouseMode::MOUSE_MODE_CAPTURED);
-				}
-			} else {
-				const TreeItem::Cell &c = popup_edited_item->cells[popup_edited_item_col];
-				float diff_y = -mm->get_relative().y;
-				diff_y = Math::pow(Math::abs(diff_y), 1.8f) * SIGN(diff_y);
-				diff_y *= 0.1;
-				range_drag_base = CLAMP(range_drag_base + c.step * diff_y, c.min, c.max);
-				popup_edited_item->set_range(popup_edited_item_col, range_drag_base);
-				item_edited(popup_edited_item_col, popup_edited_item);
-			}
-		}
-
-		if (drag_touching && !drag_touching_deaccel) {
-			drag_accum -= mm->get_relative().y;
-			v_scroll->set_value(drag_from + drag_accum);
-			drag_speed = -mm->get_velocity().y;
-		}
-	}
-
-	Ref<InputEventMouseButton> mb = p_event;
-	if (mb.is_valid()) {
-		bool rtl = is_layout_rtl();
-
-		if (!mb->is_pressed()) {
-			if (mb->get_button_index() == MouseButton::LEFT ||
-					mb->get_button_index() == MouseButton::RIGHT) {
-				Point2 pos = mb->get_position();
-				if (rtl) {
-					pos.x = get_size().width - pos.x - 1;
-				}
-				pos -= theme_cache.panel_style->get_offset();
-				if (show_column_titles) {
-					const int title_button_height = _get_title_button_height();
-					pos.y -= title_button_height;
-
-					if (pos.y < 0 && pos.y >= -title_button_height) {
-						pos.x += theme_cache.offset.x;
-						int len = 0;
-						for (int i = 0; i < columns.size(); i++) {
-							len += get_column_width(i);
-							if (pos.x < static_cast<real_t>(len)) {
-								emit_signal(SNAME("column_title_clicked"), i, mb->get_button_index());
-								break;
-							}
-						}
-					}
-				}
-			}
-
-			if (mb->get_button_index() == MouseButton::LEFT) {
-				if (single_select_defer) {
-					select_single_item(single_select_defer, root, single_select_defer_column);
-					single_select_defer = nullptr;
-				}
-
-				range_click_timer->stop();
-
-				if (pressing_for_editor) {
-					if (range_drag_enabled) {
-						range_drag_enabled = false;
-						Input::get_singleton()->set_mouse_mode(Input::MouseMode::MOUSE_MODE_VISIBLE);
-						warp_mouse(range_drag_capture_pos);
-					} else {
-						Rect2 rect = _get_item_focus_rect(get_selected());
-						Point2 mpos = mb->get_position();
-						int icon_size_x = 0;
-						Ref<Texture2D> icon = get_selected()->get_icon(selected_col);
-						if (icon.is_valid()) {
-							icon_size_x = _get_cell_icon_size(get_selected()->cells[selected_col]).x;
-						}
-						// Icon is treated as if it is outside of the rect so that double clicking on it will emit the `item_icon_double_clicked` signal.
-						if (rtl) {
-							mpos.x = get_size().width - (mpos.x + icon_size_x);
-						} else {
-							mpos.x -= icon_size_x;
-						}
-						if (rect.has_point(mpos)) {
-							if (!edit_selected()) {
-								emit_signal(SNAME("item_icon_double_clicked"));
-							}
-						} else {
-							emit_signal(SNAME("item_icon_double_clicked"));
-						}
-					}
-					pressing_for_editor = false;
-				}
-
-				if (drag_touching) {
-					if (drag_speed == 0) {
-						drag_touching_deaccel = false;
-						drag_touching = false;
-						set_process_internal(false);
-					} else {
-						drag_touching_deaccel = true;
-					}
-				}
-			}
-
-			if (cache.click_type == Cache::CLICK_BUTTON && cache.click_item != nullptr) {
-				// Make sure the reference is current in case TreeItems is reconstructed.
-				cache.click_item = get_item_at_position(cache.click_pos);
-
-				// Only emit the event if the click is still within the button rect.
-				TreeItem *current_item;
-				int current_column, current_index, current_section;
-				_find_button_at_pos(mb->get_position(), current_item, current_column, current_index, current_section);
-				if (current_item == cache.click_item && current_column == cache.click_column && current_index == cache.click_index) {
-					emit_signal("button_clicked", cache.click_item, cache.click_column, cache.click_id, mb->get_button_index());
-				}
-			}
-
-			cache.click_type = Cache::CLICK_NONE;
-			cache.click_index = -1;
-			cache.click_id = -1;
-			cache.click_item = nullptr;
-			cache.click_column = 0;
-			queue_redraw();
-			return;
-		}
-
-		if (range_drag_enabled) {
-			return;
-		}
-
-		switch (mb->get_button_index()) {
-			case MouseButton::RIGHT:
-			case MouseButton::LEFT: {
-				Ref<StyleBox> bg = theme_cache.panel_style;
-
-				Point2 pos = mb->get_position();
-				if (rtl) {
-					pos.x = get_size().width - pos.x - 1;
-				}
-				pos -= bg->get_offset();
-				cache.click_type = Cache::CLICK_NONE;
-				if (show_column_titles) {
-					const int title_button_height = _get_title_button_height();
-					pos.y -= title_button_height;
-
-					if (pos.y < 0 && pos.y >= -title_button_height) {
-						pos.x += theme_cache.offset.x;
-						int len = 0;
-						for (int i = 0; i < columns.size(); i++) {
-							len += get_column_width(i);
-							if (pos.x < static_cast<real_t>(len)) {
-								cache.click_type = Cache::CLICK_TITLE;
-								cache.click_index = i;
-								queue_redraw();
-								break;
-							}
-						}
-						break;
-					}
-				}
-
-				if (!root || (!root->get_first_child() && hide_root)) {
-					emit_signal(SNAME("empty_clicked"), get_local_mouse_position(), mb->get_button_index());
-					break;
-				}
-
-				click_handled = false;
-				pressing_for_editor = false;
-				propagate_mouse_activated = false;
-
-				Size2 limit = _get_content_rect().size;
-				limit.width += theme_cache.offset.width;
-
-				cache.rtl = is_layout_rtl();
-				blocked++;
-				propagate_mouse_event(pos + theme_cache.offset, 0, 0, limit, mb->is_double_click(), root, mb->get_button_index(), mb);
-				blocked--;
-
-				if (pressing_for_editor) {
-					pressing_pos = mb->get_position();
-					if (rtl) {
-						pressing_pos.x = get_size().width - pressing_pos.x;
-					}
-				} else if (mb->is_double_click() && cache.click_type != Cache::CLICK_BUTTON && get_item_at_position(mb->get_position()) != nullptr) {
-					emit_signal(SNAME("item_icon_double_clicked"));
-				}
-
-				if (mb->get_button_index() == MouseButton::RIGHT) {
-					break;
-				}
-
-				if (drag_touching) {
-					set_process_internal(false);
-					drag_touching_deaccel = false;
-					drag_touching = false;
-					drag_speed = 0;
-					drag_from = 0;
-				}
-
-				if (!click_handled) {
-					drag_speed = 0;
-					drag_accum = 0;
-					drag_from = v_scroll->get_value();
-
-					drag_touching = using_native_touch && DisplayServer::get_singleton()->is_touchscreen_available();
-					drag_touching_deaccel = false;
-					if (drag_touching) {
-						set_process_internal(true);
-					}
-
-					if (mb->get_button_index() == MouseButton::LEFT) {
-						if (get_item_at_position(mb->get_position()) == nullptr && !mb->is_shift_pressed() && !mb->is_command_or_control_pressed()) {
-							emit_signal(SNAME("nothing_selected"));
-						}
-					}
-				}
-
-				if (propagate_mouse_activated) {
-					emit_signal(SNAME("item_activated"));
-					propagate_mouse_activated = false;
-				}
-
-			} break;
-			case MouseButton::WHEEL_UP: {
-				if (_scroll(mb->is_shift_pressed(), -mb->get_factor() / 8)) {
-					accept_event();
-				}
-
-			} break;
-			case MouseButton::WHEEL_DOWN: {
-				if (_scroll(mb->is_shift_pressed(), mb->get_factor() / 8)) {
-					accept_event();
-				}
-
-			} break;
-			case MouseButton::WHEEL_LEFT: {
-				if (_scroll(!mb->is_shift_pressed(), -mb->get_factor() / 8)) {
-					accept_event();
-				}
-
-			} break;
-			case MouseButton::WHEEL_RIGHT: {
-				if (_scroll(!mb->is_shift_pressed(), mb->get_factor() / 8)) {
-					accept_event();
-				}
-
-			} break;
-			default:
-				break;
-		}
-	}
+	// CODE REMOVED: the mouse button body from gui_input - the tree's clicks answer through on_event now.
 
 	Ref<InputEventPanGesture> pan_gesture = p_event;
 	if (pan_gesture.is_valid()) {

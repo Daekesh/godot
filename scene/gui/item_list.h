@@ -229,6 +229,12 @@ public:
 
 	virtual void gui_input(const Ref<InputEvent> &p_event) override;
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the list answers raw mouse through the responders; its deferred-select hold answers the exclusive-arrival cancel (Phase C, spec input-mouse MR8)
+	virtual bool on_event(const Ref<InputEventMouseButton> &p_event) override;
+	virtual bool on_motion(const Ref<InputEventMouseMotion> &p_motion) override;
+	void cancel_hold() override;
+// @KESH_CHANGE - END
+
 	int add_item(const String &p_item, const Ref<Texture2D> &p_texture = Ref<Texture2D>(), bool p_selectable = true);
 	int add_icon_item(const Ref<Texture2D> &p_item, bool p_selectable = true);
 

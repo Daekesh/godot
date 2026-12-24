@@ -482,5 +482,10 @@ public:
 
 	virtual RID get_focused_accessibility_element() const override;
 	virtual void gui_input(const Ref<InputEvent> &p_event) override;
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the item area's face keeps the menu's clicks inside the open menu (Phase C, spec input-mouse MR8/MR15)
+	virtual bool on_event(const Ref<InputEventMouseButton> &p_event) override;
+// @KESH_CHANGE - END
+
 	virtual String get_tooltip(const Point2 &p_pos) const override;
 };

@@ -99,6 +99,12 @@ protected:
 public:
 	virtual Size2 get_minimum_size() const override;
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the slider answers raw mouse through the responders; its hold answers the exclusive-arrival cancel (Phase C, spec input-mouse MR8)
+	virtual bool on_event(const Ref<InputEventMouseButton> &p_event) override;
+	virtual bool on_motion(const Ref<InputEventMouseMotion> &p_motion) override;
+	void cancel_hold() override;
+// @KESH_CHANGE - END
+
 	void set_custom_step(double p_custom_step);
 	double get_custom_step() const;
 

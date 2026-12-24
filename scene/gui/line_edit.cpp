@@ -463,235 +463,252 @@ void LineEdit::unhandled_key_input(const Ref<InputEvent> &p_event) {
 	}
 }
 
-void LineEdit::gui_input(const Ref<InputEvent> &p_event) {
-	ERR_FAIL_COND(p_event.is_null());
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the responder silos (Phase C, spec input-mouse MR8/MR15): the field keeps its clicks at both edges (upstream's own law that a text field keeps its clicks), the selection drag claims its motion stream through on_motion, and the exclusive arrival ends the creation via cancel_hold
+bool LineEdit::on_event(const Ref<InputEventMouseButton> &p_event) {
+	if (p_event->is_pressed() && p_event->get_button_index() == MouseButton::RIGHT) {
+		apply_ime();
 
-	Ref<InputEventMouseButton> b = p_event;
-
-	if (b.is_valid()) {
-		if (b->is_pressed() && b->get_button_index() == MouseButton::RIGHT) {
-			apply_ime();
-
-			if (editable && !selection.enabled) {
-				set_caret_at_pixel_pos(b->get_position().x);
-			}
-
-			if (context_menu_enabled) {
-				_update_context_menu();
-				menu->set_position(get_screen_transform().xform(get_local_mouse_position()));
-				menu->reset_size();
-				menu->popup();
-			}
-
-			if (editable && !editing) {
-				edit(true);
-				emit_signal(SNAME("editing_toggled"), true);
-			}
-
-			accept_event();
-			return;
+		if (editable && !selection.enabled) {
+			set_caret_at_pixel_pos(p_event->get_position().x);
 		}
 
-		if (editable && is_middle_mouse_paste_enabled() && b->is_pressed() && b->get_button_index() == MouseButton::MIDDLE && DisplayServer::get_singleton()->has_feature(DisplayServerEnums::FEATURE_CLIPBOARD_PRIMARY)) {
-			apply_ime();
-
-			String paste_buffer = DisplayServer::get_singleton()->clipboard_get_primary().strip_escapes();
-
-			deselect();
-			set_caret_at_pixel_pos(b->get_position().x);
-
-			if (!editing) {
-				edit(true);
-				emit_signal(SNAME("editing_toggled"), true);
-			}
-
-			if (!paste_buffer.is_empty()) {
-				insert_text_at_caret(paste_buffer);
-
-				if (!text_changed_dirty) {
-					if (is_inside_tree()) {
-						callable_mp(this, &LineEdit::_text_changed).call_deferred();
-					}
-					text_changed_dirty = true;
-				}
-			}
-			accept_event();
-			return;
+		if (context_menu_enabled) {
+			_update_context_menu();
+			menu->set_position(get_screen_transform().xform(get_local_mouse_position()));
+			menu->reset_size();
+			menu->popup();
 		}
 
-		if (b->get_button_index() != MouseButton::LEFT) {
-			return;
+		if (editable && !editing) {
+			edit(true);
+			emit_signal(SNAME("editing_toggled"), true);
 		}
 
-		if (editing) {
-			_reset_caret_blink_timer();
-		}
-
-		if (b->is_pressed()) {
-			apply_ime();
-
-			accept_event(); // Don't pass event further when clicked on text field.
-			if (editable && !text.is_empty() && _is_over_clear_button(b->get_position())) {
-				clear_button_status.press_attempt = true;
-				clear_button_status.pressing_inside = true;
-				queue_redraw();
-				return;
-			}
-
-			if (b->is_shift_pressed()) {
-				shift_selection_check_pre(true);
-			}
-
-			set_caret_at_pixel_pos(b->get_position().x);
-			play_theme_sound(theme_cache.caret_moved_sound);
-
-			if (b->is_shift_pressed()) {
-				selection_fill_at_caret();
-				selection.creating = true;
-
-			} else {
-				if (selecting_enabled && !text.is_empty()) {
-					const int triple_click_timeout = 600;
-					const int triple_click_tolerance = 5;
-					const bool is_triple_click = !b->is_double_click() && (OS::get_singleton()->get_ticks_msec() - last_dblclk) < triple_click_timeout && b->get_position().distance_to(last_dblclk_pos) < triple_click_tolerance;
-
-					if (is_triple_click) {
-						// Triple-click select all.
-						selection.enabled = true;
-						selection.begin = 0;
-						selection.end = text.length();
-						selection.double_click = true;
-						last_dblclk = 0;
-						set_caret_column(selection.begin);
-						if (!pass && DisplayServer::get_singleton()->has_feature(DisplayServerEnums::FEATURE_CLIPBOARD_PRIMARY)) {
-							DisplayServer::get_singleton()->clipboard_set_primary(text);
-						}
-						queue_accessibility_update();
-					} else if (b->is_double_click()) {
-						// Double-click select word.
-						last_dblclk = OS::get_singleton()->get_ticks_msec();
-						last_dblclk_pos = b->get_position();
-						PackedInt32Array words = TS->shaped_text_get_word_breaks(text_rid);
-						for (int i = 0; i < words.size(); i = i + 2) {
-							if (words[i] <= caret_column && words[i + 1] >= caret_column) {
-								selection.enabled = true;
-								selection.begin = words[i];
-								selection.end = words[i + 1];
-								selection.double_click = true;
-								selection.creating = true;
-								selection.start_column = caret_column;
-								set_caret_column(selection.end);
-								queue_accessibility_update();
-								break;
-							}
-						}
-						if (!pass && DisplayServer::get_singleton()->has_feature(DisplayServerEnums::FEATURE_CLIPBOARD_PRIMARY)) {
-							DisplayServer::get_singleton()->clipboard_set_primary(get_selected_text());
-						}
-					}
-				}
-
-				selection.drag_attempt = false;
-				if (!selection.double_click) {
-					bool is_inside_sel = selection.enabled && caret_column >= selection.begin && caret_column <= selection.end;
-					if (!pass && drag_and_drop_selection_enabled && is_inside_sel) {
-						selection.drag_attempt = true;
-					} else {
-						deselect();
-						selection.start_column = caret_column;
-						selection.creating = true;
-					}
-				}
-			}
-
-			if (editable && !editing) {
-				edit(true);
-				emit_signal(SNAME("editing_toggled"), true);
-				return;
-			}
-
-		} else {
-			if (selection.enabled && !pass && b->get_button_index() == MouseButton::LEFT && DisplayServer::get_singleton()->has_feature(DisplayServerEnums::FEATURE_CLIPBOARD_PRIMARY)) {
-				DisplayServer::get_singleton()->clipboard_set_primary(get_selected_text());
-			}
-			if (editable && !text.is_empty() && clear_button_enabled) {
-				bool press_attempt = clear_button_status.press_attempt;
-				clear_button_status.press_attempt = false;
-				if (press_attempt && clear_button_status.pressing_inside && _is_over_clear_button(b->get_position())) {
-					clear();
-					return;
-				}
-			}
-
-			if ((!selection.creating) && (!selection.double_click)) {
-				deselect();
-			}
-			selection.creating = false;
-			selection.double_click = false;
-			if (!drag_action) {
-				selection.drag_attempt = false;
-			}
-
-			if (pending_select_all_on_focus) {
-				select_all();
-				pending_select_all_on_focus = false;
-			}
-
-			if (editable) {
-				show_virtual_keyboard();
-			}
-		}
-
-		queue_redraw();
-		return;
+		return true; // the menu and the caret jump are the field's own answers (upstream's own accept, carried over)
 	}
 
-	Ref<InputEventMouseMotion> m = p_event;
+	if (editable && is_middle_mouse_paste_enabled() && p_event->is_pressed() && p_event->get_button_index() == MouseButton::MIDDLE && DisplayServer::get_singleton()->has_feature(DisplayServerEnums::FEATURE_CLIPBOARD_PRIMARY)) {
+		apply_ime();
 
-	if (m.is_valid()) {
-		if (editable && !text.is_empty() && clear_button_enabled) {
-			bool last_press_inside = clear_button_status.pressing_inside;
-			clear_button_status.pressing_inside = clear_button_status.press_attempt && _is_over_clear_button(m->get_position());
-			if (last_press_inside != clear_button_status.pressing_inside) {
-				queue_redraw();
-			}
+		String paste_buffer = DisplayServer::get_singleton()->clipboard_get_primary().strip_escapes();
+
+		deselect();
+		set_caret_at_pixel_pos(p_event->get_position().x);
+
+		if (!editing) {
+			edit(true);
+			emit_signal(SNAME("editing_toggled"), true);
 		}
 
-		if (m->get_button_mask().has_flag(MouseButtonMask::LEFT)) {
-			if (selection.creating) {
-				set_caret_at_pixel_pos(m->get_position().x);
-				selection_fill_at_caret();
+		if (!paste_buffer.is_empty()) {
+			insert_text_at_caret(paste_buffer);
 
-				if (selection.double_click) {
-					// Expand selection to whole words.
+			if (!text_changed_dirty) {
+				if (is_inside_tree()) {
+					callable_mp(this, &LineEdit::_text_changed).call_deferred();
+				}
+				text_changed_dirty = true;
+			}
+		}
+		return true; // the primary-clipboard paste is the field's answer
+	}
 
+	if (p_event->get_button_index() != MouseButton::LEFT) {
+		return false; // a code the field never speaks
+	}
+
+	if (editing) {
+		_reset_caret_blink_timer();
+	}
+
+	if (p_event->is_pressed()) {
+		apply_ime();
+
+		if (editable && !text.is_empty() && _is_over_clear_button(p_event->get_position())) {
+			clear_button_status.press_attempt = true;
+			clear_button_status.pressing_inside = true;
+			queue_redraw();
+			return true; // a text field keeps its clicks (upstream's own law, carried over from the door's accept_event)
+		}
+
+		if (p_event->is_shift_pressed()) {
+			shift_selection_check_pre(true);
+		}
+
+		set_caret_at_pixel_pos(p_event->get_position().x);
+		play_theme_sound(theme_cache.caret_moved_sound);
+
+		if (p_event->is_shift_pressed()) {
+			selection_fill_at_caret();
+			selection.creating = true;
+
+		} else {
+			if (selecting_enabled && !text.is_empty()) {
+				const int triple_click_timeout = 600;
+				const int triple_click_tolerance = 5;
+				const bool is_triple_click = !p_event->is_double_click() && (OS::get_singleton()->get_ticks_msec() - last_dblclk) < triple_click_timeout && p_event->get_position().distance_to(last_dblclk_pos) < triple_click_tolerance;
+
+				if (is_triple_click) {
+					// Triple-click select all.
+					selection.enabled = true;
+					selection.begin = 0;
+					selection.end = text.length();
+					selection.double_click = true;
+					last_dblclk = 0;
+					set_caret_column(selection.begin);
+					if (!pass && DisplayServer::get_singleton()->has_feature(DisplayServerEnums::FEATURE_CLIPBOARD_PRIMARY)) {
+						DisplayServer::get_singleton()->clipboard_set_primary(text);
+					}
+					queue_accessibility_update();
+				} else if (p_event->is_double_click()) {
+					// Double-click select word.
+					last_dblclk = OS::get_singleton()->get_ticks_msec();
+					last_dblclk_pos = p_event->get_position();
 					PackedInt32Array words = TS->shaped_text_get_word_breaks(text_rid);
 					for (int i = 0; i < words.size(); i = i + 2) {
-						if (words[i] <= selection.begin && words[i + 1] >= selection.begin) {
-							selection.begin = words[i];
-						}
-						if (words[i] <= selection.end && words[i + 1] >= selection.end) {
-							selection.end = words[i + 1];
+						if (words[i] <= caret_column && words[i + 1] >= caret_column) {
 							selection.enabled = true;
+							selection.begin = words[i];
+							selection.end = words[i + 1];
+							selection.double_click = true;
+							selection.creating = true;
+							selection.start_column = caret_column;
+							set_caret_column(selection.end);
+							queue_accessibility_update();
 							break;
 						}
 					}
-					if (caret_column < selection.start_column) {
-						set_caret_column(selection.begin);
-					} else {
-						set_caret_column(selection.end);
+					if (!pass && DisplayServer::get_singleton()->has_feature(DisplayServerEnums::FEATURE_CLIPBOARD_PRIMARY)) {
+						DisplayServer::get_singleton()->clipboard_set_primary(get_selected_text());
 					}
+				}
+			}
+
+			selection.drag_attempt = false;
+			if (!selection.double_click) {
+				bool is_inside_sel = selection.enabled && caret_column >= selection.begin && caret_column <= selection.end;
+				if (!pass && drag_and_drop_selection_enabled && is_inside_sel) {
+					selection.drag_attempt = true;
+				} else {
+					deselect();
+					selection.start_column = caret_column;
+					selection.creating = true;
 				}
 			}
 		}
 
-		if (drag_action && can_drop_data(m->get_position(), get_viewport()->gui_get_drag_data())) {
-			drag_caret_force_displayed = true;
-			set_caret_at_pixel_pos(m->get_position().x);
+		if (editable && !editing) {
+			edit(true);
+			emit_signal(SNAME("editing_toggled"), true);
+			return true;
 		}
 
-		return;
+		queue_redraw();
+		return true; // the press landed in the field: the field keeps it
 	}
+
+	if (selection.enabled && !pass && p_event->get_button_index() == MouseButton::LEFT && DisplayServer::get_singleton()->has_feature(DisplayServerEnums::FEATURE_CLIPBOARD_PRIMARY)) {
+		DisplayServer::get_singleton()->clipboard_set_primary(get_selected_text());
+	}
+	if (editable && !text.is_empty() && clear_button_enabled) {
+		bool press_attempt = clear_button_status.press_attempt;
+		clear_button_status.press_attempt = false;
+		if (press_attempt && clear_button_status.pressing_inside && _is_over_clear_button(p_event->get_position())) {
+			clear();
+			return true;
+		}
+	}
+
+	if ((!selection.creating) && (!selection.double_click)) {
+		deselect();
+	}
+	selection.creating = false;
+	selection.double_click = false;
+	if (!drag_action) {
+		selection.drag_attempt = false;
+	}
+
+	if (pending_select_all_on_focus) {
+		select_all();
+		pending_select_all_on_focus = false;
+	}
+
+	if (editable) {
+		show_virtual_keyboard();
+	}
+
+	queue_redraw();
+	return true; // the release closes the field's own press: the gesture tail
+}
+
+bool LineEdit::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
+	if (editable && !text.is_empty() && clear_button_enabled) {
+		bool last_press_inside = clear_button_status.pressing_inside;
+		clear_button_status.pressing_inside = clear_button_status.press_attempt && _is_over_clear_button(p_motion->get_position());
+		if (last_press_inside != clear_button_status.pressing_inside) {
+			queue_redraw();
+		}
+	}
+
+	const bool holding = p_motion->get_button_mask().has_flag(MouseButtonMask::LEFT);
+
+	if (holding) {
+		if (selection.creating) {
+			set_caret_at_pixel_pos(p_motion->get_position().x);
+			selection_fill_at_caret();
+
+			if (selection.double_click) {
+				// Expand selection to whole words.
+
+				PackedInt32Array words = TS->shaped_text_get_word_breaks(text_rid);
+				for (int i = 0; i < words.size(); i = i + 2) {
+					if (words[i] <= selection.begin && words[i + 1] >= selection.begin) {
+						selection.begin = words[i];
+					}
+					if (words[i] <= selection.end && words[i + 1] >= selection.end) {
+						selection.end = words[i + 1];
+						selection.enabled = true;
+						break;
+					}
+				}
+				if (caret_column < selection.start_column) {
+					set_caret_column(selection.begin);
+				} else {
+					set_caret_column(selection.end);
+				}
+			}
+		}
+	}
+
+	if (drag_action && can_drop_data(p_motion->get_position(), get_viewport()->gui_get_drag_data())) {
+		drag_caret_force_displayed = true;
+		set_caret_at_pixel_pos(p_motion->get_position().x);
+	}
+
+	return holding && selection.creating; // the selection drag owns its stream; a bare hover claims nothing (MR15)
+}
+
+void LineEdit::cancel_hold() {
+	clear_button_status.press_attempt = false;
+	clear_button_status.pressing_inside = false;
+
+	if (selection.creating && !selection.double_click) {
+		deselect(); // a canceled creation selects nothing, as a release outside the field would
+	}
+
+	selection.creating = false;
+	selection.double_click = false;
+	selection.drag_attempt = false;
+}
+// @KESH_CHANGE - END
+
+
+void LineEdit::gui_input(const Ref<InputEvent> &p_event) {
+	ERR_FAIL_COND(p_event.is_null());
+
+	// CODE REMOVED: the mouse button body from gui_input - the field's clicks answer through on_event now.
+
+	// CODE REMOVED: the mouse motion body from gui_input - the selection stream answers through on_motion now.
 
 	if (editable && !editing && p_event->is_action_pressed("ui_text_submit", false)) {
 		edit();

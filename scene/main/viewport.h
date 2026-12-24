@@ -514,6 +514,7 @@ private:
 	void _gui_cancel_tooltip();
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: tooltip dwell producer (spec input-mouse MR4)
 	void _gui_update_tooltip_dwell(Control *p_over); // engine-internal: keys the dwell timer on the tooltip owner's identity, not the hover leaf
+	void _update_mouse_cursor_shape(Control *p_over); // engine-internal: resolves the cursor shape from the hover chain and hands it to the DisplayServer
 // @KESH_CHANGE - END
 	void _gui_show_tooltip();
 	void _gui_show_tooltip_at(const Point2i &p_pos);

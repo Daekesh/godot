@@ -1761,6 +1761,50 @@ void Viewport::_gui_update_tooltip_dwell(Control *p_over) {
 }
 // @KESH_CHANGE - END
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the hover cursor law, re-homed to hover truth (spec input-mouse; Window::update_mouse_cursor_state promised its return with the lane rebuild). The pairing holder keeps its shape while a button is held, the walk stops at the first non-ARROW shape, a STOP filter or a top-level, and a SubViewportContainer defers to the inner Viewport's own hop. The drag CAN_DROP/FORBIDDEN override retires with the DnD slice.
+void Viewport::_update_mouse_cursor_shape(Control *p_over) {
+	Control *over = gui.mouse_focus != nullptr ? gui.mouse_focus : p_over;
+
+	DisplayServerEnums::CursorShape ds_cursor_shape = (DisplayServerEnums::CursorShape)Input::get_singleton()->get_default_cursor_shape();
+
+	if (over) {
+		const Vector2 pos = over->get_global_transform_with_canvas().affine_inverse().xform(gui.last_mouse_pos);
+
+		Control::CursorShape cursor_shape = Control::CURSOR_ARROW;
+		Control *c = over;
+		Vector2 cpos = pos;
+		while (c) {
+			if (!gui.mouse_focus_mask.is_empty() || c->has_point(cpos)) {
+				cursor_shape = c->get_cursor_shape(cpos);
+			} else {
+				cursor_shape = Control::CURSOR_ARROW;
+			}
+
+			cpos = c->get_transform().xform(cpos);
+			if (cursor_shape != Control::CURSOR_ARROW) {
+				break;
+			}
+			if (c->get_mouse_filter_with_override() == Control::MOUSE_FILTER_STOP) {
+				break;
+			}
+			if (c->is_set_as_top_level()) {
+				break;
+			}
+			c = c->get_parent_control();
+		}
+
+		ds_cursor_shape = (DisplayServerEnums::CursorShape)cursor_shape;
+	}
+
+	Viewport *section_root = get_section_root_viewport();
+	const bool over_container = Object::cast_to<SubViewportContainer>(over) != nullptr;
+	if (DisplayServer::get_singleton()->has_feature(DisplayServerEnums::FEATURE_CURSOR_SHAPE) && (gui.dragging || (!section_root->gui.global_dragging && !over_container))) {
+		// While a drag lives, only the viewport that started it speaks (monolith law); over a container the inner Viewport owns the shape.
+		DisplayServer::get_singleton()->cursor_set_shape(ds_cursor_shape);
+	}
+}
+// @KESH_CHANGE - END
+
 void Viewport::cancel_tooltip() {
 	_gui_cancel_tooltip();
 }
@@ -2881,8 +2925,9 @@ void Viewport::_update_mouse_over(Vector2 p_pos) {
 		}
 	}
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the tooltip dwell rides hover truth - event motion and the frame tick both land here (spec input-mouse MR4)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the tooltip dwell and the cursor shape ride hover truth - event motion and the frame tick both land here, and the subwindow recursion above makes the frontmost tower the last writer (spec input-mouse MR4)
 	_gui_update_tooltip_dwell(over);
+	_update_mouse_cursor_shape(over);
 // @KESH_CHANGE - END
 
 	if (over) {
@@ -3037,7 +3082,12 @@ void Viewport::push_input(RequiredParam<InputEvent> p_event, bool p_local_coords
 	if (_is_routing_game_input()) {
 		if (Object::cast_to<Window>(this) == nullptr) {
 			event_count++;
-			return; // round #7, R53: a Viewport under a Window holds no dispatch of its own - the chain's hand-off calls its focus-path callee directly, nothing else feeds it - and the legacy lanes stay dead on it
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: a forwarded feed is the chain's hand-off generalized past the carrier widget - SubViewportContainer feeds its inner Viewport's tower directly (4.8 forwarding law), so a fed non-Window Viewport answers with the focus path's callee. R53 holds: it never opens a pass of its own.
+			if (routing_focus_path(ev)) {
+				set_input_as_handled();
+			}
+			return;
+// @KESH_CHANGE - END
 		}
 		if (!ev->is_pass_head_run()) {
 			if (Input::get_singleton()->dispatch_routing_pass(ev, get_window())) { // raw pushes are doors onto the central pass
@@ -3603,6 +3653,33 @@ bool Viewport::_focus_path_mouse_lane(const Ref<InputEvent> &p_event) {
 
 bool Viewport::_mouse_lane_tower(const Ref<InputEvent> &p_event, const Point2 &p_mpos) {
 	const Ref<InputEventMouseButton> button = p_event;
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the pointer leg's class door - the tower's class answers raw mouse before its widgets do, the action leg's door order carried over (Phase C, spec input-mouse MR8). PopupMenu's item law and the shadow-close law live on the class door: the monolith's sub-window push carried pointer events to the tower's window, and only this door restores that hearing. The event speaks this tower's language, so the door gets a copy localized into it; the mark is the answer, and a release the class answers retires its pairing flag, since the lane's release branch never runs behind it. The pass carrier of an OS event skips: _window_event already spoke to the carrier's own door
+	Window *window = Object::cast_to<Window>(this);
+	const Ref<InputEventMouse> pointer = p_event;
+	const Ref<InputEventScreenTouch> screen_touch = p_event;
+	const bool native_door_ran = p_event->is_from_device() && p_event->get_pass_carrier() == get_instance_id();
+	if (window != nullptr && !native_door_ran && (pointer.is_valid() || screen_touch.is_valid())) {
+		const Point2 from = pointer.is_valid() ? pointer->get_position() : screen_touch->get_position();
+		Ref<InputEvent> tower_event = p_event->xformed_by(Transform2D(Vector2(1, 0), Vector2(0, 1), p_mpos - from));
+		Ref<InputEventMouse> tower_mouse = tower_event;
+		if (tower_mouse.is_valid()) {
+			tower_mouse->set_global_position(xform_position_viewport_to_screen(p_mpos)); // xformed_by leaves the global position to the caller
+		}
+		local_input_handled = false; // a script dispatch carries no pass-head reset
+		window->_input_from_window(tower_event);
+		if (local_input_handled) {
+			if (button.is_valid() && !button->is_pressed()) {
+				const MouseButtonMask code = mouse_button_to_mask(button->get_button_index());
+				gui.mouse_focus_mask.clear_flag(code); // a stale flag would fake a held button past the class's answer
+				if (gui.mouse_focus_mask.is_empty()) {
+					gui.mouse_focus = nullptr;
+				}
+			}
+			return true; // the class's answer is the consumption
+		}
+	}
+// @KESH_CHANGE - END
 
 	bool relatch = false;
 	bool second_button = false;

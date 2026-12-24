@@ -43,12 +43,10 @@ void ScrollBar::set_can_focus_by_default(bool p_can_focus) {
 	focus_by_default = p_can_focus;
 }
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the raw-mouse reactions moved to the on_event/on_motion silos; the door keeps the pan gesture (neither button nor motion) and the key verbs, where the action leg offers them (Phase C, owner ruling 2026-12-24)
+// CODE REMOVED: the button and motion bodies from gui_input - they answer through ScrollBar::on_event/on_motion now, the answer being the consumption (spec input-mouse MR5/MR15 via MR8).
 void ScrollBar::gui_input(const Ref<InputEvent> &p_event) {
 	ERR_FAIL_COND(p_event.is_null());
-
-	Ref<InputEventMouseMotion> m = p_event;
-
-	Ref<InputEventMouseButton> b = p_event;
 
 	Ref<InputEventPanGesture> pg = p_event;
 
@@ -81,175 +79,6 @@ void ScrollBar::gui_input(const Ref<InputEvent> &p_event) {
 		}
 	}
 
-	if (b.is_valid()) {
-		accept_event();
-
-		if (b->get_button_index() == MouseButton::WHEEL_DOWN && b->is_pressed()) {
-			double change = ((get_page() != 0.0) ? get_page() / PAGE_DIVISOR : (get_max() - get_min()) / 16.0) * b->get_factor();
-			const double previous_value = get_value();
-			scroll(MAX(change, get_step()));
-			// If the value didn't change as a result of the scroll operation,
-			// assume we were at the end of the scrollbar already.
-			play_theme_sound(Math::is_equal_approx(get_value(), previous_value) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
-			accept_event();
-		}
-
-		if (b->get_button_index() == MouseButton::WHEEL_UP && b->is_pressed()) {
-			double change = ((get_page() != 0.0) ? get_page() / PAGE_DIVISOR : (get_max() - get_min()) / 16.0) * b->get_factor();
-			const double previous_value = get_value();
-			scroll(-MAX(change, get_step()));
-			// If the value didn't change as a result of the scroll operation,
-			// assume we were at the beginning of the scrollbar already.
-			play_theme_sound(Math::is_equal_approx(get_value(), previous_value) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
-			accept_event();
-		}
-
-		if (b->get_button_index() != MouseButton::LEFT) {
-			return;
-		}
-
-		if (b->is_pressed()) {
-			double ofs = orientation == VERTICAL ? b->get_position().y : b->get_position().x;
-			Ref<Texture2D> decr = theme_cache.decrement_icon;
-			Ref<Texture2D> incr = theme_cache.increment_icon;
-
-			Size2 decr_size = _fit_icon_size(decr->get_size()).round();
-			Size2 incr_size = _fit_icon_size(incr->get_size()).round();
-
-			double decr_len = orientation == VERTICAL ? decr_size.height : decr_size.width;
-			double incr_len = orientation == VERTICAL ? incr_size.height : incr_size.width;
-			double grabber_ofs = get_grabber_offset();
-			double grabber_size = get_grabber_size();
-			double total = orientation == VERTICAL ? get_size().height : get_size().width;
-
-			if (ofs < decr_len) {
-				decr_active = true;
-				play_theme_sound(Math::is_equal_approx(get_value(), get_min()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
-				scroll(-(custom_step >= 0 ? custom_step : get_step()));
-				queue_redraw();
-				return;
-			}
-
-			if (ofs > total - incr_len) {
-				incr_active = true;
-				play_theme_sound(Math::is_equal_approx(get_value(), get_max()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
-				scroll(custom_step >= 0 ? custom_step : get_step());
-				queue_redraw();
-				return;
-			}
-
-			ofs -= decr_len + theme_cache.scroll_style->get_margin(orientation == VERTICAL ? SIDE_TOP : SIDE_LEFT);
-
-			if (ofs < grabber_ofs) {
-				if (scrolling) {
-					target_scroll = CLAMP(target_scroll - get_page(), get_min(), get_max() - get_page());
-				} else {
-					double change = get_page() != 0.0 ? get_page() : (get_max() - get_min()) / 16.0;
-					target_scroll = CLAMP(get_value() - change, get_min(), get_max() - get_page());
-				}
-
-				play_theme_sound(theme_cache.value_changed_sound);
-
-				if (smooth_scroll_enabled) {
-					scrolling = true;
-					set_process_internal(true);
-				} else {
-					scroll_to(target_scroll);
-				}
-				return;
-			}
-
-			ofs -= grabber_ofs;
-
-			if (ofs < grabber_size) {
-				if (!drag.active) {
-					play_theme_sound(theme_cache.drag_started_sound);
-				}
-				drag.active = true;
-				drag.pos_at_click = grabber_ofs + ofs;
-				drag.value_at_click = get_as_ratio();
-				queue_redraw();
-			} else {
-				if (scrolling) {
-					target_scroll = CLAMP(target_scroll + get_page(), get_min(), get_max() - get_page());
-				} else {
-					double change = get_page() != 0.0 ? get_page() : (get_max() - get_min()) / 16.0;
-					target_scroll = CLAMP(get_value() + change, get_min(), get_max() - get_page());
-				}
-
-				play_theme_sound(theme_cache.value_changed_sound);
-
-				if (smooth_scroll_enabled) {
-					scrolling = true;
-					set_process_internal(true);
-				} else {
-					scroll_to(target_scroll);
-				}
-			}
-
-		} else {
-			incr_active = false;
-			decr_active = false;
-
-			if (drag.active) {
-				play_theme_sound(theme_cache.drag_ended_sound);
-			}
-			drag.active = false;
-			queue_redraw();
-		}
-	}
-
-	if (m.is_valid()) {
-		accept_event();
-
-		if (drag.active) {
-			double ofs = orientation == VERTICAL ? m->get_position().y : m->get_position().x;
-			Ref<Texture2D> decr = theme_cache.decrement_icon;
-			Size2 decr_size = _fit_icon_size(decr->get_size()).round();
-
-			double decr_len = orientation == VERTICAL ? decr_size.height : decr_size.width;
-			ofs -= decr_len + theme_cache.scroll_style->get_margin(orientation == VERTICAL ? SIDE_TOP : SIDE_LEFT);
-
-			double diff = (ofs - drag.pos_at_click) / get_area_size();
-
-			double prev_scroll = get_value();
-
-			set_as_ratio(drag.value_at_click + diff);
-
-			if (!Math::is_equal_approx(prev_scroll, get_value())) {
-				emit_signal(SNAME("scrolling"));
-			}
-		} else {
-			double ofs = orientation == VERTICAL ? m->get_position().y : m->get_position().x;
-			Ref<Texture2D> decr = theme_cache.decrement_icon;
-			Ref<Texture2D> incr = theme_cache.increment_icon;
-
-			Size2 decr_size = _fit_icon_size(decr->get_size()).round();
-			Size2 incr_size = _fit_icon_size(incr->get_size()).round();
-
-			double decr_len = orientation == VERTICAL ? decr_size.height : decr_size.width;
-			double incr_len = orientation == VERTICAL ? incr_size.height : incr_size.width;
-			double total = orientation == VERTICAL ? get_size().height : get_size().width;
-
-			HighlightStatus new_hilite;
-
-			if (ofs < decr_len) {
-				new_hilite = HIGHLIGHT_DECR;
-
-			} else if (ofs > total - incr_len) {
-				new_hilite = HIGHLIGHT_INCR;
-
-			} else {
-				new_hilite = HIGHLIGHT_RANGE;
-			}
-
-			if (new_hilite != highlight) {
-				highlight = new_hilite;
-				queue_redraw();
-			}
-		}
-	}
-
 	if (p_event->is_pressed()) {
 		if (p_event->is_action("ui_left", true)) {
 			if (orientation != HORIZONTAL) {
@@ -257,14 +86,14 @@ void ScrollBar::gui_input(const Ref<InputEvent> &p_event) {
 			}
 			play_theme_sound(Math::is_equal_approx(get_value(), get_min()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
 			scroll(-(custom_step >= 0 ? custom_step : get_step()));
-
+			accept_event(); // the answer is the consumption: the action leg's door reads this mark (MR14)
 		} else if (p_event->is_action("ui_right", true)) {
 			if (orientation != HORIZONTAL) {
 				return;
 			}
 			play_theme_sound(Math::is_equal_approx(get_value(), get_max()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
 			scroll(custom_step >= 0 ? custom_step : get_step());
-
+			accept_event();
 		} else if (p_event->is_action("ui_up", true)) {
 			if (orientation != VERTICAL) {
 				return;
@@ -272,24 +101,208 @@ void ScrollBar::gui_input(const Ref<InputEvent> &p_event) {
 
 			play_theme_sound(Math::is_equal_approx(get_value(), get_min()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
 			scroll(-(custom_step >= 0 ? custom_step : get_step()));
-
+			accept_event();
 		} else if (p_event->is_action("ui_down", true)) {
 			if (orientation != VERTICAL) {
 				return;
 			}
 			play_theme_sound(Math::is_equal_approx(get_value(), get_max()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
 			scroll(custom_step >= 0 ? custom_step : get_step());
-
+			accept_event();
 		} else if (p_event->is_action("ui_home", true)) {
 			play_theme_sound(Math::is_equal_approx(get_value(), get_min()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
 			scroll_to(get_min());
-
+			accept_event();
 		} else if (p_event->is_action("ui_end", true)) {
 			play_theme_sound(Math::is_equal_approx(get_value(), get_max()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
 			scroll_to(get_max());
+			accept_event();
 		}
 	}
 }
+// @KESH_CHANGE - END
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: responder silos holding the moved mouse reactions (Phase C, spec input-mouse MR8): wheel and left button answer here, the answer being the consumption; the grabber drag rides the capture stream, hover hilite walks on unanswered, and a canceled hold dies silently like BaseButton's
+bool ScrollBar::on_event(const Ref<InputEventMouseButton> &p_event) {
+	if (p_event->get_button_index() == MouseButton::WHEEL_DOWN && p_event->is_pressed()) {
+		double change = ((get_page() != 0.0) ? get_page() / PAGE_DIVISOR : (get_max() - get_min()) / 16.0) * p_event->get_factor();
+		const double previous_value = get_value();
+		scroll(MAX(change, get_step()));
+		// If the value didn't change as a result of the scroll operation,
+		// assume we were at the end of the scrollbar already.
+		play_theme_sound(Math::is_equal_approx(get_value(), previous_value) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
+		return true;
+	}
+
+	if (p_event->get_button_index() == MouseButton::WHEEL_UP && p_event->is_pressed()) {
+		double change = ((get_page() != 0.0) ? get_page() / PAGE_DIVISOR : (get_max() - get_min()) / 16.0) * p_event->get_factor();
+		const double previous_value = get_value();
+		scroll(-MAX(change, get_step()));
+		// If the value didn't change as a result of the scroll operation,
+		// assume we were at the beginning of the scrollbar already.
+		play_theme_sound(Math::is_equal_approx(get_value(), previous_value) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
+		return true;
+	}
+
+	if (p_event->get_button_index() != MouseButton::LEFT) {
+		return false; // a button the scrollbar never speaks: the walk continues behind
+	}
+
+	if (p_event->is_pressed()) {
+		double ofs = orientation == VERTICAL ? p_event->get_position().y : p_event->get_position().x;
+		Ref<Texture2D> decr = theme_cache.decrement_icon;
+		Ref<Texture2D> incr = theme_cache.increment_icon;
+
+		Size2 decr_size = _fit_icon_size(decr->get_size()).round();
+		Size2 incr_size = _fit_icon_size(incr->get_size()).round();
+
+		double decr_len = orientation == VERTICAL ? decr_size.height : decr_size.width;
+		double incr_len = orientation == VERTICAL ? incr_size.height : incr_size.width;
+		double grabber_ofs = get_grabber_offset();
+		double grabber_size = get_grabber_size();
+		double total = orientation == VERTICAL ? get_size().height : get_size().width;
+
+		if (ofs < decr_len) {
+			decr_active = true;
+			play_theme_sound(Math::is_equal_approx(get_value(), get_min()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
+			scroll(-(custom_step >= 0 ? custom_step : get_step()));
+			queue_redraw();
+			return true;
+		}
+
+		if (ofs > total - incr_len) {
+			incr_active = true;
+			play_theme_sound(Math::is_equal_approx(get_value(), get_max()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
+			scroll(custom_step >= 0 ? custom_step : get_step());
+			queue_redraw();
+			return true;
+		}
+
+		ofs -= decr_len + theme_cache.scroll_style->get_margin(orientation == VERTICAL ? SIDE_TOP : SIDE_LEFT);
+
+		if (ofs < grabber_ofs) {
+			if (scrolling) {
+				target_scroll = CLAMP(target_scroll - get_page(), get_min(), get_max() - get_page());
+			} else {
+				double change = get_page() != 0.0 ? get_page() : (get_max() - get_min()) / 16.0;
+				target_scroll = CLAMP(get_value() - change, get_min(), get_max() - get_page());
+			}
+
+			play_theme_sound(theme_cache.value_changed_sound);
+
+			if (smooth_scroll_enabled) {
+				scrolling = true;
+				set_process_internal(true);
+			} else {
+				scroll_to(target_scroll);
+			}
+			return true;
+		}
+
+		ofs -= grabber_ofs;
+
+		if (ofs < grabber_size) {
+			if (!drag.active) {
+				play_theme_sound(theme_cache.drag_started_sound);
+			}
+			drag.active = true;
+			drag.pos_at_click = grabber_ofs + ofs;
+			drag.value_at_click = get_as_ratio();
+			queue_redraw();
+		} else {
+			if (scrolling) {
+				target_scroll = CLAMP(target_scroll + get_page(), get_min(), get_max() - get_page());
+			} else {
+				double change = get_page() != 0.0 ? get_page() : (get_max() - get_min()) / 16.0;
+				target_scroll = CLAMP(get_value() + change, get_min(), get_max() - get_page());
+			}
+
+			play_theme_sound(theme_cache.value_changed_sound);
+
+			if (smooth_scroll_enabled) {
+				scrolling = true;
+				set_process_internal(true);
+			} else {
+				scroll_to(target_scroll);
+			}
+		}
+
+	} else {
+		incr_active = false;
+		decr_active = false;
+
+		if (drag.active) {
+			play_theme_sound(theme_cache.drag_ended_sound);
+		}
+		drag.active = false;
+		queue_redraw();
+	}
+
+	return true; // the scrollbar owns its left button: the press at the leaf, the release through the pairing
+}
+
+bool ScrollBar::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
+	if (drag.active) {
+		double ofs = orientation == VERTICAL ? p_motion->get_position().y : p_motion->get_position().x;
+		Ref<Texture2D> decr = theme_cache.decrement_icon;
+		Size2 decr_size = _fit_icon_size(decr->get_size()).round();
+
+		double decr_len = orientation == VERTICAL ? decr_size.height : decr_size.width;
+		ofs -= decr_len + theme_cache.scroll_style->get_margin(orientation == VERTICAL ? SIDE_TOP : SIDE_LEFT);
+
+		double diff = (ofs - drag.pos_at_click) / get_area_size();
+
+		double prev_scroll = get_value();
+
+		set_as_ratio(drag.value_at_click + diff);
+
+		if (!Math::is_equal_approx(prev_scroll, get_value())) {
+			emit_signal(SNAME("scrolling"));
+		}
+
+		return true; // the grabber rides the capture stream: the scrollbar translates the pointer wherever it goes
+	}
+
+	double ofs = orientation == VERTICAL ? p_motion->get_position().y : p_motion->get_position().x;
+	Ref<Texture2D> decr = theme_cache.decrement_icon;
+	Ref<Texture2D> incr = theme_cache.increment_icon;
+
+	Size2 decr_size = _fit_icon_size(decr->get_size()).round();
+	Size2 incr_size = _fit_icon_size(incr->get_size()).round();
+
+	double decr_len = orientation == VERTICAL ? decr_size.height : decr_size.width;
+	double incr_len = orientation == VERTICAL ? incr_size.height : incr_size.width;
+	double total = orientation == VERTICAL ? get_size().height : get_size().width;
+
+	HighlightStatus new_hilite;
+
+	if (ofs < decr_len) {
+		new_hilite = HIGHLIGHT_DECR;
+
+	} else if (ofs > total - incr_len) {
+		new_hilite = HIGHLIGHT_INCR;
+
+	} else {
+		new_hilite = HIGHLIGHT_RANGE;
+	}
+
+	if (new_hilite != highlight) {
+		highlight = new_hilite;
+		queue_redraw();
+	}
+
+	return false; // hover alone scrolls nothing: the motion walks on (the hilite is this bar's own redraw)
+}
+
+void ScrollBar::cancel_hold() {
+	if (drag.active || decr_active || incr_active) {
+		drag.active = false;
+		decr_active = false;
+		incr_active = false; // the hold dies silently: no drag-ended follows a canceled drag (BaseButton's cancel idiom)
+		queue_redraw();
+	}
+}
+// @KESH_CHANGE - END
 
 void ScrollBar::_notification(int p_what) {
 	switch (p_what) {

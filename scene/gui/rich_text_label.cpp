@@ -2964,218 +2964,279 @@ Control::CursorShape RichTextLabel::get_cursor_shape(const Point2 &p_pos) const 
 	return get_default_cursor_shape();
 }
 
-void RichTextLabel::gui_input(const Ref<InputEvent> &p_event) {
-	ERR_FAIL_COND(p_event.is_null());
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the responder silos (Phase C, spec input-mouse MR8/MR15): the selection press, the meta click and the context menu answer through on_event, the selection drag claims its motion stream through on_motion, and the exclusive arrival ends the hold via cancel_hold; a refusal walks behind
+bool RichTextLabel::on_event(const Ref<InputEventMouseButton> &p_event) {
+	bool answered = false;
 
-	Ref<InputEventMouseButton> b = p_event;
+	if (p_event->get_button_index() == MouseButton::LEFT) {
+		if (p_event->is_pressed() && !p_event->is_double_click()) {
+			scroll_updated = false;
+			ItemFrame *c_frame = nullptr;
+			int c_line = 0;
+			Item *c_item = nullptr;
+			int c_index = 0;
+			bool outside;
 
-	if (b.is_valid()) {
-		if (b->get_button_index() == MouseButton::LEFT) {
-			if (b->is_pressed() && !b->is_double_click()) {
-				scroll_updated = false;
-				ItemFrame *c_frame = nullptr;
-				int c_line = 0;
-				Item *c_item = nullptr;
-				int c_index = 0;
-				bool outside;
+			selection.selection_mode = Selection::SINGLE_CLICK;
+			selection.drag_attempt = false;
 
-				selection.selection_mode = Selection::SINGLE_CLICK;
-				selection.drag_attempt = false;
+			// Detect triple-click.
+			const int triple_click_timeout = 600;
+			const int triple_click_tolerance = 5;
+			bool is_triple_click = (selection.enabled && (OS::get_singleton()->get_ticks_msec() - last_double_click) < (uint64_t)triple_click_timeout && p_event->get_position().distance_to(last_double_click_pos) < triple_click_tolerance);
 
-				// Detect triple-click.
-				const int triple_click_timeout = 600;
-				const int triple_click_tolerance = 5;
-				bool is_triple_click = (selection.enabled && (OS::get_singleton()->get_ticks_msec() - last_double_click) < (uint64_t)triple_click_timeout && b->get_position().distance_to(last_double_click_pos) < triple_click_tolerance);
+			if (is_triple_click) {
+				// Triple-click: select paragraph.
+				last_double_click = 0;
 
-				if (is_triple_click) {
-					// Triple-click: select paragraph.
-					last_double_click = 0;
-
-					_find_click(main, b->get_position(), &c_frame, &c_line, &c_item, &c_index, &outside, false);
-
-					if (c_frame) {
-						const Line &l = c_frame->lines[c_line];
-
-						selection.from_frame = c_frame;
-						selection.from_line = c_line;
-						selection.from_item = c_item;
-						selection.from_char = 0;
-
-						selection.to_frame = c_frame;
-						selection.to_line = c_line;
-						selection.to_item = c_item;
-						selection.to_char = l.char_count;
-
-						selection.click_frame = c_frame;
-						selection.click_item = c_item;
-						selection.click_line = c_line;
-						selection.click_char = c_index;
-
-						selection.active = true;
-						selection.selection_mode = Selection::TRIPLE_CLICK;
-						if (DisplayServer::get_singleton()->has_feature(DisplayServerEnums::FEATURE_CLIPBOARD_PRIMARY)) {
-							DisplayServer::get_singleton()->clipboard_set_primary(get_selected_text());
-						}
-
-						is_selecting_text = true;
-						click_select_held->start();
-
-						queue_accessibility_update();
-						queue_redraw();
-					}
-				} else {
-					// Regular single click.
-					_find_click(main, b->get_position(), &c_frame, &c_line, &c_item, &c_index, &outside, false);
-					if (c_item != nullptr) {
-						if (selection.enabled) {
-							selection.click_frame = c_frame;
-							selection.click_item = c_item;
-							selection.click_line = c_line;
-							selection.click_char = c_index;
-
-							// Erase previous selection.
-							if (selection.active) {
-								if (drag_and_drop_selection_enabled && _is_click_inside_selection()) {
-									selection.drag_attempt = true;
-									selection.click_item = nullptr;
-								} else {
-									selection.from_frame = nullptr;
-									selection.from_line = 0;
-									selection.from_item = nullptr;
-									selection.from_char = 0;
-									selection.to_frame = nullptr;
-									selection.to_line = 0;
-									selection.to_item = nullptr;
-									selection.to_char = 0;
-									deselect();
-								}
-							}
-
-							if (!selection.drag_attempt) {
-								is_selecting_text = true;
-								click_select_held->start();
-							}
-						}
-					}
-				}
-			} else if (b->is_pressed() && b->is_double_click() && selection.enabled) {
-				//double_click: select word
-
-				ItemFrame *c_frame = nullptr;
-				int c_line = 0;
-				Item *c_item = nullptr;
-				int c_index = 0;
-				bool outside;
-
-				selection.drag_attempt = false;
-
-				_find_click(main, b->get_position(), &c_frame, &c_line, &c_item, &c_index, &outside, false);
+				_find_click(main, p_event->get_position(), &c_frame, &c_line, &c_item, &c_index, &outside, false);
 
 				if (c_frame) {
+					answered = true; // the paragraph is selected: the answer claims the press
+
 					const Line &l = c_frame->lines[c_line];
-					MutexLock lock(l.text_buf->get_mutex());
-					PackedInt32Array words = TS->shaped_text_get_word_breaks(l.text_buf->get_rid());
-					for (int i = 0; i < words.size(); i = i + 2) {
-						if (c_index >= words[i] && c_index < words[i + 1]) {
-							selection.from_frame = c_frame;
-							selection.from_line = c_line;
-							selection.from_item = c_item;
-							selection.from_char = words[i];
 
-							selection.to_frame = c_frame;
-							selection.to_line = c_line;
-							selection.to_item = c_item;
-							selection.to_char = words[i + 1];
+					selection.from_frame = c_frame;
+					selection.from_line = c_line;
+					selection.from_item = c_item;
+					selection.from_char = 0;
 
-							selection.active = true;
-							if (DisplayServer::get_singleton()->has_feature(DisplayServerEnums::FEATURE_CLIPBOARD_PRIMARY)) {
-								DisplayServer::get_singleton()->clipboard_set_primary(get_selected_text());
-							}
-							queue_accessibility_update();
-							queue_redraw();
-							break;
-						}
-					}
+					selection.to_frame = c_frame;
+					selection.to_line = c_line;
+					selection.to_item = c_item;
+					selection.to_char = l.char_count;
 
 					selection.click_frame = c_frame;
 					selection.click_item = c_item;
 					selection.click_line = c_line;
 					selection.click_char = c_index;
 
-					selection.selection_mode = Selection::DOUBLE_CLICK;
-					last_double_click = OS::get_singleton()->get_ticks_msec();
-					last_double_click_pos = b->get_position();
+					selection.active = true;
+					selection.selection_mode = Selection::TRIPLE_CLICK;
+					if (DisplayServer::get_singleton()->has_feature(DisplayServerEnums::FEATURE_CLIPBOARD_PRIMARY)) {
+						DisplayServer::get_singleton()->clipboard_set_primary(get_selected_text());
+					}
+
 					is_selecting_text = true;
 					click_select_held->start();
-				}
-			} else if (!b->is_pressed()) {
-				if (selection.enabled && DisplayServer::get_singleton()->has_feature(DisplayServerEnums::FEATURE_CLIPBOARD_PRIMARY)) {
-					DisplayServer::get_singleton()->clipboard_set_primary(get_selected_text());
-				}
-				selection.click_item = nullptr;
-				if (selection.drag_attempt) {
-					selection.drag_attempt = false;
-					if (_is_click_inside_selection()) {
-						selection.from_frame = nullptr;
-						selection.from_line = 0;
-						selection.from_item = nullptr;
-						selection.from_char = 0;
-						selection.to_frame = nullptr;
-						selection.to_line = 0;
-						selection.to_item = nullptr;
-						selection.to_char = 0;
-						deselect();
-					}
-				}
-				if (!b->is_double_click() && !scroll_updated && !selection.active) {
-					Item *c_item = nullptr;
 
-					bool outside = true;
-					_find_click(main, b->get_position(), nullptr, nullptr, &c_item, nullptr, &outside, true);
+					queue_accessibility_update();
+					queue_redraw();
+				}
+			} else {
+				// Regular single click.
+				_find_click(main, p_event->get_position(), &c_frame, &c_line, &c_item, &c_index, &outside, false);
+				if (c_item != nullptr) {
+					if (selection.enabled) {
+						answered = true; // the anchor seats in the label's own selection state
 
-					if (c_item) {
-						Variant meta;
-						if (!outside && _find_meta(c_item, &meta)) {
-							//meta clicked
-							emit_signal(SNAME("meta_clicked"), meta);
+						selection.click_frame = c_frame;
+						selection.click_item = c_item;
+						selection.click_line = c_line;
+						selection.click_char = c_index;
+
+						// Erase previous selection.
+						if (selection.active) {
+							if (drag_and_drop_selection_enabled && _is_click_inside_selection()) {
+								selection.drag_attempt = true;
+								selection.click_item = nullptr;
+							} else {
+								selection.from_frame = nullptr;
+								selection.from_line = 0;
+								selection.from_item = nullptr;
+								selection.from_char = 0;
+								selection.to_frame = nullptr;
+								selection.to_line = 0;
+								selection.to_item = nullptr;
+								selection.to_char = 0;
+								deselect();
+							}
+						}
+
+						if (!selection.drag_attempt) {
+							is_selecting_text = true;
+							click_select_held->start();
 						}
 					}
 				}
-
-				is_selecting_text = false;
-				click_select_held->stop();
 			}
-		}
+		} else if (p_event->is_pressed() && p_event->is_double_click() && selection.enabled) {
+			//double_click: select word
 
-		bool scroll_value_modified = false;
-		double prev_scroll = vscroll->get_value();
+			ItemFrame *c_frame = nullptr;
+			int c_line = 0;
+			Item *c_item = nullptr;
+			int c_index = 0;
+			bool outside;
 
-		if (b->get_button_index() == MouseButton::WHEEL_UP) {
-			if (scroll_active) {
-				vscroll->scroll(-vscroll->get_page() * b->get_factor() * 0.5 / 8);
-				scroll_value_modified = true;
+			selection.drag_attempt = false;
+
+			_find_click(main, p_event->get_position(), &c_frame, &c_line, &c_item, &c_index, &outside, false);
+
+			if (c_frame) {
+				answered = true; // the word is selected: the answer claims the press
+
+				const Line &l = c_frame->lines[c_line];
+				MutexLock lock(l.text_buf->get_mutex());
+				PackedInt32Array words = TS->shaped_text_get_word_breaks(l.text_buf->get_rid());
+				for (int i = 0; i < words.size(); i = i + 2) {
+					if (c_index >= words[i] && c_index < words[i + 1]) {
+						selection.from_frame = c_frame;
+						selection.from_line = c_line;
+						selection.from_item = c_item;
+						selection.from_char = words[i];
+
+						selection.to_frame = c_frame;
+						selection.to_line = c_line;
+						selection.to_item = c_item;
+						selection.to_char = words[i + 1];
+
+						selection.active = true;
+						if (DisplayServer::get_singleton()->has_feature(DisplayServerEnums::FEATURE_CLIPBOARD_PRIMARY)) {
+							DisplayServer::get_singleton()->clipboard_set_primary(get_selected_text());
+						}
+						queue_accessibility_update();
+						queue_redraw();
+						break;
+					}
+				}
+
+				selection.click_frame = c_frame;
+				selection.click_item = c_item;
+				selection.click_line = c_line;
+				selection.click_char = c_index;
+
+				selection.selection_mode = Selection::DOUBLE_CLICK;
+				last_double_click = OS::get_singleton()->get_ticks_msec();
+				last_double_click_pos = p_event->get_position();
+				is_selecting_text = true;
+				click_select_held->start();
 			}
-		}
-		if (b->get_button_index() == MouseButton::WHEEL_DOWN) {
-			if (scroll_active) {
-				vscroll->scroll(vscroll->get_page() * b->get_factor() * 0.5 / 8);
-				scroll_value_modified = true;
+		} else if (!p_event->is_pressed()) {
+			const bool was_selecting = is_selecting_text;
+			bool meta_was_clicked = false;
+
+			if (selection.enabled && DisplayServer::get_singleton()->has_feature(DisplayServerEnums::FEATURE_CLIPBOARD_PRIMARY)) {
+				DisplayServer::get_singleton()->clipboard_set_primary(get_selected_text());
 			}
-		}
+			selection.click_item = nullptr;
+			if (selection.drag_attempt) {
+				selection.drag_attempt = false;
+				if (_is_click_inside_selection()) {
+					selection.from_frame = nullptr;
+					selection.from_line = 0;
+					selection.from_item = nullptr;
+					selection.from_char = 0;
+					selection.to_frame = nullptr;
+					selection.to_line = 0;
+					selection.to_item = nullptr;
+					selection.to_char = 0;
+					deselect();
+				}
+			}
+			if (!p_event->is_double_click() && !scroll_updated && !selection.active) {
+				Item *c_item = nullptr;
 
-		if (scroll_value_modified && vscroll->get_value() != prev_scroll) {
-			accept_event();
-			return;
-		}
+				bool outside = true;
+				_find_click(main, p_event->get_position(), nullptr, nullptr, &c_item, nullptr, &outside, true);
 
-		if (b->get_button_index() == MouseButton::RIGHT && context_menu_enabled) {
-			_update_context_menu();
-			menu->set_position(get_screen_transform().xform(b->get_position()));
-			menu->reset_size();
-			menu->popup();
-			menu->grab_focus();
+				if (c_item) {
+					Variant meta;
+					if (!outside && _find_meta(c_item, &meta)) {
+						//meta clicked
+						emit_signal(SNAME("meta_clicked"), meta);
+						meta_was_clicked = true;
+					}
+				}
+			}
+
+			is_selecting_text = false;
+			click_select_held->stop();
+
+			answered = was_selecting || meta_was_clicked; // the tail of the label's own press, or the click that just answered
 		}
 	}
+
+	bool scroll_value_modified = false;
+	double prev_scroll = vscroll->get_value();
+
+	if (p_event->get_button_index() == MouseButton::WHEEL_UP) {
+		if (scroll_active) {
+			vscroll->scroll(-vscroll->get_page() * p_event->get_factor() * 0.5 / 8);
+			scroll_value_modified = true;
+		}
+	}
+	if (p_event->get_button_index() == MouseButton::WHEEL_DOWN) {
+		if (scroll_active) {
+			vscroll->scroll(vscroll->get_page() * p_event->get_factor() * 0.5 / 8);
+			scroll_value_modified = true;
+		}
+	}
+
+	if (scroll_value_modified && vscroll->get_value() != prev_scroll) {
+		return true; // the turn scrolled the label's own content (upstream's own accept, carried over)
+	}
+
+	if (p_event->get_button_index() == MouseButton::RIGHT && context_menu_enabled) {
+		_update_context_menu();
+		menu->set_position(get_screen_transform().xform(p_event->get_position()));
+		menu->reset_size();
+		menu->popup();
+		menu->grab_focus();
+		answered = true; // popping one's own menu is the answer
+	}
+
+	return answered;
+}
+
+bool RichTextLabel::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
+	local_mouse_pos = get_local_mouse_position();
+	last_clamped_mouse_pos = local_mouse_pos.clamp(Vector2(), get_size());
+
+	Item *c_item = nullptr;
+	bool outside = false;
+
+	// Update meta hovering.
+	_find_click(main, local_mouse_pos, nullptr, nullptr, &c_item, nullptr, &outside, true);
+	Variant meta;
+	ItemMeta *item_meta;
+	ItemMeta *prev_meta = meta_hovering;
+	if (c_item && !outside && _find_meta(c_item, &meta, &item_meta)) {
+		if (meta_hovering != item_meta) {
+			if (meta_hovering) {
+				emit_signal(SNAME("meta_hover_ended"), current_meta);
+			}
+			meta_hovering = item_meta;
+			current_meta = meta;
+			emit_signal(SNAME("meta_hover_started"), meta);
+			if ((item_meta && item_meta->underline == META_UNDERLINE_ON_HOVER) || (prev_meta && prev_meta->underline == META_UNDERLINE_ON_HOVER)) {
+				queue_redraw();
+			}
+		}
+	} else if (meta_hovering) {
+		meta_hovering = nullptr;
+		emit_signal(SNAME("meta_hover_ended"), current_meta);
+		current_meta = false;
+		if (prev_meta->underline == META_UNDERLINE_ON_HOVER) {
+			queue_redraw();
+		}
+	}
+
+	return is_selecting_text; // the selection drag follows the pointer through the capture stream; a bare hover claims nothing (MR15)
+}
+
+void RichTextLabel::cancel_hold() {
+	is_selecting_text = false;
+	click_select_held->stop();
+	selection.drag_attempt = false;
+	selection.click_item = nullptr; // a canceled hold selects nothing and clicks no meta: it dies as a release outside the text
+}
+// @KESH_CHANGE - END
+
+void RichTextLabel::gui_input(const Ref<InputEvent> &p_event) {
+	ERR_FAIL_COND(p_event.is_null());
+
+	// CODE REMOVED: the mouse button body from gui_input - the label's clicks answer through on_event now.
 
 	Ref<InputEventPanGesture> pan_gesture = p_event;
 	if (pan_gesture.is_valid()) {
@@ -3330,40 +3391,7 @@ void RichTextLabel::gui_input(const Ref<InputEvent> &p_event) {
 		}
 	}
 
-	Ref<InputEventMouseMotion> m = p_event;
-	if (m.is_valid()) {
-		local_mouse_pos = get_local_mouse_position();
-		last_clamped_mouse_pos = local_mouse_pos.clamp(Vector2(), get_size());
-
-		Item *c_item = nullptr;
-		bool outside = false;
-
-		// Update meta hovering.
-		_find_click(main, local_mouse_pos, nullptr, nullptr, &c_item, nullptr, &outside, true);
-		Variant meta;
-		ItemMeta *item_meta;
-		ItemMeta *prev_meta = meta_hovering;
-		if (c_item && !outside && _find_meta(c_item, &meta, &item_meta)) {
-			if (meta_hovering != item_meta) {
-				if (meta_hovering) {
-					emit_signal(SNAME("meta_hover_ended"), current_meta);
-				}
-				meta_hovering = item_meta;
-				current_meta = meta;
-				emit_signal(SNAME("meta_hover_started"), meta);
-				if ((item_meta && item_meta->underline == META_UNDERLINE_ON_HOVER) || (prev_meta && prev_meta->underline == META_UNDERLINE_ON_HOVER)) {
-					queue_redraw();
-				}
-			}
-		} else if (meta_hovering) {
-			meta_hovering = nullptr;
-			emit_signal(SNAME("meta_hover_ended"), current_meta);
-			current_meta = false;
-			if (prev_meta->underline == META_UNDERLINE_ON_HOVER) {
-				queue_redraw();
-			}
-		}
-	}
+	// CODE REMOVED: the mouse motion body from gui_input - the meta hover and the selection stream answer through on_motion now.
 }
 
 void RichTextLabel::_update_selection() {

@@ -227,159 +227,12 @@ void TabBar::_update_scroll_button_highlight(const Point2 &p_pos) {
 	}
 }
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the raw-mouse reactions moved to the on_event/on_motion silos (the answer is the consumption, spec input-mouse MR5/MR15 via MR8); the door keeps the touch families and the nav verbs; TabBar never held a press across edges except its icon gestures, which answer the exclusive-arrival cancel through cancel_hold (Phase C, owner ruling 2026-12-24)
+// CODE REMOVED: the hover-motion and the mouse-button blocks from gui_input - they answer through TabBar::on_motion/on_event now.
 void TabBar::gui_input(const Ref<InputEvent> &p_event) {
 	ERR_FAIL_COND(p_event.is_null());
 
 	int event_device_id = p_event->get_device();
-
-	Ref<InputEventMouseMotion> mm = p_event;
-	if (mm.is_valid() && event_device_id != InputEvent::DEVICE_ID_EMULATION) {
-		Point2 pos = mm->get_position();
-
-		if (buttons_visible) {
-			_update_scroll_button_highlight(pos);
-		}
-
-		if (get_viewport()->gui_is_dragging() && can_drop_data(pos, get_viewport()->gui_get_drag_data())) {
-			if (!dragging_valid_tab) {
-				// Play the sound only once when the drag operation begins.
-				play_theme_sound(theme_cache.drag_started_sound);
-			}
-			dragging_valid_tab = true;
-			queue_redraw();
-		}
-
-		if (!tabs.is_empty()) {
-			_update_hover();
-		}
-
-		return;
-	}
-
-	Ref<InputEventMouseButton> mb = p_event;
-
-	if (mb.is_valid() && event_device_id != InputEvent::DEVICE_ID_EMULATION) {
-		can_start_drag_drop = true;
-		if (mb->is_pressed() && (mb->get_button_index() == MouseButton::WHEEL_UP || (is_layout_rtl() ? mb->get_button_index() == MouseButton::WHEEL_RIGHT : mb->get_button_index() == MouseButton::WHEEL_LEFT)) && !mb->is_command_or_control_pressed()) {
-			if (scrolling_enabled && buttons_visible) {
-				if (offset > 0) {
-					offset--;
-					_update_cache();
-					queue_redraw();
-				}
-			}
-		}
-
-		if (mb->is_pressed() && (mb->get_button_index() == MouseButton::WHEEL_DOWN || mb->get_button_index() == (is_layout_rtl() ? MouseButton::WHEEL_LEFT : MouseButton::WHEEL_RIGHT)) && !mb->is_command_or_control_pressed()) {
-			if (scrolling_enabled && buttons_visible) {
-				if (missing_right && offset < tabs.size()) {
-					offset++;
-					_update_cache();
-					queue_redraw();
-				}
-			}
-		}
-
-		if (hover != -1 && mb->get_button_index() == MouseButton::LEFT) {
-			accept_event();
-		}
-
-		if (rb_pressing && !mb->is_pressed() && mb->get_button_index() == MouseButton::LEFT) {
-			if (rb_hover != -1) {
-				play_theme_sound(theme_cache.pressed_sound);
-				emit_signal(SNAME("tab_button_pressed"), rb_hover);
-			}
-
-			rb_pressing = false;
-			queue_redraw();
-		}
-
-		if (cb_pressing && !mb->is_pressed() && mb->get_button_index() == MouseButton::LEFT) {
-			if (cb_hover != -1) {
-				play_theme_sound(theme_cache.pressed_sound);
-				emit_signal(SNAME("tab_close_pressed"), cb_hover);
-			}
-
-			cb_pressing = false;
-			queue_redraw();
-		}
-
-		if (close_with_middle_mouse && mb->is_pressed() && mb->get_button_index() == MouseButton::MIDDLE) {
-			if (hover != -1) {
-				emit_signal(SNAME("tab_close_pressed"), hover);
-			}
-		}
-
-		if (mb->is_pressed() != switch_on_release) {
-			Point2 pos = mb->get_position();
-			bool selecting = mb->get_button_index() == MouseButton::LEFT || (select_with_rmb && mb->get_button_index() == MouseButton::RIGHT);
-
-			if (buttons_visible && selecting) {
-				if (_handle_scroll_button(pos)) {
-					return;
-				}
-			}
-
-			if (tabs.is_empty()) {
-				// Return early if there are no actual tabs to handle input for.
-				return;
-			}
-
-			int found = get_tab_idx_at_point(pos);
-			if (found != -1) {
-				// Clicking right button icon.
-				if (tabs[found].rb_rect.has_point(pos)) {
-					if (selecting) {
-						rb_pressing = true;
-						_update_hover();
-						queue_redraw();
-
-						if (current != found) {
-							play_theme_sound(theme_cache.pressed_sound);
-						}
-					}
-					return;
-				}
-
-				// Clicking close button.
-				if (tabs[found].cb_rect.has_point(pos) && (cb_displaypolicy == CLOSE_BUTTON_SHOW_ALWAYS || (cb_displaypolicy == CLOSE_BUTTON_SHOW_ACTIVE_ONLY && found == current))) {
-					if (selecting) {
-						cb_pressing = true;
-						_update_hover();
-						queue_redraw();
-
-						if (current != found) {
-							play_theme_sound(theme_cache.pressed_sound);
-						}
-					}
-					return;
-				}
-
-				// Selecting a tab.
-				if (selecting) {
-					// Handle audio feedback separately, so that we can play the "disabled" sound when needed.
-					if (current != found) {
-						play_theme_sound(tabs[found].disabled ? theme_cache.pressed_disabled_sound : theme_cache.pressed_sound);
-					}
-
-					if (!tabs[found].disabled) {
-						if (deselect_enabled && get_current_tab() == found) {
-							set_current_tab(-1);
-						} else {
-							set_current_tab(found);
-						}
-
-						emit_signal(SNAME("tab_clicked"), found);
-					}
-				}
-
-				// Right mouse button clicked on a tab.
-				if (mb->get_button_index() == MouseButton::RIGHT) {
-					emit_signal(SNAME("tab_rmb_clicked"), found);
-				}
-			}
-		}
-	}
 
 	Ref<InputEventScreenDrag> drag = p_event;
 	if (drag.is_valid() && event_device_id != InputEvent::DEVICE_ID_EMULATION) {
@@ -586,6 +439,176 @@ void TabBar::gui_input(const Ref<InputEvent> &p_event) {
 		}
 	}
 }
+// @KESH_CHANGE - END
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: responder silos holding the moved mouse reactions (Phase C, spec input-mouse MR8): the bar answers its tab faces, its chrome icons, and any wheel turn that moves its offset; hover repaints without consuming
+bool TabBar::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
+	const Point2 pos = p_motion->get_position();
+
+	if (buttons_visible) {
+		_update_scroll_button_highlight(pos);
+	}
+
+	if (get_viewport()->gui_is_dragging() && can_drop_data(pos, get_viewport()->gui_get_drag_data())) {
+		if (!dragging_valid_tab) {
+			// Play the sound only once when the drag operation begins.
+			play_theme_sound(theme_cache.drag_started_sound);
+		}
+		dragging_valid_tab = true;
+		queue_redraw();
+	}
+
+	if (!tabs.is_empty()) {
+		_update_hover();
+	}
+
+	return false; // hover and drop-hilite repaints are not consumption: the motion walks on
+}
+
+bool TabBar::on_event(const Ref<InputEventMouseButton> &p_event) {
+	if (p_event->get_device() == InputEvent::DEVICE_ID_EMULATION) {
+		return false;
+	}
+
+	can_start_drag_drop = true;
+
+	const bool selecting = p_event->get_button_index() == MouseButton::LEFT || (select_with_rmb && p_event->get_button_index() == MouseButton::RIGHT);
+	const bool back_turn = p_event->get_button_index() == MouseButton::WHEEL_UP || (is_layout_rtl() ? p_event->get_button_index() == MouseButton::WHEEL_RIGHT : p_event->get_button_index() == MouseButton::WHEEL_LEFT);
+	const bool forward_turn = p_event->get_button_index() == MouseButton::WHEEL_DOWN || (is_layout_rtl() ? p_event->get_button_index() == MouseButton::WHEEL_LEFT : p_event->get_button_index() == MouseButton::WHEEL_RIGHT);
+
+	if (p_event->is_pressed() && back_turn && !p_event->is_command_or_control_pressed()) {
+		if (scrolling_enabled && buttons_visible && offset > 0) {
+			offset--;
+			_update_cache();
+			queue_redraw();
+			return true; // the bar scrolled its offset: the answer is the consumption
+		}
+	}
+
+	if (p_event->is_pressed() && forward_turn && !p_event->is_command_or_control_pressed()) {
+		if (scrolling_enabled && buttons_visible && missing_right && offset < tabs.size()) {
+			offset++;
+			_update_cache();
+			queue_redraw();
+			return true; // the bar scrolled its offset: the answer is the consumption
+		}
+	}
+
+	if (rb_pressing && !p_event->is_pressed() && p_event->get_button_index() == MouseButton::LEFT) {
+		if (rb_hover != -1) {
+			play_theme_sound(theme_cache.pressed_sound);
+			emit_signal(SNAME("tab_button_pressed"), rb_hover);
+		}
+
+		rb_pressing = false;
+		queue_redraw();
+		return true; // the icon gesture the bar started ends here
+	}
+
+	if (cb_pressing && !p_event->is_pressed() && p_event->get_button_index() == MouseButton::LEFT) {
+		if (cb_hover != -1) {
+			play_theme_sound(theme_cache.pressed_sound);
+			emit_signal(SNAME("tab_close_pressed"), cb_hover);
+		}
+
+		cb_pressing = false;
+		queue_redraw();
+		return true; // the icon gesture the bar started ends here
+	}
+
+	if (close_with_middle_mouse && p_event->is_pressed() && p_event->get_button_index() == MouseButton::MIDDLE) {
+		if (hover != -1) {
+			emit_signal(SNAME("tab_close_pressed"), hover);
+			return true; // closing the hovered tab is the bar's answer
+		}
+	}
+
+	if (p_event->is_pressed() != switch_on_release) {
+		const Point2 pos = p_event->get_position();
+
+		if (buttons_visible && selecting) {
+			if (_handle_scroll_button(pos)) {
+				return true; // the scroll chrome answered
+			}
+		}
+
+		if (tabs.is_empty()) {
+			// Return early if there are no actual tabs to handle input for.
+			return false; // and with no tab to answer for, the click walks behind the bar (MR15)
+		}
+
+		const int found = get_tab_idx_at_point(pos);
+		if (found != -1) {
+			// Clicking right button icon.
+			if (tabs[found].rb_rect.has_point(pos)) {
+				if (selecting) {
+					rb_pressing = true;
+					_update_hover();
+					queue_redraw();
+
+					if (current != found) {
+						play_theme_sound(theme_cache.pressed_sound);
+					}
+				}
+				return true; // the icon is the bar's chrome: its click is the bar's
+			}
+
+			// Clicking close button.
+			if (tabs[found].cb_rect.has_point(pos) && (cb_displaypolicy == CLOSE_BUTTON_SHOW_ALWAYS || (cb_displaypolicy == CLOSE_BUTTON_SHOW_ACTIVE_ONLY && found == current))) {
+				if (selecting) {
+					cb_pressing = true;
+					_update_hover();
+					queue_redraw();
+
+					if (current != found) {
+						play_theme_sound(theme_cache.pressed_sound);
+					}
+				}
+				return true; // the icon is the bar's chrome: its click is the bar's
+			}
+
+			// Selecting a tab.
+			if (selecting) {
+				// Handle audio feedback separately, so that we can play the "disabled" sound when needed.
+				if (current != found) {
+					play_theme_sound(tabs[found].disabled ? theme_cache.pressed_disabled_sound : theme_cache.pressed_sound);
+				}
+
+				if (!tabs[found].disabled) {
+					if (deselect_enabled && get_current_tab() == found) {
+						set_current_tab(-1);
+					} else {
+						set_current_tab(found);
+					}
+
+					emit_signal(SNAME("tab_clicked"), found);
+				}
+			}
+
+			// Right mouse button clicked on a tab.
+			if (p_event->get_button_index() == MouseButton::RIGHT) {
+				emit_signal(SNAME("tab_rmb_clicked"), found);
+			}
+
+			const bool click_code = selecting || p_event->get_button_index() == MouseButton::RIGHT;
+			return click_code; // a click into the tab face belongs to the bar even when it changes nothing: a disabled tab is the bar's own refusal; a wheel turn that scrolled nothing is not a click and walks on (MR15)
+		}
+	}
+
+	// A release is the tail of the gesture the pairing brought here (BaseButton's both-edges law). Everything else -
+	// the empty bar face beside the tabs, a wheel turn with nowhere to scroll - walks on behind the bar (MR15).
+	return !p_event->is_pressed() && (p_event->get_button_index() == MouseButton::LEFT || p_event->get_button_index() == MouseButton::RIGHT);
+}
+
+void TabBar::cancel_hold() {
+	if (rb_pressing || cb_pressing || tab_pressing != -1) {
+		rb_pressing = false;
+		cb_pressing = false;
+		tab_pressing = -1;
+		queue_redraw(); // the held icon press dies silently: no tab_button_pressed or tab_close_pressed follows a canceled hold (BaseButton's cancel idiom)
+	}
+}
+// @KESH_CHANGE - END
 
 String TabBar::get_tooltip(const Point2 &p_pos) const {
 	int tab_idx = get_tab_idx_at_point(p_pos);

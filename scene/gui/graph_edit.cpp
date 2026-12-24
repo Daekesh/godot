@@ -1980,99 +1980,16 @@ void GraphEdit::set_selected(Node *p_child) {
 	}
 }
 
-void GraphEdit::gui_input(const Ref<InputEvent> &p_ev) {
-	ERR_FAIL_NULL_MSG(connections_layer, "connections_layer is missing.");
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the responder silos (Phase C, spec input-mouse MR8/MR15): the element click, the box arm and the right-button answers speak through on_event, the node-drag and box-selection streams answer through on_motion, and the exclusive arrival ends the drag via cancel_hold; the panner leg (middle pan, wheel zoom) answers at the door with its own accepts
+bool GraphEdit::on_event(const Ref<InputEventMouseButton> &p_event) {
+	bool answered = false;
 
-	ERR_FAIL_COND(p_ev.is_null());
-	if (panner->gui_input(p_ev, get_global_rect())) {
-		return;
-	}
-
-	// Highlight the connection close to the mouse cursor.
-	Ref<InputEventMouseMotion> mm = p_ev;
-	if (mm.is_valid()) {
-		Ref<Connection> new_highlighted_connection = get_closest_connection_at_point(mm->get_position());
-		if (new_highlighted_connection != hovered_connection) {
-			connections_layer->queue_redraw();
-		}
-		hovered_connection = new_highlighted_connection;
-	}
-
-	// Logic for moving graph controls via mouse drag.
-	if (mm.is_valid() && dragging) {
-		if (!moving_selection) {
-			emit_signal(SNAME("begin_node_move"));
-			moving_selection = true;
-		}
-
-		just_selected = true;
-		drag_accum += mm->get_relative();
-		for (int i = get_child_count() - 1; i >= 0; i--) {
-			GraphElement *graph_element = Object::cast_to<GraphElement>(get_child(i));
-			if (graph_element && graph_element->is_selected() && graph_element->is_draggable()) {
-				Vector2 pos = (graph_element->get_drag_from() * zoom + drag_accum) / zoom;
-
-				// Snapping can be toggled temporarily by holding down Ctrl.
-				// This is done here as to not toggle the grid when holding down Ctrl.
-				if (snapping_enabled ^ Input::get_singleton()->is_key_pressed(Key::CMD_OR_CTRL)) {
-					pos = pos.snappedf(snapping_distance * snapping_distance_scale);
-				}
-
-				graph_element->set_position_offset(pos);
-
-				if (linked_parent_map.has(graph_element->get_name())) {
-					GraphFrame *parent_frame = Object::cast_to<GraphFrame>(get_node_or_null(NodePath(linked_parent_map[graph_element->get_name()])));
-					if (parent_frame) {
-						_update_graph_frame(parent_frame);
-					}
-				}
-
-				// Update all frame transforms recursively.
-				GraphFrame *graph_frame = Object::cast_to<GraphFrame>(get_child(i));
-				if (graph_frame) {
-					_set_position_of_frame_attached_nodes(graph_frame, drag_accum);
-				}
-			}
-		}
-	}
-
-	// Box selection logic.
-	if (mm.is_valid() && box_selecting) {
-		box_selecting_to = mm->get_position();
-
-		box_selecting_rect = Rect2(box_selecting_from.min(box_selecting_to), (box_selecting_from - box_selecting_to).abs());
-
-		for (int i = get_child_count() - 1; i >= 0; i--) {
-			GraphElement *graph_element = Object::cast_to<GraphElement>(get_child(i));
-			if (!graph_element) {
-				continue;
-			}
-
-			if (!graph_element->is_visible()) {
-				continue;
-			}
-
-			// Only select frames when the box selection is fully enclosing them.
-			bool is_frame = Object::cast_to<GraphFrame>(graph_element);
-			Rect2 r = graph_element->get_rect();
-			bool should_be_selected = is_frame ? box_selecting_rect.encloses(r) : box_selecting_rect.intersects(r);
-
-			if (should_be_selected) {
-				graph_element->set_selected(box_selection_mode_additive);
-			} else {
-				graph_element->set_selected(prev_selected.find(graph_element) != nullptr);
-			}
-		}
-
-		top_layer->queue_redraw();
-		minimap->queue_redraw();
-	}
-
-	Ref<InputEventMouseButton> mb = p_ev;
+	Ref<InputEventMouseButton> mb = p_event;
 	if (mb.is_valid()) {
 		if (mb->get_button_index() == MouseButton::RIGHT && mb->is_pressed()) {
 			if (box_selecting) {
 				box_selecting = false;
+				answered = true; // the right button canceled the graph's own box selection
 				for (int i = get_child_count() - 1; i >= 0; i--) {
 					GraphElement *graph_element = Object::cast_to<GraphElement>(get_child(i));
 					if (!graph_element) {
@@ -2086,8 +2003,10 @@ void GraphEdit::gui_input(const Ref<InputEvent> &p_ev) {
 			} else {
 				if (connecting) {
 					force_connection_drag_end();
+					answered = true; // the right button ended the graph's own connection drag
 				} else {
 					emit_signal(SNAME("popup_request"), mb->get_position());
+					answered = true; // the graph speaks its own popup_request: MR15 answer
 				}
 			}
 		}
@@ -2166,6 +2085,7 @@ void GraphEdit::gui_input(const Ref<InputEvent> &p_ev) {
 			}
 
 			dragging = false;
+			answered = true; // the release ends the graph's own drag: the gesture tail
 
 			minimap->queue_redraw();
 			queue_redraw();
@@ -2201,7 +2121,7 @@ void GraphEdit::gui_input(const Ref<InputEvent> &p_ev) {
 
 			if (graph_element) {
 				if (_filter_input(mb->get_position())) {
-					return;
+					return false; // the element's own input filter refused: the walk continues behind
 				}
 
 				// Left-clicked on a node, select it.
@@ -2234,13 +2154,14 @@ void GraphEdit::gui_input(const Ref<InputEvent> &p_ev) {
 						}
 					}
 				}
+				answered = true; // the click selected an element for the graph: its own answer
 
 			} else {
 				if (_filter_input(mb->get_position())) {
-					return;
+					return false; // the element's own input filter refused: the walk continues behind
 				}
 				if (panner->is_panning()) {
-					return;
+					return false; // the panner is panning: its claim, not the graph's
 				}
 
 				// Left-clicked on empty space, start box select.
@@ -2280,6 +2201,7 @@ void GraphEdit::gui_input(const Ref<InputEvent> &p_ev) {
 						child_element->set_selected(false);
 					}
 				}
+				answered = true; // the graph armed its own box selection on empty canvas
 			}
 		}
 
@@ -2287,11 +2209,138 @@ void GraphEdit::gui_input(const Ref<InputEvent> &p_ev) {
 			// Box selection ended. Nodes were selected during mouse movement.
 			box_selecting = false;
 			box_selecting_rect = Rect2();
+			answered = true; // the release ends the graph's own box selection: the gesture tail
 			prev_selected.clear();
 			top_layer->queue_redraw();
 			minimap->queue_redraw();
 		}
 	}
+
+	return answered;
+}
+
+
+bool GraphEdit::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
+	Ref<InputEventMouseMotion> mm = p_motion;
+	if (mm.is_valid()) {
+		Ref<Connection> new_highlighted_connection = get_closest_connection_at_point(mm->get_position());
+		if (new_highlighted_connection != hovered_connection) {
+			connections_layer->queue_redraw();
+		}
+		hovered_connection = new_highlighted_connection;
+	}
+
+	// Logic for moving graph controls via mouse drag.
+	if (mm.is_valid() && dragging) {
+		if (!moving_selection) {
+			emit_signal(SNAME("begin_node_move"));
+			moving_selection = true;
+		}
+
+		just_selected = true;
+		drag_accum += mm->get_relative();
+		for (int i = get_child_count() - 1; i >= 0; i--) {
+			GraphElement *graph_element = Object::cast_to<GraphElement>(get_child(i));
+			if (graph_element && graph_element->is_selected() && graph_element->is_draggable()) {
+				Vector2 pos = (graph_element->get_drag_from() * zoom + drag_accum) / zoom;
+
+				// Snapping can be toggled temporarily by holding down Ctrl.
+				// This is done here as to not toggle the grid when holding down Ctrl.
+				if (snapping_enabled ^ Input::get_singleton()->is_key_pressed(Key::CMD_OR_CTRL)) {
+					pos = pos.snappedf(snapping_distance * snapping_distance_scale);
+				}
+
+				graph_element->set_position_offset(pos);
+
+				if (linked_parent_map.has(graph_element->get_name())) {
+					GraphFrame *parent_frame = Object::cast_to<GraphFrame>(get_node_or_null(NodePath(linked_parent_map[graph_element->get_name()])));
+					if (parent_frame) {
+						_update_graph_frame(parent_frame);
+					}
+				}
+
+				// Update all frame transforms recursively.
+				GraphFrame *graph_frame = Object::cast_to<GraphFrame>(get_child(i));
+				if (graph_frame) {
+					_set_position_of_frame_attached_nodes(graph_frame, drag_accum);
+				}
+			}
+		}
+	}
+
+	// Box selection logic.
+	if (mm.is_valid() && box_selecting) {
+		box_selecting_to = mm->get_position();
+
+		box_selecting_rect = Rect2(box_selecting_from.min(box_selecting_to), (box_selecting_from - box_selecting_to).abs());
+
+		for (int i = get_child_count() - 1; i >= 0; i--) {
+			GraphElement *graph_element = Object::cast_to<GraphElement>(get_child(i));
+			if (!graph_element) {
+				continue;
+			}
+
+			if (!graph_element->is_visible()) {
+				continue;
+			}
+
+			// Only select frames when the box selection is fully enclosing them.
+			bool is_frame = Object::cast_to<GraphFrame>(graph_element);
+			Rect2 r = graph_element->get_rect();
+			bool should_be_selected = is_frame ? box_selecting_rect.encloses(r) : box_selecting_rect.intersects(r);
+
+			if (should_be_selected) {
+				graph_element->set_selected(box_selection_mode_additive);
+			} else {
+				graph_element->set_selected(prev_selected.find(graph_element) != nullptr);
+			}
+		}
+
+		top_layer->queue_redraw();
+		minimap->queue_redraw();
+	}
+
+	return dragging || box_selecting; // the node-drag stream and the box-selection stream claim themselves; a bare hover claims nothing (MR15)
+}
+
+
+void GraphEdit::cancel_hold() {
+	if (dragging) {
+		for (int i = get_child_count() - 1; i >= 0; i--) {
+			GraphElement *graph_element = Object::cast_to<GraphElement>(get_child(i));
+			if (graph_element && graph_element->is_selected()) {
+				graph_element->set_drag(false);
+				GraphFrame *frame = Object::cast_to<GraphFrame>(get_child(i));
+				if (frame) {
+					_set_drag_frame_attached_nodes(frame, false);
+				}
+			}
+		}
+
+		dragging = false;
+		moving_selection = false; // a canceled hold completes nothing: no end_node_move, no frame-link request
+	}
+
+	box_selecting = false;
+	box_selecting_rect = Rect2();
+	prev_selected.clear();
+	queue_redraw();
+	connections_layer->queue_redraw();
+}
+// @KESH_CHANGE - END
+
+
+void GraphEdit::gui_input(const Ref<InputEvent> &p_ev) {
+	ERR_FAIL_NULL_MSG(connections_layer, "connections_layer is missing.");
+
+	ERR_FAIL_COND(p_ev.is_null());
+	if (panner->gui_input(p_ev, get_global_rect())) {
+		return;
+	}
+
+	// CODE REMOVED: the mouse motion body from gui_input - the streams answer through on_motion now.
+
+	// CODE REMOVED: the mouse button body from gui_input - the graph's clicks answer through on_event now.
 
 	key_input(p_ev);
 }

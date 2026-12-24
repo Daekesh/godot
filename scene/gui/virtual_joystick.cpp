@@ -35,6 +35,7 @@
 #include "core/object/class_db.h"
 #include "scene/theme/theme_db.h"
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the mouse button and motion bodies moved to the on_event/on_motion silos; the touch and screen-drag legs stay at the door, where the lane delivers them (Phase C, spec input-mouse MR8)
 void VirtualJoystick::gui_input(const Ref<InputEvent> &p_event) {
 	if (p_event->get_device() == InputEvent::DEVICE_ID_EMULATION) {
 		return;
@@ -76,33 +77,72 @@ void VirtualJoystick::gui_input(const Ref<InputEvent> &p_event) {
 		_update_joystick(drag->get_position());
 	}
 
-	Ref<InputEventMouseButton> mb = p_event;
-	if (mb.is_valid() && mb->get_button_index() == MouseButton::LEFT) {
-		if (mb->is_pressed() && has_point(mb->get_position())) {
-			Rect2 base_rect = Rect2(joystick_pos - Vector2(0.5, 0.5) * joystick_size, Vector2(joystick_size, joystick_size));
-			if (joystick_mode == JOYSTICK_DYNAMIC || joystick_mode == JOYSTICK_FOLLOWING || (base_rect.has_point(mb->get_position()) && joystick_mode == JOYSTICK_FIXED)) {
-				if (joystick_mode == JOYSTICK_DYNAMIC || joystick_mode == JOYSTICK_FOLLOWING) {
-					joystick_pos = mb->get_position();
-				}
-
-				emit_signal(SceneStringName(pressed));
-
-				is_pressed = true;
-				_update_joystick(mb->get_position());
-			}
-		} else {
-			is_pressed = false;
-			emit_signal(SNAME("released"), input_vector);
-			_reset();
-		}
-	}
-
-	Ref<InputEventMouseMotion> mm = p_event;
-	if (mm.is_valid() && is_pressed) {
-		has_moved = true;
-		_update_joystick(mm->get_position());
-	}
+	// CODE REMOVED: the mouse button and mouse motion bodies from gui_input - the pad's left button and tracking answer through on_event/on_motion now.
 }
+// @KESH_CHANGE - END
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the responder silos (Phase C, spec input-mouse MR8/MR15): the base-rect law decides whether an arrival is the pad's answer, the tracking rides the capture stream, and the release through the pairing is the gesture tail - a stray release that never armed the pad no longer fires released at it, which the door could not refuse
+bool VirtualJoystick::on_event(const Ref<InputEventMouseButton> &p_event) {
+	if (p_event->get_device() == InputEvent::DEVICE_ID_EMULATION) {
+		return false;
+	}
+
+	if (p_event->get_button_index() != MouseButton::LEFT) {
+		return false; // a code the pad never speaks
+	}
+
+	if (p_event->is_pressed()) {
+		if (!has_point(p_event->get_position())) {
+			return false;
+		}
+
+		const Rect2 base_rect = Rect2(joystick_pos - Vector2(0.5, 0.5) * joystick_size, Vector2(joystick_size, joystick_size));
+		const bool mode_accepts = (joystick_mode == JOYSTICK_DYNAMIC || joystick_mode == JOYSTICK_FOLLOWING);
+		if (!mode_accepts && !(base_rect.has_point(p_event->get_position()) && joystick_mode == JOYSTICK_FIXED)) {
+			return false; // inside the control but off the base disk: a refusal, not an answer (MR15)
+		}
+
+		if (mode_accepts) {
+			joystick_pos = p_event->get_position();
+		}
+
+		emit_signal(SceneStringName(pressed));
+
+		is_pressed = true;
+		_update_joystick(p_event->get_position());
+		return true; // the pad owns its left button: the arm at the leaf, the release through the pairing
+	}
+
+	is_pressed = false;
+	emit_signal(SNAME("released"), input_vector);
+	_reset();
+	return true; // the held button's release retires the pad hold (gesture tail)
+}
+
+bool VirtualJoystick::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
+	if (p_motion->get_device() == InputEvent::DEVICE_ID_EMULATION) {
+		return false;
+	}
+
+	if (!is_pressed) {
+		return false; // an unheld pad claims no motion
+	}
+
+	has_moved = true;
+	_update_joystick(p_motion->get_position());
+	return true; // the tracking rides the capture stream: the pad translates the pointer wherever it goes
+}
+
+void VirtualJoystick::cancel_hold() {
+	if (!is_pressed) {
+		return;
+	}
+
+	is_pressed = false;
+	emit_signal(SNAME("released"), input_vector); // the ending notice fires, as button_up does for a canceled click...
+	_reset(); // ...but a canceled hold never completes as a tap or a flick, and the actions die with it
+}
+// @KESH_CHANGE - END
 
 void VirtualJoystick::_notification(int p_what) {
 	switch (p_what) {
