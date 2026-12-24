@@ -3593,7 +3593,7 @@ bool Viewport::_focus_path_mouse_lane(const Ref<InputEvent> &p_event) {
 
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the pointer-ownership law - the chain answers before this tower and its answer is final; press declines cascade tail-first to this base tower (owner ruling 2026-12-23, spec input-mouse MR15)
 	const Point2 mpos = button.is_valid() ? button->get_position() : motion->get_position();
-	if (_pointer_offer(p_event, mpos, false)) {
+	if (_pointer_offer(p_event, mpos)) {
 		return true; // the chain answered above this tower; this tower's own walk never runs
 	}
 // @KESH_CHANGE - END
@@ -3710,8 +3710,38 @@ bool Viewport::_mouse_lane_tower(const Ref<InputEvent> &p_event, const Point2 &p
 	return false; // no translator: fall through to the sweep's chord legs (MR5)
 }
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the pointer-ownership offer walk - owners get first offer anywhere, passive overlays are told about clicks and hold nothing, and the chain's decline cascades to the base (owner ruling 2026-12-23, spec input-mouse MR15)
-bool Viewport::_pointer_offer(const Ref<InputEvent> &p_event, const Point2 &p_pos, bool p_offer_self) {
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the ownership chain collector - one traversal records the chain both walks share: frontmost-first, deepest-first, positions hopped per level, classification recorded not resolved (lane-convergence ruling, spec input-mouse MR15). The snapshot freezes this event's hearing order so no structural change can reshape the walk mid-event; the scans re-read liveness live
+void Viewport::_collect_ownership_chain(const Point2 &p_pos, LocalVector<OwnershipTower> &r_chain) {
+	if (!is_embedding_subwindows()) {
+		return;
+	}
+
+	for (int i = gui.sub_windows.size() - 1; i >= 0; i--) {
+		Window *sw = gui.sub_windows[i].window;
+		if (sw == nullptr || !sw->is_visible() || !sw->is_inside_tree()) {
+			continue;
+		}
+
+		const UIInputMode mode = sw->get_ui_input_mode();
+		OwnershipTower tower;
+		tower.window = sw;
+		tower.pos = sw->xform_position_screen_to_viewport(xform_position_viewport_to_screen(p_pos)); // keyboard scans ignore it
+		tower.overlay = sw->is_popup();
+		tower.exclusive = sw->is_exclusive();
+		tower.chain_alive = mode != UI_INPUT_MODE_DISABLED; // DISABLED severs the chain entirely, subtree included (routing's law)
+		tower.offer_self = mode == UI_INPUT_MODE_ENABLED; // PASSTHROUGH keeps the subtree live and sleeps the tower's own answer
+
+		if (!tower.overlay && tower.chain_alive) {
+			sw->_collect_ownership_chain(tower.pos, r_chain); // deepest entries land before this tower's own
+		}
+
+		r_chain.push_back(tower);
+	}
+}
+// @KESH_CHANGE - END
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: one tower's pointer answer - the tip rules (motion and wheel stop there, an outside click offers to this window's own popups), the click-focus grab - upstream's any-embed-mousedown grab, so even a click the tower declines seats its window, and the keyboard owner and the IME lane key on this focus - then the tower's lane (owner rulings 2026-12-23)
+bool Viewport::_pointer_tower_ask(const OwnershipTower &p_tower, const Ref<InputEvent> &p_event) {
 	const Ref<InputEventMouseButton> button = p_event;
 	const Ref<InputEventMouseMotion> motion = p_event;
 
@@ -3719,71 +3749,74 @@ bool Viewport::_pointer_offer(const Ref<InputEvent> &p_event, const Point2 &p_po
 	const bool wheel_press = ViewportMouseLanePrivate::is_wheel_press(button); // implies pressed
 	const bool click_press = is_press && !wheel_press; // clicks are the notifications; a wheel turn never tells anyone
 
-	if (is_embedding_subwindows()) {
-		for (int i = gui.sub_windows.size() - 1; i >= 0; i--) {
-			Window *sw = gui.sub_windows[i].window;
-			if (sw == nullptr || !sw->is_visible() || !sw->is_inside_tree()) {
-				continue;
-			}
-
-			const Point2 child_pos = sw->xform_position_screen_to_viewport(xform_position_viewport_to_screen(p_pos));
-			if (sw->is_popup()) {
-				if (click_press) {
-					sw->on_click_outside(button); // a passive overlay is told about every click and holds nothing: its reaction retires it, the click walks on
-				}
-				continue;
-			}
-
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the pointer walk honors the tower's ui_input_mode as routing does - PASSTHROUGH keeps the subtree live and sleeps the tower's own answer, DISABLED severs; an exclusive tower STOPS EVERYTHING (owner ruling 2026-12-24): whether voiced, frozen or passthrough, its offer runs when the chain lives and its decline ends the walk - nothing behind it hears, the answer deciding only who speaks inside
-			const UIInputMode mode = sw->get_ui_input_mode();
-			if (sw->is_exclusive()) {
-				if (mode != UI_INPUT_MODE_DISABLED) {
-					sw->_pointer_offer(p_event, child_pos, mode == UI_INPUT_MODE_ENABLED); // the outcome changes only who spoke inside: the boundary holds either way
-				}
-
-				return true; // exclusive is the law of the flag, not of the moment: hover, click, keyboard - everything, position-free
-			}
-
-			if (mode == UI_INPUT_MODE_DISABLED) {
-				continue; // DISABLED non-exclusive: severed and transparent, the walk continues behind
-			}
-
-			if (sw->_pointer_offer(p_event, child_pos, mode == UI_INPUT_MODE_ENABLED)) {
-				return true; // front-first, deepest-first: this subtree owned the event
-			}
-// @KESH_CHANGE - END
-		}
-	}
-
-	if (!p_offer_self) {
-		return false;
-	}
+	const Point2 &pos = p_tower.pos;
 
 	const bool holder_here = gui.mouse_focus != nullptr;
-	const bool outside = !get_visible_rect().has_point(p_pos) && !holder_here;
+	const bool outside = !get_visible_rect().has_point(pos) && !holder_here;
 	if (outside && motion.is_valid()) {
 		return true; // motion stops at the tip: behind the chain nothing moves
 	}
 
 	if (outside && is_press) {
 		if (click_press) {
-			Window *window = Object::cast_to<Window>(this); // the chain only ever offers to sub-windows: self-offer is the Window side of the tower
+			Window *window = Object::cast_to<Window>(this); // the chain only ever offers to towers: this is the Window side of the tower
 			return window != nullptr && window->on_click_outside(button); // handled (a popup closed, a dialog held) or declined: the cascade continues at the next owner
 		}
 
 		return true; // wheel stops at the tip too: the list behind the chain never scrolls
 	}
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: window focus follows a click into its tower - upstream's any-embed-mousedown grab, so even a click the tower declines seats its window; the keyboard owner and the IME lane key on this focus (owner ruling 2026-12-23)
 	if (click_press) {
-		Window *window = Object::cast_to<Window>(this); // the chain only ever offers to sub-windows: self-offer is the Window side of the tower
+		Window *window = Object::cast_to<Window>(this); // the chain only ever offers to towers: this is the Window side of the tower
 		if (window != nullptr) {
 			window->grab_focus(); // also raises the window, which is what a clicked window expects
 		}
 	}
+
+	return _mouse_lane_tower(p_event, pos); // inside, and releases plus capture streams wherever the holder is: the pairing's own tower answers them
+}
 // @KESH_CHANGE - END
 
-	return _mouse_lane_tower(p_event, p_pos); // inside, and releases plus capture streams wherever the holder is: the pairing's own tower answers them
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the pointer-ownership scan over the collected chain - owners get first offer anywhere, passive overlays are told about clicks and hold nothing, and the chain's decline cascades to the base (owner ruling 2026-12-23, spec input-mouse MR15); an exclusive tower STOPS EVERYTHING (owner ruling 2026-12-24): whether voiced, frozen or passthrough, its decline ends the walk - nothing behind it hears, the answer deciding only who speaks inside
+bool Viewport::_pointer_offer(const Ref<InputEvent> &p_event, const Point2 &p_pos) {
+	const Ref<InputEventMouseButton> button = p_event;
+
+	const bool is_press = button.is_valid() && button->is_pressed();
+	const bool wheel_press = ViewportMouseLanePrivate::is_wheel_press(button); // implies pressed
+	const bool click_press = is_press && !wheel_press; // clicks are the notifications; a wheel turn never tells anyone
+
+	LocalVector<OwnershipTower> chain;
+	_collect_ownership_chain(p_pos, chain);
+
+	for (const OwnershipTower &tower : chain) {
+		if (tower.window == nullptr || !tower.window->is_visible() || !tower.window->is_inside_tree()) {
+			continue; // retired mid-walk: hearing order and positions stay frozen for this event, liveness is read live
+		}
+
+		if (tower.overlay) {
+			if (click_press) {
+				tower.window->on_click_outside(button); // a passive overlay is told about every click and holds nothing: its reaction retires it, the scan walks on
+			}
+			continue;
+		}
+
+		if (!tower.chain_alive) {
+			if (tower.exclusive) {
+				return true; // the frozen boundary answers nothing, and nothing behind it hears either
+			}
+			continue; // severed and transparent: the scan continues behind
+		}
+
+		if (tower.offer_self && tower.window->_pointer_tower_ask(tower, p_event)) {
+			return true; // frontmost-first, deepest-first: this tower owned the event
+		}
+
+		if (tower.exclusive) {
+			return true; // exclusive is the law of the flag, not of the moment: hover, click, keyboard - everything, position-free
+		}
+	}
+
+	return false; // no tower above the base answered: the base tower's own leg runs at the caller
 }
 // @KESH_CHANGE - END
 
@@ -3798,57 +3831,49 @@ bool Viewport::_focus_path_action_leg(const Ref<InputEvent> &p_event) {
 	}
 
 	bool halt = false;
-	return _action_offer(p_event, true, halt);
+	if (_action_offer(p_event, halt)) {
+		return true;
+	}
+
+	if (halt) {
+		return false; // an exclusive boundary stopped the chain: the base never hears, the key leaks by the pass contract
+	}
+
+	return _action_leg_tower(p_event); // the base tower answers when nothing above it stopped the chain
 }
 
-bool Viewport::_action_offer(const Ref<InputEvent> &p_event, bool p_offer_self, bool &r_halt) {
-	if (is_embedding_subwindows()) {
-		for (int i = gui.sub_windows.size() - 1; i >= 0; i--) {
-			Window *sw = gui.sub_windows[i].window;
-			if (sw == nullptr || !sw->is_visible() || !sw->is_inside_tree()) {
-				continue;
-			}
+bool Viewport::_action_offer(const Ref<InputEvent> &p_event, bool &r_halt) {
+	LocalVector<OwnershipTower> chain;
+	_collect_ownership_chain(Point2(), chain); // keys carry no position: the entries' pos field is ignored here
 
-			if (sw->is_popup()) {
-				continue; // passive overlays are invisible to keys: never offered, never deciding (spec input-mouse MR15)
-			}
+	for (const OwnershipTower &tower : chain) {
+		if (tower.window == nullptr || !tower.window->is_visible() || !tower.window->is_inside_tree()) {
+			continue; // retired mid-walk: hearing order stays frozen for this event, liveness is read live
+		}
 
-			const UIInputMode mode = sw->get_ui_input_mode();
+		if (tower.overlay) {
+			continue; // passive overlays are invisible to keys: never offered, never deciding (spec input-mouse MR15)
+		}
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the exclusive boundary stands whatever the mode (owner ruling 2026-12-24: don't skip disabled towers in the keyboard walk) - a DISABLED exclusive window answers nothing, subtree included, and nothing behind it hears either: the uncancellable modal. The passable shape stays expressible (clear exclusivity or use PASSTHROUGH); a non-exclusive DISABLED tower remains severed and skipped, the walk continuing behind it
-			const bool chain_alive = mode != UI_INPUT_MODE_DISABLED;
-			if (sw->is_exclusive()) {
-				bool child_halt = false;
-				if (chain_alive && sw->_action_offer(p_event, mode == UI_INPUT_MODE_ENABLED, child_halt)) {
-					return true;
-				}
-
-				r_halt = true; // STOP even when severed: the decline leaks, nothing behind the exclusive window hears (spec input-mouse MR15)
+		if (!tower.chain_alive) {
+			if (tower.exclusive) {
+				r_halt = true; // a DISABLED exclusive window answers nothing, subtree included, and nothing behind it hears either - the uncancellable modal (owner ruling 2026-12-24: don't skip disabled towers in the keyboard walk)
 				return false;
 			}
+			continue; // DISABLED non-exclusive: severed and transparent, the walk continues behind
+		}
 
-			if (!chain_alive) {
-				continue; // DISABLED severs the chain entirely, subtree included (routing's law)
-			}
-// @KESH_CHANGE - END
+		if (tower.offer_self && tower.window->_action_leg_tower(p_event)) {
+			return true; // this tower answered (PASSTHROUGH keeps the chain live and sleeps the tower's own leg)
+		}
 
-			bool child_halt = false;
-			if (sw->_action_offer(p_event, mode == UI_INPUT_MODE_ENABLED, child_halt)) {
-				return true; // this subtree answered (PASSTHROUGH keeps the chain live and sleeps the tower's own leg)
-			}
-
-			if (child_halt) {
-				r_halt = true; // a halt deeper in the subtree propagates outward: nothing behind it hears either
-				return false;
-			}
+		if (tower.exclusive) {
+			r_halt = true; // the refusal at an exclusive boundary halts: nothing behind it hears, and no unresolved key reaches the base
+			return false;
 		}
 	}
 
-	if (!p_offer_self) {
-		return false;
-	}
-
-	return _action_leg_tower(p_event);
+	return false; // no tower above the base answered: the base's own leg runs at the caller
 }
 // @KESH_CHANGE - END
 

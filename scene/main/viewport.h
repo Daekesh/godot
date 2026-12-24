@@ -477,13 +477,24 @@ private:
 	bool _focus_path_mouse_lane(const Ref<InputEvent> &p_event); // engine-internal: the focus path's mouse lane - press pairing + the candidate walk; the pairing holder is addressed with motion and release (spec input-mouse MR1/MR5/MR9/MR22)
 	bool _focus_path_action_leg(const Ref<InputEvent> &p_event); // engine-internal: the focus path's action leg - the focus owner's door answers keys unseated, and every standard-key law runs for a heard seat (spec input-mouse MR13/MR14/MR23)
 // @KESH_CHANGE - END
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: pointer-ownership declarations (spec input-mouse MR15)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the ownership-chain collector both lanes share (lane-convergence ruling, spec input-mouse MR15) - one traversal records the chain, the per-family consumers decide
+	struct OwnershipTower {
+		Window *window = nullptr;
+		Point2 pos;         // the event position hopped into this tower's space; keyboard scans ignore it
+		bool overlay = false;   // is_popup(): invisible to input, notified of clicks only
+		bool exclusive = false; // the boundary: stops everything behind it whatever the mode
+		bool chain_alive = false; // mode != DISABLED: the subtree is live
+		bool offer_self = false;  // mode == ENABLED: the tower's own answer speaks
+	};
+
+	void _collect_ownership_chain(const Point2 &p_pos, LocalVector<OwnershipTower> &r_chain); // engine-internal: the chain both walks share - front-first, deepest-first, positions hopped per level, classification recorded not resolved; the snapshot freezes this event's hearing order, liveness is re-read live
 	bool _mouse_lane_tower(const Ref<InputEvent> &p_event, const Point2 &p_mpos); // engine-internal: one tower's own answer - pairing, capture stream, candidate walk
-	bool _pointer_offer(const Ref<InputEvent> &p_event, const Point2 &p_pos, bool p_offer_self); // engine-internal: the chain answers before this tower - front-first and deepest-first; passive overlays are notified and skipped; press declines cascade, wheel and motion stop at the tip
+	bool _pointer_tower_ask(const OwnershipTower &p_tower, const Ref<InputEvent> &p_event); // engine-internal: one tower's pointer answer - tip rules, outside click, click-focus grab, then the tower's lane
+	bool _pointer_offer(const Ref<InputEvent> &p_event, const Point2 &p_pos); // engine-internal: the pointer chain scan over the collected chain - overlays notified and skipped, non-exclusive owners PASS, exclusive owners STOP; a decline at every tower cascades to the base tower, which answers at the caller
 // @KESH_CHANGE - END
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: keyboard-ownership declarations (spec input-mouse MR15)
 	bool _action_leg_tower(const Ref<InputEvent> &p_event); // engine-internal: one tower's own keyboard answer - class door, DnD cancel, focus hygiene, focus door, standard-key laws
-	bool _action_offer(const Ref<InputEvent> &p_event, bool p_offer_self, bool &r_halt); // engine-internal: the keyboard's chain walk - overlays IGNORE, non-exclusive owners PASS, exclusive owners STOP; the halt propagates outward
+	bool _action_offer(const Ref<InputEvent> &p_event, bool &r_halt); // engine-internal: the keyboard chain scan over the collected chain - overlays IGNORE, non-exclusive owners PASS, exclusive owners STOP (the halt: the base never hears, the pass leaks)
 // @KESH_CHANGE - END
 
 	// CODE REMOVED: _gui_input_event and _gui_cleanup_internal_state declarations - the monolith retires to the three-lane rebuild (owner ruling 2026-12-22).
