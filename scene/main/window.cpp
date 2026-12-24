@@ -1284,6 +1284,12 @@ void Window::set_exclusive(bool p_exclusive) {
 
 	exclusive = p_exclusive;
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: an embedded window becoming exclusive cancels the live state behind it, as a fresh exclusive arrival does (owner ruling 2026-12-24, spec input-mouse MR15)
+	if (exclusive && embedder) {
+		embedder->_exclusive_opened(this);
+	}
+// @KESH_CHANGE - END
+
 	if (!embedder && window_id != DisplayServerEnums::INVALID_WINDOW_ID) {
 		if (is_in_edited_scene_root()) {
 			DisplayServer::get_singleton()->window_set_exclusive(window_id, false);

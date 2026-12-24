@@ -481,6 +481,10 @@ private:
 	bool _mouse_lane_tower(const Ref<InputEvent> &p_event, const Point2 &p_mpos); // engine-internal: one tower's own answer - pairing, capture stream, candidate walk
 	bool _pointer_offer(const Ref<InputEvent> &p_event, const Point2 &p_pos, bool p_offer_self); // engine-internal: the chain answers before this tower - front-first and deepest-first; passive overlays are notified and skipped; press declines cascade, wheel and motion stop at the tip
 // @KESH_CHANGE - END
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: keyboard-ownership declarations (spec input-mouse MR15)
+	bool _action_leg_tower(const Ref<InputEvent> &p_event); // engine-internal: one tower's own keyboard answer - class door, DnD cancel, focus hygiene, focus door, standard-key laws
+	bool _action_offer(const Ref<InputEvent> &p_event, bool p_offer_self, bool &r_halt); // engine-internal: the keyboard's chain walk - overlays IGNORE, non-exclusive owners PASS, exclusive owners STOP; the halt propagates outward
+// @KESH_CHANGE - END
 
 	// CODE REMOVED: _gui_input_event and _gui_cleanup_internal_state declarations - the monolith retires to the three-lane rebuild (owner ruling 2026-12-22).
 	void _perform_drop(Control *p_control = nullptr);
@@ -541,6 +545,11 @@ private:
 	void _sub_window_grab_focus(Window *p_window);
 	void _sub_window_remove(Window *p_window);
 	int _sub_window_find(Window *p_window) const;
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the exclusive-arrival sweep - hover, pairing holds, dwell timers and popup panels die behind an exclusive boundary (owner ruling 2026-12-24, spec input-mouse MR15)
+	void _exclusive_opened(Window *p_above);
+	void _cancel_behind_boundary();
+// @KESH_CHANGE - END
 	// CODE REMOVED: _sub_windows_forward_input declaration - embedded forwarding retires with the monolith (owner ruling 2026-12-22).
 	SubWindowResize _sub_window_get_resize_margin(Window *p_subwindow, const Point2 &p_point);
 

@@ -131,6 +131,15 @@ bool BaseButton::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
 
 	return true; // capture-motion bookkeeping is this button's translation
 }
+
+void BaseButton::cancel_hold() {
+	if (status.press_attempt) {
+		status.press_attempt = false;
+		status.pressing_inside = false;
+		status.touch_index = -1; // upstream's own cancel idiom (NOTIFICATION_DRAG_BEGIN): the press dies silently, no activation follows
+		queue_redraw();
+	}
+}
 // @KESH_CHANGE - END
 
 void BaseButton::_accessibility_action_click(const Variant &p_data) {

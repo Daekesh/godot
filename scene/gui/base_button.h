@@ -100,6 +100,7 @@ protected:
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: event-responder silos - on_* names the timing response, the lane's Use handler picks the verb (owner ruling 2026-12-22)
 	bool on_event(const Ref<InputEventMouseButton> &p_event) override;
 	bool on_motion(const Ref<InputEventMouseMotion> &p_motion) override;
+	void cancel_hold() override; // the exclusive-boundary sweep ends the press pairing: no activation, the DRAG_BEGIN cancel idiom
 // @KESH_CHANGE - END
 	virtual void shortcut_input(const Ref<InputEvent> &p_event) override;
 	void _notification(int p_what);

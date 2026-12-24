@@ -740,6 +740,10 @@ public:
 	void grab_click_focus();
 	void release_focus();
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the class-side reaction when an exclusive-window boundary revokes this control's mouse pairing (owner ruling 2026-12-24, spec input-mouse MR15)
+	virtual void cancel_hold() {} // an exclusive window arrived while this control held a press: the pairing dies as a release outside, so the class ends it with no activation
+// @KESH_CHANGE - END
+
 	Control *find_next_valid_focus() const;
 	Control *find_prev_valid_focus() const;
 	Control *find_valid_focus_neighbor(Side p_size) const;

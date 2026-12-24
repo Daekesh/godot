@@ -365,6 +365,12 @@ void Viewport::_sub_window_register(Window *p_window) {
 		_sub_window_update_order();
 	}
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: an exclusive arrival cancels the live state behind it (owner ruling 2026-12-24, spec input-mouse MR15)
+	if (p_window->is_exclusive()) {
+		_exclusive_opened(p_window);
+	}
+// @KESH_CHANGE - END
+
 	RenderingServer::get_singleton()->viewport_set_parent_viewport(p_window->viewport, viewport);
 }
 
@@ -556,6 +562,60 @@ void Viewport::_sub_window_remove(Window *p_window) {
 
 	RenderingServer::get_singleton()->viewport_set_parent_viewport(p_window->viewport, p_window->parent ? p_window->parent->viewport : RID());
 }
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the exclusive-arrival sweep - exclusive stops everything, so nothing live survives behind its boundary: hover drops, pairing holds cancel through the class's own reaction, dwell timers and shown panels go, and popup panels retire by their own close law (owner ruling 2026-12-24, spec input-mouse MR15)
+void Viewport::_exclusive_opened(Window *p_above) {
+	_cancel_behind_boundary(); // the base tower is behind every boundary
+
+	const int above = _sub_window_find(p_above);
+	if (above <= 0) {
+		return; // nothing below: the boundary arrived alone (or unregistered, as from set_flag before order settled)
+	}
+
+	LocalVector<Window *> below; // a snapshot: a retiring popup removes itself from the live list mid-sweep
+	for (int i = 0; i < above; i++) {
+		Window *sw = gui.sub_windows[i].window;
+		if (sw != nullptr) {
+			below.push_back(sw);
+		}
+	}
+
+	for (Window *sw : below) {
+		sw->_cancel_behind_boundary();
+	}
+}
+
+void Viewport::_cancel_behind_boundary() {
+	_gui_cancel_tooltip(); // dwell timers and shown panels are this viewport's own voice
+
+	if (gui.mouse_focus != nullptr) {
+		gui.mouse_focus->cancel_hold(); // the pairing dies as a release outside: no activation follows
+		gui.mouse_focus = nullptr;
+	}
+
+	const bool over_held = (gui.subwindow_over != nullptr);
+	gui.subwindow_over = nullptr; // every level clears its own end of the hover chain as it is swept
+	if (gui.mouse_over.is_valid()) {
+		_drop_mouse_over();
+	} else if (!over_held) {
+		_drop_physics_mouseover();
+	}
+
+	for (int i = 0; i < gui.sub_windows.size(); i++) {
+		Window *sw = gui.sub_windows[i].window;
+		if (sw == nullptr) {
+			continue;
+		}
+
+		Popup *panel = Object::cast_to<Popup>(sw);
+		if (sw->get_flag(Window::FLAG_POPUP) && panel != nullptr) {
+			panel->close_from_modal(); // menus, submenus and tooltips retire behind the boundary; PopupMenu's own law cascades a nested registration
+		} else {
+			sw->_cancel_behind_boundary(); // a genuinely nested tower carries its own hover, hold and dwell state
+		}
+	}
+}
+// @KESH_CHANGE - END
 
 int Viewport::_sub_window_find(Window *p_window) const {
 	for (int i = 0; i < gui.sub_windows.size(); i++) {
@@ -2674,8 +2734,31 @@ void Viewport::_update_mouse_over(Vector2 p_pos) {
 	if (is_embedding_subwindows()) {
 		for (int i = gui.sub_windows.size() - 1; i >= 0; i--) {
 			Window *sw = gui.sub_windows[i].window;
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: passive overlays take no hover and give up none - the tooltip class holds no input anywhere, so its rect must not swallow the hover beneath it (spec input-mouse MR15)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: passive overlays take no hover and give up none (spec input-mouse MR15); an exclusive tower stops everything (owner ruling 2026-12-24), so hover belongs inside its rect while voiced and dies at the boundary everywhere else - a DISABLED one answers nothing, so the hover dies at the boundary even within its rect. A DISABLED non-exclusive tower stays severed and transparent: the hover falls behind it (is_input_disabled() is the exclusive-child flag, not the mode).
 			if (sw->is_popup()) {
+				continue;
+			}
+
+			const UIInputMode hop_mode = sw->get_ui_input_mode();
+			if (sw->is_exclusive()) {
+				const bool inside_own_rect = Rect2(sw->get_position(), sw->get_size()).has_point(p_pos);
+				if (hop_mode != UI_INPUT_MODE_DISABLED && inside_own_rect) {
+					// voiced and inside: the normal tower handling below recurses in - hover lives inside the boundary
+				} else {
+					if (gui.mouse_over.is_valid()) {
+						_drop_mouse_over();
+					} else if (!gui.subwindow_over) {
+						_drop_physics_mouseover();
+					}
+
+					if (gui.subwindow_over) {
+						gui.subwindow_over->_mouse_leave_viewport();
+						gui.subwindow_over = nullptr;
+					}
+
+					return; // the exclusive boundary: nothing behind it is hovered, position-free
+				}
+			} else if (hop_mode == UI_INPUT_MODE_DISABLED) {
 				continue;
 			}
 // @KESH_CHANGE - END
@@ -3651,9 +3734,24 @@ bool Viewport::_pointer_offer(const Ref<InputEvent> &p_event, const Point2 &p_po
 				continue;
 			}
 
-			if (sw->_pointer_offer(p_event, child_pos, true)) {
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the pointer walk honors the tower's ui_input_mode as routing does - PASSTHROUGH keeps the subtree live and sleeps the tower's own answer, DISABLED severs; an exclusive tower STOPS EVERYTHING (owner ruling 2026-12-24): whether voiced, frozen or passthrough, its offer runs when the chain lives and its decline ends the walk - nothing behind it hears, the answer deciding only who speaks inside
+			const UIInputMode mode = sw->get_ui_input_mode();
+			if (sw->is_exclusive()) {
+				if (mode != UI_INPUT_MODE_DISABLED) {
+					sw->_pointer_offer(p_event, child_pos, mode == UI_INPUT_MODE_ENABLED); // the outcome changes only who spoke inside: the boundary holds either way
+				}
+
+				return true; // exclusive is the law of the flag, not of the moment: hover, click, keyboard - everything, position-free
+			}
+
+			if (mode == UI_INPUT_MODE_DISABLED) {
+				continue; // DISABLED non-exclusive: severed and transparent, the walk continues behind
+			}
+
+			if (sw->_pointer_offer(p_event, child_pos, mode == UI_INPUT_MODE_ENABLED)) {
 				return true; // front-first, deepest-first: this subtree owned the event
 			}
+// @KESH_CHANGE - END
 		}
 	}
 
@@ -3676,37 +3774,106 @@ bool Viewport::_pointer_offer(const Ref<InputEvent> &p_event, const Point2 &p_po
 		return true; // wheel stops at the tip too: the list behind the chain never scrolls
 	}
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: window focus follows a click into its tower - upstream's any-embed-mousedown grab, so even a click the tower declines seats its window; the keyboard owner and the IME lane key on this focus (owner ruling 2026-12-23)
+	if (click_press) {
+		Window *window = Object::cast_to<Window>(this); // the chain only ever offers to sub-windows: self-offer is the Window side of the tower
+		if (window != nullptr) {
+			window->grab_focus(); // also raises the window, which is what a clicked window expects
+		}
+	}
+// @KESH_CHANGE - END
+
 	return _mouse_lane_tower(p_event, p_pos); // inside, and releases plus capture streams wherever the holder is: the pairing's own tower answers them
 }
 // @KESH_CHANGE - END
 
+// The action leg's dispatcher: the keyboard answers from the ownership chain, front-first, like the pointer.
+// Filter at window level (owner rulings 2026-12-23): overlays IGNORE (invisible to keys), non-exclusive owner
+// towers PASS (declines continue behind them), exclusive owner towers STOP (nothing behind an exclusive window
+// hears a key - its decline leaks). ui_input_mode gates a tower's own answer as routing gates the chain.
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the keyboard ownership walk (spec input-mouse MR15)
 bool Viewport::_focus_path_action_leg(const Ref<InputEvent> &p_event) {
-	// The focus owner is the seat's default occupant (R2, S10a), and the Control's acceptance IS sovereignty:
-	// the Resolution sweep sits below this leg, so anything answered here provisions nothing. Unheard devices
-	// may answer the door with keys - a direct key response such as typing is not an Action - but only a
-	// heard seat triggers this leg's own laws (owner ruling 2026-12-23).
 	if (!p_event->is_action_type()) {
 		return false;
 	}
 
-	const bool heard = Input::get_singleton()->is_device_heard(p_event);
-	const bool escape_exact = p_event->is_action_pressed(SNAME("ui_cancel"), false, true);
-	Ref<InputEventKey> key = p_event;
+	bool halt = false;
+	return _action_offer(p_event, true, halt);
+}
 
-	// Cancel-close (MR13): the foremost visible popup answers Escape ahead of delivery; the guard is the
-	// Popup's own 4.8 law (exact match, no echo). Sub-windows draw front-tailward, so the walk starts at
-	// the tail; native (non-embedded) popups are absent here and keep their own _input_from_window law.
-	if (heard && escape_exact) {
+bool Viewport::_action_offer(const Ref<InputEvent> &p_event, bool p_offer_self, bool &r_halt) {
+	if (is_embedding_subwindows()) {
 		for (int i = gui.sub_windows.size() - 1; i >= 0; i--) {
-			Popup *popup = Object::cast_to<Popup>(gui.sub_windows.write[i].window);
-			if (popup == nullptr || !popup->is_visible() || !popup->get_flag(Popup::FLAG_POPUP)) {
+			Window *sw = gui.sub_windows[i].window;
+			if (sw == nullptr || !sw->is_visible() || !sw->is_inside_tree()) {
 				continue;
 			}
-			popup->close_from_cancel();
-			p_event->set_routing_player(nullptr);
-			return true;
+
+			if (sw->is_popup()) {
+				continue; // passive overlays are invisible to keys: never offered, never deciding (spec input-mouse MR15)
+			}
+
+			const UIInputMode mode = sw->get_ui_input_mode();
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the exclusive boundary stands whatever the mode (owner ruling 2026-12-24: don't skip disabled towers in the keyboard walk) - a DISABLED exclusive window answers nothing, subtree included, and nothing behind it hears either: the uncancellable modal. The passable shape stays expressible (clear exclusivity or use PASSTHROUGH); a non-exclusive DISABLED tower remains severed and skipped, the walk continuing behind it
+			const bool chain_alive = mode != UI_INPUT_MODE_DISABLED;
+			if (sw->is_exclusive()) {
+				bool child_halt = false;
+				if (chain_alive && sw->_action_offer(p_event, mode == UI_INPUT_MODE_ENABLED, child_halt)) {
+					return true;
+				}
+
+				r_halt = true; // STOP even when severed: the decline leaks, nothing behind the exclusive window hears (spec input-mouse MR15)
+				return false;
+			}
+
+			if (!chain_alive) {
+				continue; // DISABLED severs the chain entirely, subtree included (routing's law)
+			}
+// @KESH_CHANGE - END
+
+			bool child_halt = false;
+			if (sw->_action_offer(p_event, mode == UI_INPUT_MODE_ENABLED, child_halt)) {
+				return true; // this subtree answered (PASSTHROUGH keeps the chain live and sleeps the tower's own leg)
+			}
+
+			if (child_halt) {
+				r_halt = true; // a halt deeper in the subtree propagates outward: nothing behind it hears either
+				return false;
+			}
 		}
 	}
+
+	if (!p_offer_self) {
+		return false;
+	}
+
+	return _action_leg_tower(p_event);
+}
+// @KESH_CHANGE - END
+
+bool Viewport::_action_leg_tower(const Ref<InputEvent> &p_event) {
+	// The focus owner is the seat's default occupant (R2, S10a), and the Control's acceptance IS sovereignty:
+	// the Resolution sweep sits below this leg, so anything answered here provisions nothing. Unheard devices
+	// may answer the door with keys - a direct key response such as typing is not an Action - but only a
+	// heard seat triggers this leg's own laws (owner ruling 2026-12-23).
+	const bool heard = Input::get_singleton()->is_device_heard(p_event);
+	Ref<InputEventKey> key = p_event;
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the tower's class answers Actions before its widgets do, in the native door's order (class, then focus owner) - the popup's Escape law and the dialog's close law live on the classes and mark their own answer; the lane reads the mark (owner ruling 2026-12-23). The pass carrier of an OS event skips: _window_event already spoke to the carrier's own _input_from_window ahead of push_input, and an embedded tower is never a carrier of its own events, so the native door answers the root once while the chain delivers to the towers it cannot reach.
+	Window *window = Object::cast_to<Window>(this);
+	const bool native_door_ran = p_event->is_from_device() && p_event->get_pass_carrier() == get_instance_id();
+	if (window != nullptr && heard && !native_door_ran) { // the class door speaks in Actions, and Actions need a heard seat (MR13's law preserved)
+		local_input_handled = false; // a script dispatch carries no pass-head reset
+		window->_input_from_window(p_event);
+		if (local_input_handled) {
+			p_event->set_routing_player(nullptr);
+			return true; // the class's answer is the consumption
+		}
+	}
+// @KESH_CHANGE - END
+
+	// CODE REMOVED: cancel-close walk over gui.sub_windows - the frontmost popup answers ui_cancel at its own class door now (owner ruling 2026-12-23); the walk, the Popup cast and the escape-exact guard retire with it (spec input-mouse MR13 via MR15).
 
 	// DnD cancel: Escape during a drag drops the payload. The monolith's just-pressed state check is
 	// invisible this far above the sweep, so the press alone drops - and the drop clears gui.dragging,
@@ -3717,7 +3884,7 @@ bool Viewport::_focus_path_action_leg(const Ref<InputEvent> &p_event) {
 		return true;
 	}
 
-	// CODE REMOVED: tooltip Escape-cancel - a passive overlay never blocks an Action (owner ruling 2026-12-23: nothing at all for keys); the tooltip retires on clicks by its own reaction, and the popup cancel-walk above carries the hide-then-stop law (spec input-mouse MR15).
+	// CODE REMOVED: tooltip Escape-cancel - a passive overlay never blocks an Action (owner ruling 2026-12-23: nothing at all for keys); the tooltip retires on clicks by its own reaction, and the popup's class door carries the hide-then-stop law (spec input-mouse MR15).
 
 	// Focus hygiene: a hidden focus owner releases the seat before anyone is asked.
 	if (gui.key_focus != nullptr && !gui.key_focus->is_visible_in_tree()) {

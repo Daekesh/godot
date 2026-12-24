@@ -13,6 +13,7 @@ TEST_FORCE_LINK(test_kesh_pointer_ownership)
 #include "scene/gui/button.h"
 #include "scene/gui/dialogs.h"
 #include "scene/gui/popup.h"
+#include "scene/gui/popup_menu.h"
 #include "scene/main/scene_tree.h"
 #include "scene/main/viewport.h"
 #include "scene/main/window.h"
@@ -23,6 +24,9 @@ namespace TestKeshPointerOwnership {
 // The ownership law (owner ruling 2026-12-23, MR15): the lane delivers, the class decides. Owners answer
 // inside their rect and decide outside it (Popup closes, a dialog holds, the base declines); passive
 // overlays hold nothing at all; wheel and motion stop at the tip; releases follow the pairing anywhere.
+// An exclusive tower stops everything (owner ruling 2026-12-24): its decline ends the walk position-free,
+// no hover lives behind it, and its arrival cancels what lives below - hover, pairing holds (class
+// reaction, no activation), dwell timers, and popup panels retired by their own law (popup_hide fires).
 
 class PressProbe : public Button {
 public:
@@ -259,6 +263,94 @@ TEST_CASE("[Kesh][SceneTree][PointerOwnership] a held dialog ignores background 
 	CHECK(base->presses == 0); // and the press behind it never happened
 
 	memdelete(dialog);
+	memdelete(base);
+}
+
+TEST_CASE("[Kesh][SceneTree][PointerOwnership] an exclusive tower stops the pointer everywhere") {
+	Window *root = SceneTree::get_singleton()->get_root();
+
+	PressProbe *base = memnew(PressProbe);
+	base->set_size(Vector2(200, 80));
+	root->add_child(base);
+
+	Window *tower = memnew(Window); // a plain window: exclusivity stamped by hand
+	root->add_child(tower);
+	tower->set_size(Vector2i(100, 60));
+	tower->show();
+	tower->set_position(Vector2i(20, 20));
+	tower->set_exclusive(true); // stamped over a live tower: the arrival sweep rides the stamp, not the show
+	MessageQueue::get_singleton()->flush();
+
+	CHECK(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(50, 40), true), root)); // inside its rect over the base: the tower declines and the boundary holds
+	CHECK(base->presses == 0);
+	Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(50, 40), false), root);
+
+	CHECK(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(150, 40), true), root)); // outside its rect too: exclusive is position-free
+	CHECK(base->presses == 0);
+	Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(150, 40), false), root);
+
+	root->push_input(mouse_motion(Point2(150, 40)), true); // and behind the boundary nothing is hovered
+	CHECK_UNARY_FALSE(base->is_hovered());
+
+	tower->hide();
+	root->push_input(mouse_motion(Point2(150, 40)), true); // the boundary gone: the hover falls through again
+	CHECK(base->is_hovered());
+
+	memdelete(tower);
+	memdelete(base);
+}
+
+TEST_CASE("[Kesh][SceneTree][PointerOwnership] an exclusive arrival retires popups and cancels holds behind it") {
+	LegSeat seat;
+	seat.seat(); // the dialog's escape door runs heard, for the close half
+	Window *root = SceneTree::get_singleton()->get_root();
+
+	PressProbe *base = memnew(PressProbe);
+	base->set_size(Vector2(120, 60));
+	root->add_child(base);
+
+	root->push_input(mouse_motion(Point2(60, 30)), true);
+	CHECK(base->is_hovered());
+	CHECK(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(60, 30), true), root)); // a press seats the pairing on the button
+
+	PopupMenu *menu = memnew(PopupMenu); // a context menu no user will ever click away from...
+	root->add_child(menu);
+	menu->add_item("One");
+	menu->popup(Rect2i(200, 20, 80, 40));
+	PopupMenu *sub = memnew(PopupMenu); // ...and a second menu above it: the chain coexists, focus moves never close popups
+	root->add_child(sub);
+	sub->add_item("Deep");
+	sub->popup(Rect2i(280, 30, 80, 40));
+	MessageQueue::get_singleton()->flush();
+	CHECK(menu->is_visible());
+	CHECK(sub->is_visible()); // both exist: no exclusive boundary stands, nothing retires
+
+	ConfirmationDialog *dialog = memnew(ConfirmationDialog); // the random confirm: the arrival alone acts
+	root->add_child(dialog);
+	dialog->popup();
+	MessageQueue::get_singleton()->flush(); // _close_pressed hides deferred: the retire lands at flush, popup_hide with it
+
+	CHECK_UNARY_FALSE(menu->is_visible()); // the sweep retires popups below the boundary by their own law
+	CHECK_UNARY_FALSE(sub->is_visible());
+	CHECK_UNARY_FALSE(base->is_hovered()); // and the hover it held dies with the sweep
+
+	CHECK(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(60, 30), false), root)); // the release meets the boundary: pairing canceled, nothing routes behind
+	MessageQueue::get_singleton()->flush();
+	CHECK(base->presses == 0); // the canceled hold ends as a release outside: no activation follows
+
+	CHECK(Input::get_singleton()->dispatch_routing_pass(key(Key::ESCAPE), root)); // the voiced dialog answers at its own door
+	MessageQueue::get_singleton()->flush();
+	CHECK_UNARY_FALSE(dialog->is_visible());
+
+	root->push_input(mouse_motion(Point2(60, 30)), true); // with the boundary gone the base lives again
+	CHECK(base->is_hovered());
+	CHECK(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(60, 30), true), root));
+	CHECK(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(60, 30), false), root));
+	CHECK(base->presses == 1); // one clean click: the pairing machinery rearms
+
+	memdelete(dialog);
+	memdelete(sub);
+	memdelete(menu);
 	memdelete(base);
 }
 

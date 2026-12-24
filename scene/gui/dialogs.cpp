@@ -43,6 +43,9 @@
 void AcceptDialog::_input_from_window(const Ref<InputEvent> &p_event) {
 	if (close_on_escape && p_event->is_action_pressed(SNAME("ui_close_dialog"), false, true)) {
 		_cancel_pressed();
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the answer marks the consumption the embedded tower's action leg reads - the native door needed no mark, the keyboard chain does (owner ruling 2026-12-23, spec input-mouse MR15)
+		set_input_as_handled();
+// @KESH_CHANGE - END
 	}
 	Window::_input_from_window(p_event);
 }

@@ -45,14 +45,27 @@ void Popup::_input_from_window(const Ref<InputEvent> &p_event) {
 	if (get_flag(FLAG_POPUP) && p_event->is_action_pressed(SNAME("ui_cancel"), false, true)) {
 		hide_reason = HIDE_REASON_CANCELED; // ESC pressed, mark as canceled unconditionally.
 		_close_pressed();
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the answer marks the consumption the embedded tower's action leg reads - the native door needed no mark, the keyboard chain does (owner ruling 2026-12-23, spec input-mouse MR15)
+		set_input_as_handled();
+// @KESH_CHANGE - END
 	}
 	Window::_input_from_window(p_event);
 }
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: cancel-close verb for the focus path's action leg (spec input-mouse MR13)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: cancel-close verbs - escape law lives on the popup itself (spec input-mouse MR13), and the modal-boundary retire answers the exclusive-arrival sweep (owner ruling 2026-12-24)
 void Popup::close_from_cancel() {
 	hide_reason = HIDE_REASON_CANCELED; // the canceled mark must predate the close: hide handlers read it
 	_close_pressed();
+}
+
+void Popup::close_from_modal() {
+	if (popped_up && get_flag(FLAG_POPUP)) {
+		if (hide_reason == HIDE_REASON_NONE) {
+			hide_reason = HIDE_REASON_UNFOCUSED; // the modal boundary took the floor: the same unfocused retirement 4.8 reads for losing focus
+		}
+
+		_close_pressed(); // the guard makes a double retire (sweep pass and the class's own submenu cascade) harmless
+	}
 }
 // @KESH_CHANGE - END
 
