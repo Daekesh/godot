@@ -11,6 +11,8 @@
 		Godot propagates input events via viewports. Each [Viewport] is responsible for propagating [InputEvent]s to their child nodes. As the [member SceneTree.root] is a [Window], this already happens automatically for all UI elements in your game.
 		Input events are propagated through the [SceneTree] from the root node to all child nodes by calling [method Node._input]. For UI elements specifically, it makes more sense to override the virtual method [method _gui_input], which filters out unrelated input events, such as by checking z-order, [member mouse_filter], focus, or if the event was inside of the control's bounding box.
 		Call [method accept_event] so no other node receives the event. Once you accept an input, it becomes handled so [method Node._unhandled_input] will not process it.
+		[b]Consumer interface[/b]
+		Control implements the input Consumer interface: the virtual methods [code]_consume_raw[/code], [code]_consume_input[/code], [code]_consume_action[/code] and [code]_propagate_input[/code] (documented on [KeshRefCountedConsumer]) answer on Control-derived scripts too, and the Focus Path asks the internally focused Control's [method propagate_input] before the Viewport's own lanes hear.
 		Only one [Control] node can be in focus. Only the node in focus will receive events. To get the focus, call [method grab_focus]. [Control] nodes lose focus when another node grabs it, or if you hide the node in focus. Focus will not be represented visually if gained via mouse/touch input, only appearing with keyboard/gamepad input (for accessibility), or via [method grab_focus].
 		Set [member mouse_filter] to [constant MOUSE_FILTER_IGNORE] to tell a [Control] node to ignore mouse or touch events. You'll need it if you place an icon on top of a button.
 		[Theme] resources change the control's appearance. The [member theme] of a [Control] node affects all of its direct and indirect children (as long as a chain of controls is uninterrupted). To override some of the theme items, call one of the [code]add_theme_*_override[/code] methods, like [method add_theme_font_override]. You can also override theme items in the Inspector.
@@ -386,6 +388,29 @@
 			<return type="void" />
 			<description>
 				Prevents [code]*_theme_*_override[/code] methods from emitting [constant NOTIFICATION_THEME_CHANGED] until [method end_bulk_theme_override] is called.
+			</description>
+		</method>
+		<method name="consume_action">
+			<return type="bool" />
+			<param index="0" name="action_event" type="KeshActionEvent" />
+			<param index="1" name="context" type="KeshActionContext" />
+			<description>
+				The Consumer verb answered when an Action Event reaches this Control's seat. [param context] is the live activation record on the post-commit press and retirement legs, [code]null[/code] on the UI loop and pre-commit paths. The script override is [code]_consume_action[/code]; answering [code]true[/code] halts the event for everything downstream in that step.
+			</description>
+		</method>
+		<method name="consume_input">
+			<return type="bool" />
+			<param index="0" name="event" type="InputEvent" />
+			<description>
+				The Consumer verb answered when a state-step event reaches this Control's seat. The script override is [code]_consume_input[/code]; answering [code]true[/code] halts.
+			</description>
+		</method>
+		<method name="consume_raw">
+			<return type="bool" />
+			<param index="0" name="event" type="InputEvent" />
+			<param index="1" name="window" type="Window" />
+			<description>
+				The Consumer verb answered when a raw event reaches this Control's seat. [param window] is the arrival Window for window-borne events, [code]null[/code] otherwise. The script override is [code]_consume_raw[/code]; answering [code]true[/code] halts.
 			</description>
 		</method>
 		<method name="end_bulk_theme_override">
@@ -844,6 +869,13 @@
 			<description>
 				Plays the sound from the [param stream] resource non-positionally in the bus specified by the [member ProjectSettings.audio/buses/gui_theme_bus] project setting. Typically, the [param stream] resource is obtained using [method get_theme_sound].
 				[b]Note:[/b] This method should only be used to play UI-related sounds. It should not be used to play general game sounds, as it offers very limited control. Use the [AudioStreamPlayer], [AudioStreamPlayer2D], and [AudioStreamPlayer3D] nodes for general game audio instead.
+			</description>
+		</method>
+		<method name="propagate_input">
+			<return type="bool" />
+			<param index="0" name="event" type="InputEvent" />
+			<description>
+				The Focus Path's hand-off verb: asked of the internally focused Control before this Viewport's own lanes hear the event. Return [code]true[/code] when the event was consumed downstream; the script override is [code]_propagate_input[/code].
 			</description>
 		</method>
 		<method name="release_focus">

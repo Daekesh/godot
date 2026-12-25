@@ -593,9 +593,8 @@ void Viewport::_cancel_behind_boundary() {
 	_gui_cancel_tooltip(); // dwell timers and shown panels are this viewport's own voice
 
 	if (gui.mouse_focus != nullptr) {
-// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: a Use never dangles or completes behind an exclusive boundary (owner ruling 2026-12-25)
-		if (gui.mouse_focus_use_pending) {
-			gui.mouse_focus_use_pending = false;
+// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: a Use never dangles or completes behind an exclusive boundary (owner ruling 2026-12-25); the debt question reads the Player record (#ConsumerLedger)
+		if (_mouse_lane_use_held()) {
 			// no source event: the boundary itself is the cause, as at the retirement announcements
 			_mouse_lane_use_commit(gui.mouse_focus, Ref<InputEvent>(), false, true);
 		}
@@ -2265,6 +2264,11 @@ void Viewport::_gui_force_drag(Control *p_base, const Variant &p_data, Control *
 
 	gui.dragging = true;
 	section_root->gui.drag_data = p_data;
+// @KESH_CHANGE [DIVERGENCE] #ConsumerLedger - BEGIN: drag-begin abandons the pairing, so it retires an unsettled Use CANCELLED first (R4c): the abandon used to drop the debt with the pairing, leaving the record armed for nobody
+	if (gui.mouse_focus != nullptr && _mouse_lane_use_held()) {
+		_mouse_lane_use_commit(gui.mouse_focus, Ref<InputEvent>(), false, true);
+	}
+// @KESH_CHANGE - END
 	gui.mouse_focus = nullptr;
 	gui.mouse_focus_mask.clear();
 
@@ -2334,6 +2338,11 @@ void Viewport::_gui_hide_control(Control *p_control) {
 
 void Viewport::_gui_remove_control(Control *p_control) {
 	if (gui.mouse_focus == p_control) {
+// @KESH_CHANGE [DIVERGENCE] #ConsumerLedger - BEGIN: removal abandons the pairing, so it retires an unsettled Use CANCELLED first (R4c): a deleted holder must not leave its span armed
+		if (_mouse_lane_use_held()) {
+			_mouse_lane_use_commit(p_control, Ref<InputEvent>(), false, true);
+		}
+// @KESH_CHANGE - END
 		gui.mouse_focus = nullptr;
 		gui.mouse_focus_mask.clear();
 	}
@@ -2533,9 +2542,8 @@ void Viewport::_drop_mouse_focus() {
 	BitField<MouseButtonMask> mask = gui.mouse_focus_mask;
 	gui.mouse_focus = nullptr;
 	gui.mouse_focus_mask.clear();
-// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: a pairing taken away with an unsettled Use retires cancelled (owner ruling 2026-12-25)
-	if (c != nullptr && gui.mouse_focus_use_pending) {
-		gui.mouse_focus_use_pending = false; // the take-away is the terminus: exactly one retirement, heard or not
+// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: a pairing taken away with an unsettled Use retires cancelled (owner ruling 2026-12-25); the debt question reads the Player record (#ConsumerLedger)
+	if (c != nullptr && _mouse_lane_use_held()) { // the take-away is the terminus: exactly one retirement, heard or not
 		_mouse_lane_use_commit(c, Ref<InputEvent>(), false, true);
 	}
 // @KESH_CHANGE - END
@@ -3578,12 +3586,14 @@ bool Viewport::routing_focus_path(const Ref<InputEvent> &p_event) {
 	// The Focus Path's road into a widget-owned world view (round #7, R52): when
 	// this Viewport's internally focused widget holds a Viewport, the hand-off
 	// descends into its chain - the widget forwards, the mode gates inside.
-	if (KeshViewportWidget *carrier = Object::cast_to<KeshViewportWidget>(gui_get_focus_owner())) {
-		if (carrier->hand_ui_focus_input(p_event)) {
+// @KESH_CHANGE [DIVERGENCE] #ConsumerLedger - BEGIN: the hand-off is the Consumer verb (R8): the walk asks the Control-side interface, so the widget-class cast is gone at the language level; plain Controls default false
+	if (Control *focus_owner = gui_get_focus_owner()) {
+		if (focus_owner->propagate_input(p_event)) {
 			p_event->set_routing_player(nullptr);
 			return true; // the child chain consumed (or the widget's boundary gate closed): the halt propagates outward
 		}
 	}
+// @KESH_CHANGE - END
 
 	if (ui_input_mode == UI_INPUT_MODE_ENABLED) {
 		if (_focus_path_mouse_lane(p_event)) {
@@ -3641,26 +3651,35 @@ inline bool is_wheel_press(const Ref<InputEventMouseButton> &p_button) {
 } // namespace ViewportMouseLanePrivate
 // @KESH_CHANGE - END
 
-// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: the Use-commit door: the lane's one producer of the pairing's Use edges (MR22/OQ6)
-void Viewport::_mouse_lane_use_commit(Control *p_holder, const Ref<InputEvent> &p_event, bool p_press, bool p_cancelled) {
-	if (p_holder == nullptr || get_tree() == nullptr) {
-		return; // an unaddressed edge belongs to nobody
+// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: the Use-commit door: the lane's one producer of the pairing's Use edges (MR22/OQ6); the address rides the Consumer interface (#ConsumerLedger: the record's first entry is the holder itself)
+Ref<KeshPlayer> Viewport::_mouse_lane_seat() {
+	if (get_tree() == nullptr) {
+		return Ref<KeshPlayer>();
 	}
-
 	const Ref<KeshGame> game = get_tree()->get_current_game();
 	if (game.is_null()) {
-		return; // no Game, no records: an unseated pointer commits nothing, silently, as in the editor
+		return Ref<KeshPlayer>(); // no Game, no records: an unseated pointer commits nothing, silently, as in the editor
 	}
+	return game->seated_pointer_player(); // null on the unseated pointer and the multi-claim refusal alike
+}
 
-	const Ref<KeshPlayer> seat = game->seated_pointer_player();
+bool Viewport::_mouse_lane_use_held() {
+	const Ref<KeshPlayer> seat = _mouse_lane_seat();
+	return seat.is_valid() && seat->is_activation_held(KeshStandardAction::use()); // the record IS the debt: its liveness is the whole question
+}
+
+void Viewport::_mouse_lane_use_commit(Control *p_holder, const Ref<InputEvent> &p_event, bool p_press, bool p_cancelled) {
+	if (p_holder == nullptr) {
+		return; // an unaddressed edge belongs to nobody
+	}
+	const Ref<KeshPlayer> seat = _mouse_lane_seat();
 	if (seat.is_null()) {
 		return; // unseated pointer (or the multi-claim refusal): the responses below this door stand untouched
 	}
-
 	if (p_press) {
-		seat->commit_pointer_use_press(p_event, p_holder->get_instance_id());
+		seat->commit_pointer_use_press(p_event, p_holder);
 	} else {
-		seat->commit_pointer_use_retire(p_event, p_holder->get_instance_id(), p_cancelled);
+		seat->commit_pointer_use_retire(p_event, p_holder, p_cancelled);
 	}
 }
 // @KESH_CHANGE - END
@@ -3774,9 +3793,8 @@ bool Viewport::_mouse_lane_tower(const Ref<InputEvent> &p_event, const Point2 &p
 				consumed = _gui_mouse_deliver(holder, p_event, p_mpos); // the release reaches the holder even where the cursor has left it
 			}
 
-// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: the pairing's Use debt retires with the pairing, heard or not (MR22, owner ruling 2026-12-25)
-			if (pairing_dies && gui.mouse_focus_use_pending) {
-				gui.mouse_focus_use_pending = false;
+// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: the pairing's Use debt retires with the pairing, heard or not (MR22, owner ruling 2026-12-25); the debt question reads the Player record (#ConsumerLedger)
+			if (pairing_dies && _mouse_lane_use_held()) {
 				const Point2 holder_local = holder->get_global_transform_with_canvas().affine_inverse().xform(p_mpos);
 				// The MR22 verdict is the lane's: the class's own completion law stays a response condition.
 				const bool completed_in_bounds = can_hear && holder->has_point(holder_local);
@@ -3832,9 +3850,8 @@ bool Viewport::_mouse_lane_tower(const Ref<InputEvent> &p_event, const Point2 &p
 		// The pairing elects its holder: the translator captures, and an unresolved press pairs with
 		// the picked leaf so a widget still answering through its legacy door keeps monolith pairing.
 		gui.mouse_focus = translator != nullptr ? translator : press_anchor;
-// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: the pairing is the mouse Use press: no addressee means no Use; a wheel turn is not a click (MR22)
+// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: the pairing is the mouse Use press: no addressee means no Use; a wheel turn is not a click (MR22). The press opens the record: from here exactly one retirement settles the debt (#ConsumerLedger).
 		if (gui.mouse_focus != nullptr && button->get_button_index() == MouseButton::LEFT && !ViewportMouseLanePrivate::is_wheel_press(button)) {
-			gui.mouse_focus_use_pending = true; // from here exactly one retirement settles the debt
 			_mouse_lane_use_commit(gui.mouse_focus, p_event, true, false);
 		}
 // @KESH_CHANGE - END

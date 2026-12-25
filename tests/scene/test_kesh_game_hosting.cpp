@@ -15,7 +15,7 @@ TEST_FORCE_LINK(test_kesh_game_hosting)
 #include "core/input/kesh_action_registry.h"
 #include "core/input/kesh_device_registry.h"
 #include "core/input/kesh_input_bindings.h"
-#include "core/input/kesh_input_consumer.h"
+#include "core/input/kesh_ref_counted_consumer.h"
 #include "core/object/class_db.h"
 #include "core/user/kesh_user.h"
 #include "scene/gui/line_edit.h"
@@ -47,7 +47,7 @@ static Ref<InputEventKey> key_event(int p_code, bool p_pressed); // defined belo
 // Seat-answering probe (same shape as the Player suite's): logs which method
 // answered and halts where told. The Viewport's seats are exercised through
 // the holder surface the routing pass will drive from S7c onward.
-class SeatProbe : public KeshInputConsumer
+class SeatProbe : public KeshRefCountedConsumer
 {
 public:
 	int id = 0;
@@ -81,7 +81,7 @@ public:
 	bool d4_trio_pressed = false; // S13a: the scripted presence trio sampled mid-pass, same breath as the singleton poll
 	bool d4_trio_just = false;
 
-	virtual bool consume_action(const Ref<KeshActionEvent> &p_action_event) override {
+	virtual bool consume_action(const Ref<KeshActionEvent> &p_action_event, const Ref<KeshActionContext> &p_context) override {
 		if (log != nullptr) {
 			log->push_back(vformat("action:%d", id));
 		}
@@ -409,9 +409,9 @@ TEST_CASE("[SceneTree][KeshGame] the global hook seats hold Consumers and each d
 	Ref<SeatProbe> post = make_seat_probe(2, &log);
 	Ref<SeatProbe> post_game = make_seat_probe(3, &log);
 
-	Ref<KeshInputRegistration> h_pre = center.add_pre_ui_hook(pre, 10);
-	Ref<KeshInputRegistration> h_post = center.add_post_ui_hook(post, 0);
-	Ref<KeshInputRegistration> h_game = center.add_post_game_hook(post_game, 0);
+	Ref<KeshInputRegistration> h_pre = center.add_pre_ui_hook(pre.ptr(), 10);
+	Ref<KeshInputRegistration> h_post = center.add_post_ui_hook(post.ptr(), 0);
+	Ref<KeshInputRegistration> h_game = center.add_post_game_hook(post_game.ptr(), 0);
 	CHECK(h_pre->get_seat() == KeshInputSeat::PRE_UI_HOOK);
 	CHECK(h_post->get_seat() == KeshInputSeat::POST_UI_HOOK);
 	CHECK(h_game->get_seat() == KeshInputSeat::POST_GAME_HOOK);
@@ -442,7 +442,7 @@ TEST_CASE("[SceneTree][KeshGame] the global hook seats hold Consumers and each d
 	// The UI action loop reaches the same seats through consume_action:
 	Ref<KeshActionEvent> action_event = KeshActionEvent::create(StringName("ui_ok"), Ref<KeshPlayer>(), Ref<InputEvent>(), KeshBinding());
 	pre->halt_action = true;
-	CHECK(hooks.dispatch_action(KeshInputSeat::PRE_UI_HOOK, action_event));
+	CHECK(hooks.dispatch_action(KeshInputSeat::PRE_UI_HOOK, action_event, Ref<KeshActionContext>())); // the UI loop speaks no activation record
 	CHECK(action_event->is_processed()); // the dispatch marks the answered event: the game loop will skip it
 	CHECK(log == Vector<String>({ "action:1" }));
 
@@ -460,10 +460,10 @@ TEST_CASE("[KeshGame] Seat constants are script-visible words pinned to their va
 	};
 	for (const Pin &pin : expected) {
 		bool ok = false;
-		const int64_t bound = ClassDB::get_integer_constant("KeshInputConsumer", pin.name, &ok);
+		const int64_t bound = ClassDB::get_integer_constant("KeshInputRegistration", pin.name, &ok);
 		CHECK(ok);
 		CHECK(bound == pin.value); // the wire ints behind get_seat(): stable across the rename
-		CHECK(ClassDB::get_integer_constant_enum("KeshInputConsumer", pin.name) == "KeshInputSeat");
+		CHECK(ClassDB::get_integer_constant_enum("KeshInputRegistration", pin.name) == "KeshInputSeat");
 	}
 }
 
@@ -509,8 +509,8 @@ TEST_CASE("[SceneTree][KeshGame] mid-pass polls answer each event's Player, not 
 	hook->facade_action = "tap";
 	Ref<SeatProbe> listener = make_seat_probe(2, &log); // the broadcast sample
 	listener->facade_action = "jump";
-	Ref<KeshInputRegistration> h_hook = bindings.add_pre_ui_hook(hook, 0);
-	Ref<KeshInputRegistration> h_listen = announcing->add_game_notify_consumer(listener, 0);
+	Ref<KeshInputRegistration> h_hook = bindings.add_pre_ui_hook(hook.ptr(), 0);
+	Ref<KeshInputRegistration> h_listen = announcing->add_game_notify_consumer(listener.ptr(), 0);
 
 	root->push_input(key_event(44, false), true); // the R19 warm-up releases, spent silently
 	root->push_input(key_event(46, false), true);
@@ -561,9 +561,9 @@ TEST_CASE("[SceneTree][KeshGame] the game Window's consume path: hooks, Resoluti
 	Ref<SeatProbe> pre = make_seat_probe(1, &log);
 	Ref<SeatProbe> post = make_seat_probe(2, &log);
 	Ref<SeatProbe> listener = make_seat_probe(3, &log);
-	Ref<KeshInputRegistration> h_pre = bindings.add_pre_ui_hook(pre, 0);
-	Ref<KeshInputRegistration> h_post = bindings.add_post_ui_hook(post, 0);
-	Ref<KeshInputRegistration> h_listen = player->add_game_notify_consumer(listener, 0);
+	Ref<KeshInputRegistration> h_pre = bindings.add_pre_ui_hook(pre.ptr(), 0);
+	Ref<KeshInputRegistration> h_post = bindings.add_post_ui_hook(post.ptr(), 0);
+	Ref<KeshInputRegistration> h_listen = player->add_game_notify_consumer(listener.ptr(), 0);
 
 	// A freshly built tower waits for one seen release before it answers (R19
 	// guard); the spend is silent: no Action Event rides the pass - the hooks still
@@ -661,7 +661,7 @@ TEST_CASE("[SceneTree][KeshGame] the game Window's consume path: hooks, Resoluti
 	// the UI has responded. (Round #7 R51: the per-Viewport focus-chain seat
 	// retired - the hook seats are the loop's only Consumers.)
 	Ref<SeatProbe> barrier = make_seat_probe(5, &log);
-	Ref<KeshInputRegistration> h_barrier = bindings.add_post_game_hook(barrier, 0);
+	Ref<KeshInputRegistration> h_barrier = bindings.add_post_game_hook(barrier.ptr(), 0);
 
 	pre->halt_action = true;
 	root->push_input(key_event(41, true), true);
@@ -770,10 +770,10 @@ TEST_CASE("[SceneTree][KeshGame] the UI mode matrix consults exactly the lanes r
 	Ref<SeatProbe> post = make_seat_probe(2, &log);
 	Ref<SeatProbe> listener = make_seat_probe(3, &log);
 	Ref<SeatProbe> barrier = make_seat_probe(5, &log);
-	Ref<KeshInputRegistration> h_pre = bindings.add_pre_ui_hook(pre, 0);
-	Ref<KeshInputRegistration> h_post = bindings.add_post_ui_hook(post, 0);
-	Ref<KeshInputRegistration> h_listen = player->add_game_notify_consumer(listener, 0);
-	Ref<KeshInputRegistration> h_barrier = bindings.add_post_game_hook(barrier, 0);
+	Ref<KeshInputRegistration> h_pre = bindings.add_pre_ui_hook(pre.ptr(), 0);
+	Ref<KeshInputRegistration> h_post = bindings.add_post_ui_hook(post.ptr(), 0);
+	Ref<KeshInputRegistration> h_listen = player->add_game_notify_consumer(listener.ptr(), 0);
+	Ref<KeshInputRegistration> h_barrier = bindings.add_post_game_hook(barrier.ptr(), 0);
 
 	// The focus owner is a Control now: the descent's halt is the typing lane's
 	// (round #7: the per-Viewport focus-chain seat retired, R51 - the widget
@@ -883,8 +883,8 @@ TEST_CASE("[SceneTree][KeshGame] the child-chain law: seats ride the global swee
 	Vector<String> log;
 	Ref<SeatProbe> parent_seat = make_seat_probe(3, &log);
 	Ref<SeatProbe> child_seat = make_seat_probe(4, &log);
-	Ref<KeshInputRegistration> h_parent = parent_player->add_game_notify_consumer(parent_seat, 0);
-	Ref<KeshInputRegistration> h_child = child_player->add_game_notify_consumer(child_seat, 0);
+	Ref<KeshInputRegistration> h_parent = parent_player->add_game_notify_consumer(parent_seat.ptr(), 0);
+	Ref<KeshInputRegistration> h_child = child_player->add_game_notify_consumer(child_seat.ptr(), 0);
 
 	// The sweep is global (R50): the child's seated Player acts from its own
 	// chord whether or not any chain reaches its tower - the pass belongs to no
@@ -921,8 +921,8 @@ TEST_CASE("[SceneTree][KeshGame] the child-chain law: seats ride the global swee
 	// Raw hooks join now so the earlier seats-only logs stand as written.
 	Ref<SeatProbe> pre = make_seat_probe(1, &log);
 	Ref<SeatProbe> post = make_seat_probe(2, &log);
-	Ref<KeshInputRegistration> h_pre = bindings.add_pre_ui_hook(pre, 0);
-	Ref<KeshInputRegistration> h_post = bindings.add_post_ui_hook(post, 0);
+	Ref<KeshInputRegistration> h_pre = bindings.add_pre_ui_hook(pre.ptr(), 0);
+	Ref<KeshInputRegistration> h_post = bindings.add_post_ui_hook(post.ptr(), 0);
 
 	LineEdit *inner = memnew(LineEdit);
 	child->add_child(inner);
@@ -1003,9 +1003,9 @@ TEST_CASE("[SceneTree][KeshGame] Nothing can swallow a release: halts retire sta
 	Ref<SeatProbe> pre = make_seat_probe(1, &log);
 	Ref<SeatProbe> post = make_seat_probe(2, &log);
 	Ref<SeatProbe> listener = make_seat_probe(4, &log);
-	Ref<KeshInputRegistration> h_pre = bindings.add_pre_ui_hook(pre, 0);
-	Ref<KeshInputRegistration> h_post = bindings.add_post_ui_hook(post, 0);
-	Ref<KeshInputRegistration> h_listen = player->add_game_notify_consumer(listener, 0);
+	Ref<KeshInputRegistration> h_pre = bindings.add_pre_ui_hook(pre.ptr(), 0);
+	Ref<KeshInputRegistration> h_post = bindings.add_post_ui_hook(post.ptr(), 0);
+	Ref<KeshInputRegistration> h_listen = player->add_game_notify_consumer(listener.ptr(), 0);
 
 	root->push_input(key_event(41, false), true); // spend the fresh-build wait
 	log.clear();
@@ -1126,7 +1126,7 @@ TEST_CASE("[SceneTree][KeshGame] the Frame Refresh pump ticks covered Axes, stil
 
 	Vector<String> log;
 	Ref<SeatProbe> listener = make_seat_probe(1, &log);
-	Ref<KeshInputRegistration> h_listen = player->add_game_notify_consumer(listener, 0);
+	Ref<KeshInputRegistration> h_listen = player->add_game_notify_consumer(listener.ptr(), 0);
 
 	// Spend each Axis Action's fresh-build wait with one seen release.
 	root->push_input(axis_event(JoyAxis::LEFT_X, 0.0, pad_id), true);
@@ -1233,8 +1233,8 @@ TEST_CASE("[SceneTree][KeshGame] the Input facade answers mid-pass polls through
 	ui_seat->facade_action = "jump";
 	Ref<SeatProbe> barrier = make_seat_probe(2, nullptr);
 	barrier->facade_action = "jump";
-	Ref<KeshInputRegistration> h_ui = bindings.add_pre_ui_hook(ui_seat, 0);
-	Ref<KeshInputRegistration> h_barrier = bindings.add_post_game_hook(barrier, 0);
+	Ref<KeshInputRegistration> h_ui = bindings.add_pre_ui_hook(ui_seat.ptr(), 0);
+	Ref<KeshInputRegistration> h_barrier = bindings.add_post_game_hook(barrier.ptr(), 0);
 
 	root->push_input(key_event(41, true), true);
 	CHECK(ui_seat->facade_value == doctest::Approx(1.0)); // provisional, seen from inside the pass
@@ -1305,7 +1305,7 @@ TEST_CASE("[SceneTree][KeshGame] the D4 pass context answers the legacy action q
 	seat->d4_song_code = 41;
 	seat->d4_tap_code = 42;
 	seat->d4_clone_leg = true; // S12e: the clone audit rides this route
-	Ref<KeshInputRegistration> hook = bindings.add_pre_ui_hook(seat, 0);
+	Ref<KeshInputRegistration> hook = bindings.add_pre_ui_hook(seat.ptr(), 0);
 
 	root->push_input(key_event(41, false), true); // the R19 warm-up: one seen release per fresh tower
 	root->push_input(key_event(42, false), true);
@@ -1491,8 +1491,8 @@ TEST_CASE("[SceneTree][KeshGame] the sheet is one and global: a halt aborts the 
 	Vector<String> log;
 	Ref<SeatProbe> sheet_a = make_seat_probe(1, &log);
 	Ref<SeatProbe> sheet_b = make_seat_probe(2, &log);
-	Ref<KeshInputRegistration> h_a = bindings.add_pre_ui_hook(sheet_a, 0);
-	Ref<KeshInputRegistration> h_b = bindings.add_pre_ui_hook(sheet_b, 0);
+	Ref<KeshInputRegistration> h_a = bindings.add_pre_ui_hook(sheet_a.ptr(), 0);
+	Ref<KeshInputRegistration> h_b = bindings.add_pre_ui_hook(sheet_b.ptr(), 0);
 
 	// The warm-up release: the one sheet speaks in registration order - the
 	// sibling ambiguity of the Fan-Out days is a single table now.
@@ -1579,10 +1579,10 @@ TEST_CASE("[SceneTree][KeshGame] game input disabled is a Player property: one s
 	Vector<String> log;
 	Ref<SeatProbe> seat_a = make_seat_probe(1, &log);
 	Ref<SeatProbe> seat_b = make_seat_probe(2, &log);
-	Ref<KeshInputRegistration> ha = first->add_game_notify_consumer(seat_a, 0);
-	Ref<KeshInputRegistration> hb = second->add_game_notify_consumer(seat_b, 0);
+	Ref<KeshInputRegistration> ha = first->add_game_notify_consumer(seat_a.ptr(), 0);
+	Ref<KeshInputRegistration> hb = second->add_game_notify_consumer(seat_b.ptr(), 0);
 	Ref<SeatProbe> witness = make_seat_probe(9, &log); // a hook: raw legs the disabling must never touch
-	Ref<KeshInputRegistration> hw = bindings.add_pre_ui_hook(witness, 0);
+	Ref<KeshInputRegistration> hw = bindings.add_pre_ui_hook(witness.ptr(), 0);
 
 	CHECK_FALSE(root->dispatch_input(key_event(41, false))); // the tower's wait, spent
 	log.clear();
@@ -1667,7 +1667,7 @@ TEST_CASE("[SceneTree][KeshGame] focus-out hands the game pipeline its held inpu
 
 	Vector<String> log;
 	Ref<SeatProbe> seat = make_seat_probe(1, &log);
-	Ref<KeshInputRegistration> h_seat = player->add_game_notify_consumer(seat, 0);
+	Ref<KeshInputRegistration> h_seat = player->add_game_notify_consumer(seat.ptr(), 0);
 
 	root->push_input(key_event(41, false), true); // the tower's wait, spent
 	root->push_input(key_event(41, true), true);  // pressed the normal way, commit and all
@@ -1730,8 +1730,8 @@ TEST_CASE("[SceneTree][KeshGame] the focus path is the Barrier's default occupan
 	Vector<String> log;
 	Ref<SeatProbe> ui_seat = make_seat_probe(1, &log);      // a PRE hook: raw first verb, Action Events at the UI loop
 	Ref<SeatProbe> barrier_seat = make_seat_probe(2, &log); // authored Consumer on the Barrier's own seat
-	Ref<KeshInputRegistration> h_ui = bindings.add_pre_ui_hook(ui_seat, 0);
-	Ref<KeshInputRegistration> h_barrier = bindings.add_post_game_hook(barrier_seat, 0);
+	Ref<KeshInputRegistration> h_ui = bindings.add_pre_ui_hook(ui_seat.ptr(), 0);
+	Ref<KeshInputRegistration> h_barrier = bindings.add_post_game_hook(barrier_seat.ptr(), 0);
 
 	Ref<InputEventKey> typed = key_event(65, true);
 	typed->set_unicode('a'); // LineEdit reads text from the payload the OS carries
@@ -1940,7 +1940,7 @@ TEST_CASE("[SceneTree][KeshGame] the Injection doors stamp and the hardware lane
 
 	Vector<String> log;
 	Ref<SeatProbe> hook = make_seat_probe(1, &log);
-	Ref<KeshInputRegistration> h_hook = bindings.add_pre_ui_hook(hook, 0);
+	Ref<KeshInputRegistration> h_hook = bindings.add_pre_ui_hook(hook.ptr(), 0);
 
 	root->push_input(key_event(65, false), true); // the warm-up release: spent, silent
 	log.clear();

@@ -36,7 +36,8 @@ STATIC_ASSERT_INCOMPLETE_TYPE(class, RenderingServer);
 #include "core/config/engine.h"
 #include "core/config/project_settings.h"
 #include "core/input/input_map.h"
-// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: scripted Use speaks the shared standard-action name (spec input-mouse MR18)
+// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: scripted Use speaks the shared standard-action name (spec input-mouse MR18); #ConsumerLedger adds the activation-record type the verb bodies hold
+#include "core/input/kesh_action_context.h"
 #include "core/input/kesh_action_event.h"
 // @KESH_CHANGE - END
 #include "core/math/geometry_2d.h"
@@ -5001,6 +5002,48 @@ void Control::_notification(int p_notification) {
 	}
 }
 
+// @KESH_CHANGE [DIVERGENCE] #ConsumerLedger - BEGIN: the Consumer verbs answer Control's own mirrors; scripts that leave one silent default to false (R7: implementation beneath, no call site rewired here)
+bool Control::consume_raw(const Ref<InputEvent> &p_event, Window *p_window)
+{
+	bool handled = false;
+	Variant window_variant;
+	if (p_window != nullptr) {
+		window_variant = p_window; // the script eye sees the Window it arrived on, or null
+	}
+	if (GDVIRTUAL_CALL(_consume_raw, p_event, window_variant, handled)) {
+		return handled;
+	}
+	return false;
+}
+
+bool Control::consume_input(const Ref<InputEvent> &p_event)
+{
+	bool handled = false;
+	if (GDVIRTUAL_CALL(_consume_input, p_event, handled)) {
+		return handled;
+	}
+	return false;
+}
+
+bool Control::consume_action(const Ref<KeshActionEvent> &p_action_event, const Ref<KeshActionContext> &p_context)
+{
+	bool handled = false;
+	if (GDVIRTUAL_CALL(_consume_action, p_action_event, p_context, handled)) {
+		return handled;
+	}
+	return false;
+}
+
+bool Control::propagate_input(const Ref<InputEvent> &p_event)
+{
+	bool handled = false;
+	if (GDVIRTUAL_CALL(_propagate_input, p_event, handled)) {
+		return handled;
+	}
+	return false;
+}
+// @KESH_CHANGE - END
+
 void Control::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("accept_event"), &Control::accept_event);
 	ClassDB::bind_method(D_METHOD("get_maximum_size"), &Control::get_maximum_size);
@@ -5533,6 +5576,18 @@ void Control::_bind_methods() {
 	GDVIRTUAL_BIND(_get_accessibility_container_name, "node");
 
 	GDVIRTUAL_BIND(_gui_input, "event");
+
+// @KESH_CHANGE [DIVERGENCE] #ConsumerLedger - BEGIN: the Consumer verbs and mirrors bind here so Control-derived scripts override them (R7)
+	ClassDB::bind_method(D_METHOD("consume_raw", "event", "window"), &Control::consume_raw);
+	ClassDB::bind_method(D_METHOD("consume_input", "event"), &Control::consume_input);
+	ClassDB::bind_method(D_METHOD("consume_action", "action_event", "context"), &Control::consume_action);
+	ClassDB::bind_method(D_METHOD("propagate_input", "event"), &Control::propagate_input);
+
+	GDVIRTUAL_BIND(_consume_raw, "event", "window");
+	GDVIRTUAL_BIND(_consume_input, "event");
+	GDVIRTUAL_BIND(_consume_action, "action_event", "context");
+	GDVIRTUAL_BIND(_propagate_input, "event");
+// @KESH_CHANGE - END
 }
 
 Control::Control() {

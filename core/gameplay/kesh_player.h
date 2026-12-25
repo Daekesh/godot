@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "core/input/kesh_action_context.h"
 #include "core/input/kesh_action_state.h"
 #include "core/input/kesh_axis_fold.h"
 #include "core/input/kesh_binding_resolution_table.h"
@@ -104,10 +105,17 @@ public:
 	void apply_pending_and_reconcile(); // drain hook, engine-internal
 
 	// Game notification seat (R30): the shotgun broadcast walks these in
-	// Priority order until one Consumer halts the Action Event.
-	Ref<KeshInputRegistration> add_game_notify_consumer(const Ref<KeshInputConsumer> &p_consumer, int p_priority);
-	bool broadcast_notify(const Ref<KeshActionEvent> &p_action_event); // engine-internal: the routing pass calls this
+	// Priority order until one Consumer halts the Action Event. The door takes
+	// the bare interface; the registration gate mints the weak entry from
+	// get_object(), and script eyes pass any Object through the resolver.
+	Ref<KeshInputRegistration> add_game_notify_consumer(KeshInputConsumer *p_consumer, int p_priority);
+	bool broadcast_notify(const Ref<KeshActionEvent> &p_action_event); // engine-internal: the routing pass calls this; the ledger choke lives here
 	int get_notify_consumer_count() const;                              // live entries, engine-internal
+
+	// The Consumer ledger (R1-R6): one record per held span, keyed by Action; the
+	// map entry's consumption is the exactly-once guarantee.
+	bool is_activation_held(const StringName &p_action) const; // weak truth: a live record answers true
+	bool cancel_action(const StringName &p_action);            // retires the held span stamped CANCELLED (R5); warns and answers false when not held
 
 	// The mouse lane's Use commit (spec input-mouse MR22/OQ6): the Viewport lane is the sole
 	// producer. The activation edge lands at pairing, exactly one retirement at completion even
@@ -115,8 +123,8 @@ public:
 	// (owner ruling 2026-12-25: one event per terminus). Notices, not chord commits: the click
 	// answers no Binding row, so no contribution is touched and no state row exists to flip -
 	// the event stream is the record (ui_use is index-0: MR14).
-	void commit_pointer_use_press(const Ref<InputEvent> &p_source_event, ObjectID p_target_widget);
-	void commit_pointer_use_retire(const Ref<InputEvent> &p_source_event, ObjectID p_target_widget, bool p_cancelled);
+	void commit_pointer_use_press(const Ref<InputEvent> &p_source_event, KeshInputConsumer *p_target_widget);
+	void commit_pointer_use_retire(const Ref<InputEvent> &p_source_event, KeshInputConsumer *p_target_widget, bool p_cancelled);
 
 	// Routing (S7c, engine-internal): R4 Resolution against this Player's
 	// table. Activations are provisional in the pass transaction until the
@@ -184,6 +192,7 @@ private:
 	HashMap<KeshInputSource, float> last_pump_values;        // last pumped value per covered Axis: identical = still = repeat (R19)
 	int pump_device_id = -1;                                 // the pad those observations belong to; a swap re-observes every Axis
 	KeshInputBindingHolder notify_consumers; // game broadcast seat; retired Players lose these
+	HashMap<StringName, Ref<KeshActionContext>> held_activations; // the Consumer ledger (R1): born at the press broadcast, erased by the retirement that drains it
 	bool input_dirty = true;                 // fresh players reconcile on the first drain
 	KeshGame *game = nullptr;                // null = detached ghost: inert, never drains
 
@@ -191,6 +200,10 @@ private:
 	friend class KeshInputStack;             // the ui entry question and the owner link
 	friend class KeshActionStateTransaction; // commit-side state writes
 
+	Ref<KeshInputRegistration> script_add_game_notify_consumer(Object *p_object, int p_priority); // the script door: resolves via KeshInputConsumer::resolve, refuses null with a warning naming the class
+	Ref<KeshActionContext> find_or_open_activation(const StringName &p_action); // repeats find, never reopen (R1)
+	bool retire_activation(const StringName &p_action, const Ref<InputEvent> &p_source_event, bool p_cancelled); // builds the retirement notice and drains it through the choke; false when not held
+	void retire_all_activations(); // detach drain (R4c): every still-held record goes out CANCELLED
 	void apply_committed_activation(const StringName &p_action, uint64_t p_frame);
 	void attach_to_game(KeshGame *p_game);
 	void detach_from_game(); // retirement: states and links go, the person (User) does not

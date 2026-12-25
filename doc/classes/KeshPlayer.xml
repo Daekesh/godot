@@ -20,10 +20,17 @@
 		</method>
 		<method name="add_game_notify_consumer">
 			<return type="KeshInputRegistration" />
-			<param index="0" name="consumer" type="KeshInputConsumer" />
+			<param index="0" name="consumer" type="Object" />
 			<param index="1" name="priority" type="int" />
 			<description>
-				Registers [param consumer] for this Player's game-side Action Event notifications, delivered in priority order until one halts. Returns a [KeshInputRegistration]; dropping it unregisters.
+				Registers [param consumer] for this Player's game-side Action Event notifications, delivered in priority order until one halts. [param consumer] must be an Object implementing the Consumer interface (a [KeshRefCountedConsumer] subclass, or a [Control]); anything else is refused with a warning. Returns a [KeshInputRegistration]; dropping it unregisters.
+			</description>
+		</method>
+		<method name="cancel_action">
+			<return type="bool" />
+			<param index="0" name="action" type="StringName" />
+			<description>
+				Retires the held activation of [param action] on this seat, stamped CANCELLED: every Consumer of the span hears the abort and rolls back. Answers [code]false[/code] with a warning when no activation is held.
 			</description>
 		</method>
 		<method name="get_action_axis_value" qualifiers="const">

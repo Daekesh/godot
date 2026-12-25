@@ -45,10 +45,12 @@
 #include "core/input/input.h"
 #include "core/input/input_map.h"
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: class registration for the input system layers
+#include "core/input/kesh_action_context.h"
 #include "core/input/kesh_action_list.h"
 #include "core/input/kesh_device_instance.h"
 #include "core/input/kesh_input_action.h"
 #include "core/input/kesh_keys.h"
+#include "core/input/kesh_ref_counted_consumer.h"
 // @KESH_CHANGE - END
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: gameplay-axis types registered beside the input layers
 #include "core/gameplay/kesh_game.h"
@@ -232,7 +234,8 @@ void register_core_types() {
 	GDREGISTER_CLASS(KeshPlayer);
 	GDREGISTER_CLASS(KeshInputStackEntry); // handles come from the stack; a loose one flips nothing but its own fields
 	GDREGISTER_CLASS(KeshActionEvent);     // born in Resolution; a script ghost is empty and never routed
-	GDREGISTER_VIRTUAL_CLASS(KeshInputConsumer); // the one interface every seat invokes; scripts override the _-prefixed variants
+	GDREGISTER_VIRTUAL_CLASS(KeshRefCountedConsumer); // the script-side Consumer base: refcounted lifetime plus the verb bridges; announces its own resolver
+	GDREGISTER_CLASS(KeshActionContext);              // the activation record the widened verb carries; the Player's ledger is its sole creator
 	GDREGISTER_CLASS(KeshInputRegistration);     // shared handles are minted by Players and Viewports, never constructed here
 	GDREGISTER_VIRTUAL_CLASS(KeshKeys);          // scripts read the Engine singleton; a raw instance is a private second table nobody consults
 // @KESH_CHANGE - END

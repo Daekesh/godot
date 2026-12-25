@@ -9,7 +9,7 @@ TEST_FORCE_LINK(test_kesh_use_intent)
 #include "core/gameplay/kesh_player.h"
 #include "core/input/input.h"
 #include "core/input/kesh_action_event.h"
-#include "core/input/kesh_input_consumer.h"
+#include "core/input/kesh_ref_counted_consumer.h"
 #include "core/object/class_db.h"
 #include "core/object/message_queue.h"
 #include "core/templates/list.h"
@@ -26,7 +26,7 @@ namespace TestKeshUseIntent {
 // exactly one retirement settles it, and a failed pair's retirement arrives stamped CANCELLED. The witnesses
 // are the seated Player's game-notify seat and the Button's own signals: the lane delivers, the class decides.
 
-class UseWitness : public KeshInputConsumer {
+class UseWitness : public KeshRefCountedConsumer {
 public:
 	struct Record {
 		StringName action;
@@ -38,7 +38,7 @@ public:
 
 	Vector<Record> seen;
 
-	bool consume_action(const Ref<KeshActionEvent> &p_action_event) override {
+	bool consume_action(const Ref<KeshActionEvent> &p_action_event, const Ref<KeshActionContext> &p_context) override {
 		Record record;
 		record.action = p_action_event->get_action_name();
 		record.pressed = p_action_event->is_pressed();
@@ -147,7 +147,7 @@ TEST_CASE("[Kesh][SceneTree][UseIntent] a click commits the Use edges to the poi
 	seat.seat();
 	Ref<UseWitness> witness;
 	witness.instantiate();
-	Ref<KeshInputRegistration> witness_handle = seat.player->add_game_notify_consumer(witness, 0); // the handle IS the seat: drop it and the entry dies
+	Ref<KeshInputRegistration> witness_handle = seat.player->add_game_notify_consumer(witness.ptr(), 0); // the handle IS the seat: drop it and the entry dies
 
 	Button *button = make_button("use_b0", Point2(0, 0), Vector2(100, 40));
 	SIGNAL_WATCH(button, "button_down");
@@ -184,7 +184,7 @@ TEST_CASE("[Kesh][SceneTree][UseIntent] a click released off the holder retires 
 	seat.seat();
 	Ref<UseWitness> witness;
 	witness.instantiate();
-	Ref<KeshInputRegistration> witness_handle = seat.player->add_game_notify_consumer(witness, 0); // the handle IS the seat: drop it and the entry dies
+	Ref<KeshInputRegistration> witness_handle = seat.player->add_game_notify_consumer(witness.ptr(), 0); // the handle IS the seat: drop it and the entry dies
 
 	Button *button = make_button("use_off_b", Point2(0, 0), Vector2(100, 40));
 
@@ -206,7 +206,7 @@ TEST_CASE("[Kesh][SceneTree][UseIntent] an exclusive arrival retires the live Us
 	seat.seat();
 	Ref<UseWitness> witness;
 	witness.instantiate();
-	Ref<KeshInputRegistration> witness_handle = seat.player->add_game_notify_consumer(witness, 0); // the handle IS the seat: drop it and the entry dies
+	Ref<KeshInputRegistration> witness_handle = seat.player->add_game_notify_consumer(witness.ptr(), 0); // the handle IS the seat: drop it and the entry dies
 
 	Button *button = make_button("use_pop_b", Point2(0, 0), Vector2(100, 40));
 
@@ -241,7 +241,7 @@ TEST_CASE("[Kesh][SceneTree][UseIntent] an unseated pointer answers the door and
 	seat.seat(false); // a Player exists but holds no device: the editor role
 	Ref<UseWitness> witness;
 	witness.instantiate();
-	Ref<KeshInputRegistration> witness_handle = seat.player->add_game_notify_consumer(witness, 0); // the handle IS the seat: drop it and the entry dies
+	Ref<KeshInputRegistration> witness_handle = seat.player->add_game_notify_consumer(witness.ptr(), 0); // the handle IS the seat: drop it and the entry dies
 
 	// The D2 silent skip: the responses below the commit door stand untouched when the pointer has no seat.
 	Button *button = make_button("use_unseated_b", Point2(0, 0), Vector2(100, 40));
@@ -263,7 +263,7 @@ TEST_CASE("[Kesh][SceneTree][UseIntent] scripted use() is address-only, EMULATIO
 	seat.seat();
 	Ref<UseWitness> witness;
 	witness.instantiate();
-	Ref<KeshInputRegistration> witness_handle = seat.player->add_game_notify_consumer(witness, 0); // the handle IS the seat: drop it and the entry dies
+	Ref<KeshInputRegistration> witness_handle = seat.player->add_game_notify_consumer(witness.ptr(), 0); // the handle IS the seat: drop it and the entry dies
 
 	Button *focused = make_button("use_focus_b", Point2(200, 0), Vector2(50, 20));
 	OriginProbe *probe = memnew(OriginProbe);

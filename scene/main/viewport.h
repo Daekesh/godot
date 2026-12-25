@@ -43,6 +43,9 @@ class CanvasItem;
 class CanvasLayer;
 class Control;
 class Label;
+// @KESH_CHANGE [DIVERGENCE] #ConsumerLedger - BEGIN: the lane's seat helpers name the Player whose record carries the Use debt
+class KeshPlayer;
+// @KESH_CHANGE - END
 class SceneTreeTimer;
 class Viewport;
 class Window;
@@ -399,9 +402,6 @@ private:
 		Control *mouse_focus = nullptr;
 		Control *mouse_click_grabber = nullptr;
 		BitField<MouseButtonMask> mouse_focus_mask = MouseButtonMask::NONE;
-// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: the pairing's Use debt: the LEFT press that paired owes exactly one retirement (MR22/OQ6)
-		bool mouse_focus_use_pending = false;
-// @KESH_CHANGE - END
 		Control *key_focus = nullptr;
 		bool hide_focus = false;
 		ObjectID mouse_over;
@@ -484,6 +484,10 @@ private:
 	// Engine-internal: the activation at pairing, the retirement at completion. No holder, no Game, or
 	// no pointer seat commits nothing, silently (the unseated pointer is the editor role).
 	void _mouse_lane_use_commit(Control *p_holder, const Ref<InputEvent> &p_event, bool p_press, bool p_cancelled);
+// @KESH_CHANGE - END
+// @KESH_CHANGE [DIVERGENCE] #ConsumerLedger - BEGIN: the Use debt lives in the seated Player's activation record: the lane reads liveness there, no flag of its own
+	Ref<KeshPlayer> _mouse_lane_seat(); // the lane's seated Player: null with no tree, no Game or no seat
+	bool _mouse_lane_use_held();        // true while the lane's ui_use span holds a record
 // @KESH_CHANGE - END
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the ownership-chain collector both lanes share (lane-convergence ruling, spec input-mouse MR15) - one traversal records the chain, the per-family consumers decide
 	struct OwnershipTower {

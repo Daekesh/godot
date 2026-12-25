@@ -635,15 +635,15 @@ void KeshInputBindings::save(String &r_error) {
 	}
 }
 
-Ref<KeshInputRegistration> KeshInputBindings::add_pre_ui_hook(const Ref<KeshInputConsumer> &p_consumer, int p_priority) {
+Ref<KeshInputRegistration> KeshInputBindings::add_pre_ui_hook(KeshInputConsumer *p_consumer, int p_priority) {
 	return hook_registrations.register_consumer(p_consumer, KeshInputSeat::PRE_UI_HOOK, p_priority);
 }
 
-Ref<KeshInputRegistration> KeshInputBindings::add_post_ui_hook(const Ref<KeshInputConsumer> &p_consumer, int p_priority) {
+Ref<KeshInputRegistration> KeshInputBindings::add_post_ui_hook(KeshInputConsumer *p_consumer, int p_priority) {
 	return hook_registrations.register_consumer(p_consumer, KeshInputSeat::POST_UI_HOOK, p_priority);
 }
 
-Ref<KeshInputRegistration> KeshInputBindings::add_post_game_hook(const Ref<KeshInputConsumer> &p_consumer, int p_priority) {
+Ref<KeshInputRegistration> KeshInputBindings::add_post_game_hook(KeshInputConsumer *p_consumer, int p_priority) {
 	return hook_registrations.register_consumer(p_consumer, KeshInputSeat::POST_GAME_HOOK, p_priority);
 }
 

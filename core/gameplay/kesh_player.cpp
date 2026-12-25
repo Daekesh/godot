@@ -6,6 +6,7 @@
 #include "core/gameplay/kesh_game.h"
 #include "core/input/input.h"
 #include "core/input/input_event.h"
+#include "core/input/kesh_action_context.h"
 #include "core/input/kesh_action_event.h"
 #include "core/input/kesh_action_registry.h"
 #include "core/input/kesh_action_state_transaction.h"
@@ -511,38 +512,131 @@ void KeshPlayer::apply_pending_and_reconcile()
 	notify_consumers.apply_pending(); // mid-pass consumer registrations land with the rest of the drain
 }
 
-Ref<KeshInputRegistration> KeshPlayer::add_game_notify_consumer(const Ref<KeshInputConsumer> &p_consumer, int p_priority)
+Ref<KeshInputRegistration> KeshPlayer::add_game_notify_consumer(KeshInputConsumer *p_consumer, int p_priority)
 {
 	return notify_consumers.register_consumer(p_consumer, KeshInputSeat::GAME_BROADCAST, p_priority);
 }
 
-bool KeshPlayer::broadcast_notify(const Ref<KeshActionEvent> &p_action_event)
+Ref<KeshInputRegistration> KeshPlayer::script_add_game_notify_consumer(Object *p_object, int p_priority)
 {
-	return notify_consumers.dispatch_action(KeshInputSeat::GAME_BROADCAST, p_action_event);
+	if (p_object == nullptr) {
+		WARN_PRINT("KeshPlayer: add_game_notify_consumer() refused: no Consumer given.");
+		return Ref<KeshInputRegistration>();
+	}
+	KeshInputConsumer *consumer = KeshInputConsumer::resolve(p_object);
+	if (consumer == nullptr) {
+		WARN_PRINT(vformat("KeshPlayer: add_game_notify_consumer() refused: '%s' does not implement the Consumer interface.", p_object->get_class()));
+		return Ref<KeshInputRegistration>();
+	}
+	return add_game_notify_consumer(consumer, p_priority);
 }
 
-void KeshPlayer::commit_pointer_use_press(const Ref<InputEvent> &p_source_event, ObjectID p_target_widget)
+bool KeshPlayer::broadcast_notify(const Ref<KeshActionEvent> &p_action_event)
 {
+	const StringName action = p_action_event->get_action_name();
+	if (p_action_event->is_pressed()) {
+		// Record opening lives on this branch, and the branch is reachable only from the
+		// post-commit broadcast legs: a discarded activation dies upstream and structurally
+		// opens nothing (F5). Repeats find the live record, never reopen (R1).
+		const Ref<KeshActionContext> record = find_or_open_activation(action);
+		return notify_consumers.dispatch_action(KeshInputSeat::GAME_BROADCAST, p_action_event, record);
+	}
+	Ref<KeshActionContext> held_record;
+	if (const Ref<KeshActionContext> *slot = held_activations.getptr(action)) {
+		held_record = *slot;
+	}
+	if (held_record.is_valid()) {
+		// Erase before dispatch: the drain may re-enter through a cancelling Consumer, and the
+		// record must not drain twice - the map entry's consumption is the exactly-once
+		// guarantee. The arriving event IS the retirement; nothing new is built.
+		held_activations.erase(action);
+		held_record->freeze(); // R2: registrations end with the span; the drain still reads the list
+		return notify_consumers.dispatch_retirement(KeshInputSeat::GAME_BROADCAST, p_action_event, held_record);
+	}
+	return notify_consumers.dispatch_action(KeshInputSeat::GAME_BROADCAST, p_action_event, Ref<KeshActionContext>()); // no record: today's plain seat walk
+}
+
+void KeshPlayer::commit_pointer_use_press(const Ref<InputEvent> &p_source_event, KeshInputConsumer *p_target_widget)
+{
+	ERR_FAIL_NULL_MSG(p_target_widget, "KeshPlayer: Use press refused: no target Consumer given.");
+	Object *target_object = p_target_widget->get_object();
+	ERR_FAIL_NULL_MSG(target_object, "KeshPlayer: Use press refused: the target Consumer answered get_object() with null.");
+
+	// The target widget is the record's first entry (R6): seat first, so the press
+	// notice below travels with its addressee already riding.
+	find_or_open_activation(KeshStandardAction::use())->register_consumer(p_target_widget);
+
 	// The empty binding says no row answered: the source event names the origin and the target
 	// field the addressee, which is what the combo law keys on when it arrives (MR21 banked).
 	const Ref<KeshActionEvent> activation = KeshActionEvent::create(KeshStandardAction::use(), Ref<KeshPlayer>(this),
-			p_source_event, KeshBinding(), true, false, Vector2(), p_target_widget);
-	broadcast_notify(activation);
+			p_source_event, KeshBinding(), true, false, Vector2(), target_object->get_instance_id());
+	broadcast_notify(activation); // the choke finds the record just opened and delivers its live context
 }
 
-void KeshPlayer::commit_pointer_use_retire(const Ref<InputEvent> &p_source_event, ObjectID p_target_widget, bool p_cancelled)
+void KeshPlayer::commit_pointer_use_retire(const Ref<InputEvent> &p_source_event, KeshInputConsumer *p_target_widget, bool p_cancelled)
 {
+	ERR_FAIL_NULL_MSG(p_target_widget, "KeshPlayer: Use retirement refused: no target Consumer given.");
+	Object *target_object = p_target_widget->get_object();
+	ERR_FAIL_NULL_MSG(target_object, "KeshPlayer: Use retirement refused: the target Consumer answered get_object() with null.");
+
 	const Ref<KeshActionEvent> retirement = KeshActionEvent::create(KeshStandardAction::use(), Ref<KeshPlayer>(this),
-			p_source_event, KeshBinding(), false, false, Vector2(), p_target_widget);
+			p_source_event, KeshBinding(), false, false, Vector2(), target_object->get_instance_id());
 	// The terminus rides the retirement itself (owner ruling 2026-12-25): an aborted pair arrives stamped
 	// CANCELLED for rollback, a plain release arrives unflagged as the completion the key's up edge writes.
 	retirement->set_cancelled(p_cancelled);
-	broadcast_notify(retirement);
+	broadcast_notify(retirement); // a live ui_use record drains through the choke; without one, the plain seat walk answers as before
 }
 
 int KeshPlayer::get_notify_consumer_count() const
 {
 	return notify_consumers.get_registration_count(KeshInputSeat::GAME_BROADCAST);
+}
+
+bool KeshPlayer::is_activation_held(const StringName &p_action) const
+{
+	return held_activations.has(p_action);
+}
+
+Ref<KeshActionContext> KeshPlayer::find_or_open_activation(const StringName &p_action)
+{
+	if (Ref<KeshActionContext> *slot = held_activations.getptr(p_action)) {
+		return *slot; // the held span's own record: repeats never reopen (R1)
+	}
+	const Ref<KeshActionContext> record = KeshActionContext::create(p_action, Ref<KeshPlayer>(this));
+	held_activations.insert(p_action, record);
+	return record;
+}
+
+bool KeshPlayer::retire_activation(const StringName &p_action, const Ref<InputEvent> &p_source_event, bool p_cancelled)
+{
+	if (!held_activations.has(p_action)) {
+		return false;
+	}
+	const Ref<KeshActionEvent> retirement = KeshActionEvent::create(p_action, Ref<KeshPlayer>(this), p_source_event, KeshBinding(), false);
+	retirement->set_cancelled(p_cancelled); // one event per terminus: the stamp is the abort
+	broadcast_notify(retirement);          // the choke erases, freezes and drains the union
+	return true;
+}
+
+bool KeshPlayer::cancel_action(const StringName &p_action)
+{
+	if (!retire_activation(p_action, Ref<InputEvent>(), true)) {
+		WARN_PRINT(vformat("KeshPlayer: cancel_action('%s'): no activation held on this seat: nothing retired.", p_action));
+		return false;
+	}
+	return true;
+}
+
+void KeshPlayer::retire_all_activations()
+{
+	// A copy of the keys first: the drain erases map entries while this sweeps.
+	Vector<StringName> held;
+	for (const KeyValue<StringName, Ref<KeshActionContext>> &entry : held_activations) {
+		held.push_back(entry.key);
+	}
+	for (const StringName &action : held) {
+		retire_activation(action, Ref<InputEvent>(), true);
+	}
 }
 
 Vector<Ref<KeshActionEvent>> KeshPlayer::resolve_event(const Ref<InputEvent> &p_event, KeshActionStateTransaction &p_transaction)
@@ -957,9 +1051,10 @@ void KeshPlayer::detach_from_game()
 	const uint64_t retirement_frame = Engine::get_singleton()->get_frames_drawn();
 	for (const KeyValue<StringName, KeshBinding> &entry : retirement_held) {
 		if (release_committed(entry.key, retirement_frame)) {
-			broadcast_notify(KeshActionEvent::create(entry.key, Ref<KeshPlayer>(this), Ref<InputEvent>(), entry.value, false));
+			broadcast_notify(KeshActionEvent::create(entry.key, Ref<KeshPlayer>(this), Ref<InputEvent>(), entry.value, false)); // the choke drains the record of any Action whose state was held
 		}
 	}
+	retire_all_activations(); // records the chord sweep did not reach - the lane-committed spans (ui_use has no state row) - all go out CANCELLED (R4c)
 
 	// Viewport slot frees. The person behind the seat is untouched - the User
 	// object lives on the Engine list long after this seat is gone.
@@ -1170,7 +1265,8 @@ void KeshPlayer::_bind_methods()
 	ClassDB::bind_method(D_METHOD("get_action_value", "action_name"), &KeshPlayer::get_action_value);
 	ClassDB::bind_method(D_METHOD("get_action_vector", "action_name"), &KeshPlayer::get_action_vector);
 	ClassDB::bind_method(D_METHOD("get_action_axis_value", "action_name", "axis"), &KeshPlayer::get_action_axis_value);
-	ClassDB::bind_method(D_METHOD("add_game_notify_consumer", "consumer", "priority"), &KeshPlayer::add_game_notify_consumer);
+	ClassDB::bind_method(D_METHOD("add_game_notify_consumer", "consumer", "priority"), &KeshPlayer::script_add_game_notify_consumer);
+	ClassDB::bind_method(D_METHOD("cancel_action", "action"), &KeshPlayer::cancel_action);
 	ClassDB::bind_method(D_METHOD("is_state_pressed", "action"), &KeshPlayer::is_state_pressed);
 	ClassDB::bind_method(D_METHOD("is_action_pressed", "action"), &KeshPlayer::is_action_pressed);
 	ClassDB::bind_method(D_METHOD("is_action_just_pressed", "action"), &KeshPlayer::is_action_just_pressed);

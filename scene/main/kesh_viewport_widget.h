@@ -51,11 +51,12 @@ public:
 	void set_input_pass_through(bool p_input_pass_through);
 	bool is_input_pass_through() const;
 
-	// The ui-focus hand-off: the parent Focus Path hands the raw event to the held
-	// Viewport's own focus path (its UIInputMode gates inside). True = the held
-	// chain consumed, or this widget is a boundary and what it held refused
-	// (input_pass_through false); refusal with the gate open leaks onward by law.
-	virtual bool hand_ui_focus_input(const Ref<InputEvent> &p_event);
+	// The ui-focus hand-off is now the Consumer verb (#ConsumerLedger, R8): the parent
+	// Focus Path hands the raw event to the held Viewport's own focus path (its
+	// UIInputMode gates inside). True = the held chain consumed, or this widget is a
+	// boundary and what it held refused (input_pass_through false); refusal with the
+	// gate open leaks onward by law.
+	virtual bool propagate_input(const Ref<InputEvent> &p_event) override;
 
 	// The transform's seat: where this widget's canvas places the held Viewport.
 	// The base keeps the held world view's size in step with the widget; the

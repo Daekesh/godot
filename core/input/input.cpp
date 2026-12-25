@@ -43,6 +43,7 @@
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the script poll mirrors call the Player and the pass transaction (value layer S8d)
 #include "core/gameplay/kesh_game.h"
 #include "core/gameplay/kesh_player.h"
+#include "core/input/kesh_action_context.h"
 #include "core/input/kesh_action_state_transaction.h"
 #include "core/user/kesh_user.h"
 // @KESH_CHANGE - END
@@ -282,10 +283,10 @@ void Input::_bind_methods() {
 	ADD_SIGNAL(MethodInfo(KeshInputSignal::input_bindings_changed()));
 // @KESH_CHANGE - END
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: global hook doors binds (round #7, R51)
-	ClassDB::bind_method(D_METHOD("add_pre_ui_hook", "consumer", "priority"), &Input::add_pre_ui_hook);
-	ClassDB::bind_method(D_METHOD("add_post_ui_hook", "consumer", "priority"), &Input::add_post_ui_hook);
-	ClassDB::bind_method(D_METHOD("add_post_game_hook", "consumer", "priority"), &Input::add_post_game_hook);
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #ConsumerLedger - BEGIN: global hook doors binds (round #7, R51); script eyes ride the resolver doors (#ConsumerLedger)
+	ClassDB::bind_method(D_METHOD("add_pre_ui_hook", "consumer", "priority"), &Input::script_add_pre_ui_hook);
+	ClassDB::bind_method(D_METHOD("add_post_ui_hook", "consumer", "priority"), &Input::script_add_post_ui_hook);
+	ClassDB::bind_method(D_METHOD("add_post_game_hook", "consumer", "priority"), &Input::script_add_post_game_hook);
 // @KESH_CHANGE - END
 }
 
@@ -1038,17 +1039,47 @@ void Input::restore_action_list_defaults(const Ref<KeshActionList> &p_list) {
 }
 // @KESH_CHANGE - END
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: global hook doors (round #7, R51) - the binding layer holds the one home of the hook seats; these doors only forward to it
-Ref<KeshInputRegistration> Input::add_pre_ui_hook(const Ref<KeshInputConsumer> &p_consumer, int p_priority) {
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #ConsumerLedger - BEGIN: global hook doors (round #7, R51) - the binding layer holds the one home of the hook seats; these doors only forward to it. The C++ doors take the bare interface; script eyes pass any Object through the resolver (#ConsumerLedger)
+namespace KeshInputHookDoorPrivate {
+// The script hook-door gate (written once, law C16): resolve or refuse naming what was found.
+KeshInputConsumer *resolve(Object *p_object, const char *p_method) {
+	if (p_object == nullptr) {
+		WARN_PRINT(vformat("Input.%s() refused: no Consumer given.", p_method));
+		return nullptr;
+	}
+	KeshInputConsumer *consumer = KeshInputConsumer::resolve(p_object);
+	if (consumer == nullptr) {
+		WARN_PRINT(vformat("Input.%s() refused: '%s' does not implement the Consumer interface.", p_method, p_object->get_class()));
+	}
+	return consumer;
+}
+} // namespace KeshInputHookDoorPrivate
+
+Ref<KeshInputRegistration> Input::add_pre_ui_hook(KeshInputConsumer *p_consumer, int p_priority) {
 	return input_bindings.add_pre_ui_hook(p_consumer, p_priority);
 }
 
-Ref<KeshInputRegistration> Input::add_post_ui_hook(const Ref<KeshInputConsumer> &p_consumer, int p_priority) {
+Ref<KeshInputRegistration> Input::add_post_ui_hook(KeshInputConsumer *p_consumer, int p_priority) {
 	return input_bindings.add_post_ui_hook(p_consumer, p_priority);
 }
 
-Ref<KeshInputRegistration> Input::add_post_game_hook(const Ref<KeshInputConsumer> &p_consumer, int p_priority) {
+Ref<KeshInputRegistration> Input::add_post_game_hook(KeshInputConsumer *p_consumer, int p_priority) {
 	return input_bindings.add_post_game_hook(p_consumer, p_priority);
+}
+
+Ref<KeshInputRegistration> Input::script_add_pre_ui_hook(Object *p_object, int p_priority) {
+	KeshInputConsumer *consumer = KeshInputHookDoorPrivate::resolve(p_object, "add_pre_ui_hook");
+	return consumer != nullptr ? add_pre_ui_hook(consumer, p_priority) : Ref<KeshInputRegistration>();
+}
+
+Ref<KeshInputRegistration> Input::script_add_post_ui_hook(Object *p_object, int p_priority) {
+	KeshInputConsumer *consumer = KeshInputHookDoorPrivate::resolve(p_object, "add_post_ui_hook");
+	return consumer != nullptr ? add_post_ui_hook(consumer, p_priority) : Ref<KeshInputRegistration>();
+}
+
+Ref<KeshInputRegistration> Input::script_add_post_game_hook(Object *p_object, int p_priority) {
+	KeshInputConsumer *consumer = KeshInputHookDoorPrivate::resolve(p_object, "add_post_game_hook");
+	return consumer != nullptr ? add_post_game_hook(consumer, p_priority) : Ref<KeshInputRegistration>();
 }
 // @KESH_CHANGE - END
 
@@ -1174,7 +1205,7 @@ bool Input::dispatch_routing_pass(const Ref<InputEvent> &p_event, Window *p_wind
 		// is seated (R53's finder); with none, the Window's canvas - its
 		// Viewport-ness - is the chain's root, which is the same chain.
 		KeshWindowWidget *widget = KeshWindowWidget::find_for(p_window);
-		consumed = (widget != nullptr) ? widget->hand_ui_focus_input(p_event) : p_window->routing_focus_path(p_event);
+		consumed = (widget != nullptr) ? widget->propagate_input(p_event) : p_window->routing_focus_path(p_event); // the hand-off is the Consumer verb (#ConsumerLedger)
 	}
 	if (!consumed && hooks != nullptr && hooks->dispatch_raw(KeshInputSeat::POST_UI_HOOK, p_event, p_window)) {
 		consumed = true; // a post hook halted the event (R51)
@@ -1211,8 +1242,8 @@ bool Input::dispatch_routing_pass(const Ref<InputEvent> &p_event, Window *p_wind
 				// The window's Action leg is the GLOBAL hook seats: the
 				// per-Viewport focus-chain seat retired with R51 - the widget
 				// chain answers raw input at the focus path, not Action Events.
-				const bool hook_answer = hooks->dispatch_action(KeshInputSeat::PRE_UI_HOOK, action_event);
-				const bool post_answer = hook_answer ? false : hooks->dispatch_action(KeshInputSeat::POST_UI_HOOK, action_event);
+				const bool hook_answer = hooks->dispatch_action(KeshInputSeat::PRE_UI_HOOK, action_event, Ref<KeshActionContext>()); // the UI loop speaks no activation record (#ConsumerLedger)
+				const bool post_answer = hook_answer ? false : hooks->dispatch_action(KeshInputSeat::POST_UI_HOOK, action_event, Ref<KeshActionContext>());
 				if (hook_answer || post_answer) {
 					ui_responded = true;
 				}

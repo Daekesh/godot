@@ -33,26 +33,26 @@
 		</method>
 		<method name="add_post_game_hook">
 			<return type="KeshInputRegistration" />
-			<param index="0" name="consumer" type="KeshInputConsumer" />
+			<param index="0" name="consumer" type="Object" />
 			<param index="1" name="priority" type="int" />
 			<description>
-				Seats [param consumer] at the GLOBAL post-game barrier: consulted through [method KeshInputConsumer._consume_input] only when no UI consumer answered the event's Actions. Its halt is the sole discard - resolved state dies uncommitted. Same seat home, Priority law and handle law as [method add_pre_ui_hook].
+				Seats [param consumer] at the GLOBAL post-game barrier: consulted through [method KeshRefCountedConsumer._consume_input] only when no UI consumer answered the event's Actions. Its halt is the sole discard - resolved state dies uncommitted. Same seat home, Priority law and handle law as [method add_pre_ui_hook].
 			</description>
 		</method>
 		<method name="add_post_ui_hook">
 			<return type="KeshInputRegistration" />
-			<param index="0" name="consumer" type="KeshInputConsumer" />
+			<param index="0" name="consumer" type="Object" />
 			<param index="1" name="priority" type="int" />
 			<description>
-				Seats [param consumer] at the GLOBAL post-UI hook: offered every event through [method KeshInputConsumer._consume_raw] after the arrival Window's focus path and before the Player sweep. Same seat home, Priority law and handle law as [method add_pre_ui_hook].
+				Seats [param consumer] at the GLOBAL post-UI hook: offered every event through [method KeshRefCountedConsumer._consume_raw] after the arrival Window's focus path and before the Player sweep. Same seat home, Priority law and handle law as [method add_pre_ui_hook].
 			</description>
 		</method>
 		<method name="add_pre_ui_hook">
 			<return type="KeshInputRegistration" />
-			<param index="0" name="consumer" type="KeshInputConsumer" />
+			<param index="0" name="consumer" type="Object" />
 			<param index="1" name="priority" type="int" />
 			<description>
-				Seats [param consumer] at the GLOBAL pre-UI hook: offered every event crossing the central dispatcher, before the arrival Window's focus path and the Player sweep, through [method KeshInputConsumer._consume_raw] - return [code]true[/code] there to halt the whole pass. The seat lives on this Input's binding layer, the very tables the current Game consults unless it overrides bindings (no shipped Game does). [param priority] orders seats of a kind; registrations made mid-pass join at the next pass head. Returns a [KeshInputRegistration] - dropping it unseats the Consumer. Hold both the [param consumer] and the returned handle: the seat is weak, so a Consumer nothing else references unseats silently.
+				Seats [param consumer] at the GLOBAL pre-UI hook: offered every event crossing the central dispatcher, before the arrival Window's focus path and the Player sweep, through [method KeshRefCountedConsumer._consume_raw] - return [code]true[/code] there to halt the whole pass. The seat lives on this Input's binding layer, the very tables the current Game consults unless it overrides bindings (no shipped Game does). [param priority] orders seats of a kind; registrations made mid-pass join at the next pass head. Returns a [KeshInputRegistration] - dropping it unseats the Consumer. Hold both the [param consumer] and the returned handle: the seat is weak, so a Consumer nothing else references unseats silently.
 			</description>
 		</method>
 		<method name="clear_joy_motion_sensors_calibration" experimental="">

@@ -12,7 +12,7 @@ TEST_FORCE_LINK(test_kesh_central_dispatch)
 #include "core/input/kesh_action_registry.h"
 #include "core/input/kesh_input_action.h"
 #include "core/input/kesh_input_bindings.h"
-#include "core/input/kesh_input_consumer.h"
+#include "core/input/kesh_ref_counted_consumer.h"
 #include "core/object/class_db.h"
 #include "core/user/kesh_user.h"
 #include "scene/gui/line_edit.h"
@@ -56,12 +56,12 @@ static Ref<KeshActionList> make_list(const String &p_action, int p_code, int p_p
 }
 
 // The logging seat this suite needs: which verb answered, nothing sampled.
-class SeatProbe : public KeshInputConsumer {
+class SeatProbe : public KeshRefCountedConsumer {
 public:
 	int id = 0;
 	Vector<String> *log = nullptr;
 
-	virtual bool consume_action(const Ref<KeshActionEvent> &p_action_event) override {
+	virtual bool consume_action(const Ref<KeshActionEvent> &p_action_event, const Ref<KeshActionContext> &p_context) override {
 		if (log != nullptr) {
 			log->push_back(vformat("action:%d", id));
 		}
@@ -116,9 +116,9 @@ TEST_CASE("[SceneTree][KeshGame] one event one pass: the stamped object rings th
 	Ref<SeatProbe> pre = make_seat_probe(1, &log);
 	Ref<SeatProbe> post = make_seat_probe(2, &log);
 	Ref<SeatProbe> barrier = make_seat_probe(3, &log);
-	Ref<KeshInputRegistration> h_pre = bindings.add_pre_ui_hook(pre, 0);
-	Ref<KeshInputRegistration> h_post = bindings.add_post_ui_hook(post, 0);
-	Ref<KeshInputRegistration> h_barrier = bindings.add_post_game_hook(barrier, 0);
+	Ref<KeshInputRegistration> h_pre = bindings.add_pre_ui_hook(pre.ptr(), 0);
+	Ref<KeshInputRegistration> h_post = bindings.add_post_ui_hook(post.ptr(), 0);
+	Ref<KeshInputRegistration> h_barrier = bindings.add_post_game_hook(barrier.ptr(), 0);
 
 	Ref<KeshPlayer> player = game->create_player(0);
 	Ref<KeshUser> user = Engine::get_singleton()->create_user();
@@ -199,8 +199,8 @@ TEST_CASE("[SceneTree][KeshGame] a Player with no Viewport is swept, commits and
 	Vector<String> log;
 	Ref<SeatProbe> seat_a = make_seat_probe(10, &log);
 	Ref<SeatProbe> seat_b = make_seat_probe(11, &log);
-	Ref<KeshInputRegistration> ha = first->add_game_notify_consumer(seat_a, 0);
-	Ref<KeshInputRegistration> hb = second->add_game_notify_consumer(seat_b, 0);
+	Ref<KeshInputRegistration> ha = first->add_game_notify_consumer(seat_a.ptr(), 0);
+	Ref<KeshInputRegistration> hb = second->add_game_notify_consumer(seat_b.ptr(), 0);
 
 	root->push_input(key_event(41, false), true); // the tower's wait, spent
 	log.clear();
@@ -304,7 +304,7 @@ TEST_CASE("[SceneTree][KeshGame] a stamped arrival answers only the receiving to
 
 	Vector<String> log;
 	Ref<SeatProbe> witness = make_seat_probe(7, &log);
-	Ref<KeshInputRegistration> h_witness = bindings.add_pre_ui_hook(witness, 0);
+	Ref<KeshInputRegistration> h_witness = bindings.add_pre_ui_hook(witness.ptr(), 0);
 
 	Ref<KeshPlayer> player = game->create_player(0);
 	Ref<KeshUser> user = Engine::get_singleton()->create_user();
@@ -373,10 +373,10 @@ TEST_CASE("[SceneTree][KeshGame] the Input door seats hooks on the center's own 
 	// a family scripts may name WHOLE - COUNT and MAX members included.
 	CHECK(ClassDB::has_integer_constant("InputEvent", "DEVICE_ID_KEYBOARD_AND_MOUSE")); // authored events name the composite a game Window stamps
 	CHECK(ClassDB::has_integer_constant("InputEvent", "DEVICE_ID_INTERNAL"));
-	CHECK(ClassDB::has_integer_constant("KeshInputConsumer", "COUNT"));
+	CHECK(ClassDB::has_integer_constant("KeshInputRegistration", "COUNT")); // the seat family rides the handle that names a seat
 	CHECK(ClassDB::has_integer_constant("KeshKeys", "MAX"));
 	CHECK(ClassDB::has_integer_constant("KeshDeviceInstance", "GAMEPAD")); // no device-type literals for scripts
-	CHECK(ClassDB::get_integer_constant("KeshInputConsumer", "POST_GAME_HOOK") == static_cast<int64_t>(KeshInputSeat::POST_GAME_HOOK)); // and the names answer the real values
+	CHECK(ClassDB::get_integer_constant("KeshInputRegistration", "POST_GAME_HOOK") == static_cast<int64_t>(KeshInputSeat::POST_GAME_HOOK)); // and the names answer the real values
 
 	Input::get_singleton()->get_action_registry().register_action(make_action("cd_door_song", KeshInputAction::Filter::GAME), "test");
 	Ref<KeshActionList> list = make_list("cd_door_song", 8801); // anonymous: the rows never reach the config file
@@ -397,7 +397,7 @@ TEST_CASE("[SceneTree][KeshGame] the Input door seats hooks on the center's own 
 
 	Vector<String> log;
 	Ref<SeatProbe> hook = make_seat_probe(1, &log);
-	Ref<KeshInputRegistration> handle = Input::get_singleton()->add_pre_ui_hook(hook, 0);
+	Ref<KeshInputRegistration> handle = Input::get_singleton()->add_pre_ui_hook(hook.ptr(), 0);
 
 	root->push_input(key_event(8801, false), true); // the warm-up release (R19)
 	log.clear(); // the warm-up's own ring is not part of the count

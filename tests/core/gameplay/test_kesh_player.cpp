@@ -12,7 +12,7 @@ TEST_FORCE_LINK(test_kesh_player)
 #include "core/input/kesh_action_registry.h"
 #include "core/input/kesh_action_state_transaction.h"
 #include "core/input/kesh_input_bindings.h"
-#include "core/input/kesh_input_consumer.h"
+#include "core/input/kesh_ref_counted_consumer.h"
 #include "core/user/kesh_user.h"
 
 namespace TestKeshPlayer {
@@ -73,7 +73,7 @@ static Ref<InputEventKey> echo_event(int p_code) {
 
 // One C++ consumer covering every seat: logs which method answered, halts
 // where told, and can register a neighbour mid-pass to prove deferral.
-class RoutingProbe : public KeshInputConsumer
+class RoutingProbe : public KeshRefCountedConsumer
 {
 public:
 	int id = 0;
@@ -83,12 +83,12 @@ public:
 	Vector<String> *log = nullptr;
 
 	KeshPlayer *mid_pass_register = nullptr;  // set to register from inside consume_action
-	Ref<KeshInputConsumer> mid_pass_neighbor; // the Consumer registered mid-pass
+	Ref<KeshRefCountedConsumer> mid_pass_neighbor; // the Consumer registered mid-pass
 	Ref<KeshInputRegistration> kept_handle;   // held like any real owner would
 	Ref<KeshActionEvent> last_event;          // the newest Action Event this seat answered
 	Vector<Ref<KeshActionEvent>> *events = nullptr; // the full notice feed, when someone is recording (R11 release law)
 
-	virtual bool consume_action(const Ref<KeshActionEvent> &p_action_event) override {
+	virtual bool consume_action(const Ref<KeshActionEvent> &p_action_event, const Ref<KeshActionContext> &p_context) override {
 		if (log != nullptr) {
 			log->push_back(vformat("action:%d", id));
 		}
@@ -97,7 +97,7 @@ public:
 			events->push_back(p_action_event);
 		}
 		if (mid_pass_register != nullptr) {
-			kept_handle = mid_pass_register->add_game_notify_consumer(mid_pass_neighbor, 5);
+			kept_handle = mid_pass_register->add_game_notify_consumer(mid_pass_neighbor.ptr(), 5);
 		}
 		return halt_action;
 	}
@@ -300,9 +300,9 @@ TEST_CASE("[Kesh][Player] the notify broadcast dispatches in Priority order and 
 	Ref<RoutingProbe> stopper = make_probe(2, &log, true);     // Priority 10, halts
 	Ref<RoutingProbe> middle = make_probe(3, &log);            // Priority 5
 
-	Ref<KeshInputRegistration> h_first = player->add_game_notify_consumer(first, 0);
-	Ref<KeshInputRegistration> h_stopper = player->add_game_notify_consumer(stopper, 10);
-	Ref<KeshInputRegistration> h_middle = player->add_game_notify_consumer(middle, 5);
+	Ref<KeshInputRegistration> h_first = player->add_game_notify_consumer(first.ptr(), 0);
+	Ref<KeshInputRegistration> h_stopper = player->add_game_notify_consumer(stopper.ptr(), 10);
+	Ref<KeshInputRegistration> h_middle = player->add_game_notify_consumer(middle.ptr(), 5);
 	CHECK(player->get_notify_consumer_count() == 3);
 	CHECK(h_stopper->get_seat() == KeshInputSeat::GAME_BROADCAST);
 	CHECK(h_first->get_priority() == 0);
@@ -312,7 +312,7 @@ TEST_CASE("[Kesh][Player] the notify broadcast dispatches in Priority order and 
 	CHECK(log == Vector<String>({ "action:2" })); // the top seat halted: nothing downstream ran
 
 	Ref<RoutingProbe> tie = make_probe(4, &log); // same Priority as middle, later registered: dispatches after it
-	Ref<KeshInputRegistration> h_tie = player->add_game_notify_consumer(tie, 5);
+	Ref<KeshInputRegistration> h_tie = player->add_game_notify_consumer(tie.ptr(), 5);
 	stopper->halt_action = false;
 	log.clear();
 
@@ -336,7 +336,7 @@ TEST_CASE("[Kesh][Player] a dropped handle retires routing; a dead Consumer take
 	Ref<RoutingProbe> stopper = make_probe(1, &log, true);
 
 	{
-		Ref<KeshInputRegistration> handle = player->add_game_notify_consumer(stopper, 0);
+		Ref<KeshInputRegistration> handle = player->add_game_notify_consumer(stopper.ptr(), 0);
 		CHECK(player->broadcast_notify(make_event(player)));
 		CHECK(log.size() == 1);
 	} // the handle drops here: explicit unregistration IS the drop
@@ -346,7 +346,7 @@ TEST_CASE("[Kesh][Player] a dropped handle retires routing; a dead Consumer take
 	CHECK_FALSE(after_drop->is_processed());           // R30: reachability changed, state never
 	CHECK(player->get_notify_consumer_count() == 0);   // compacted after the pass, never mid-iteration
 
-	Ref<KeshInputRegistration> kept = player->add_game_notify_consumer(stopper, 0);
+	Ref<KeshInputRegistration> kept = player->add_game_notify_consumer(stopper.ptr(), 0);
 	CHECK(kept->is_active());
 	stopper = Ref<RoutingProbe>(); // the Consumer dies while the handle survives
 
@@ -367,7 +367,7 @@ TEST_CASE("[Kesh][Player] a mid-pass registration joins the sequence at the next
 	registrar->mid_pass_register = player.ptr();
 	registrar->mid_pass_neighbor = late;
 	// The handle is the registration's sole life support: dropping it here would deregister at once
-	Ref<KeshInputRegistration> h_registrar = player->add_game_notify_consumer(registrar, 0);
+	Ref<KeshInputRegistration> h_registrar = player->add_game_notify_consumer(registrar.ptr(), 0);
 
 	player->broadcast_notify(make_event(player));
 	CHECK(log == Vector<String>({ "action:1" })); // the new seat never saw the running pass
@@ -388,13 +388,13 @@ TEST_CASE("[Kesh][Player] retirement drops notify registrations") {
 
 	Vector<String> log;
 	Ref<RoutingProbe> stopper = make_probe(1, &log, true);
-	Ref<KeshInputRegistration> handle = player->add_game_notify_consumer(stopper, 0);
+	Ref<KeshInputRegistration> handle = player->add_game_notify_consumer(stopper.ptr(), 0);
 	CHECK(player->broadcast_notify(make_event(player)));
 
 	game->retire_player(player);
 	CHECK(player->get_notify_consumer_count() == 0); // R30: reachability dies with the seat; the handle goes inert
 	CHECK_FALSE(player->broadcast_notify(make_event(player)));
-	CHECK(log.size() == 1); // the retired Player routes nothing at all
+	CHECK(log.size() == 2); // press, then the ledger's detach drain: the held span retires CANCELLED through the seats while they still live (R4c). Nothing routes after that.
 }
 
 TEST_CASE("[Kesh][Player] Resolution answers chords: presses provision, releases retire at once") {
@@ -669,7 +669,7 @@ TEST_CASE("[Kesh][Player] one Action, two Chords: active while any contribution 
 	listener.instantiate();
 	listener->id = 9;
 	listener->log = &log;
-	Ref<KeshInputRegistration> held = player->add_game_notify_consumer(listener, 0);
+	Ref<KeshInputRegistration> held = player->add_game_notify_consumer(listener.ptr(), 0);
 	player->add_action_list(list, 0);
 	game->drain_pending_player_mutations();
 
@@ -1219,10 +1219,10 @@ TEST_CASE("[Kesh][Player] the wheel tick is a pulse: activated, never retained")
 // --- The poll mirrors (S8d). Mirrors are pure reads: a counting game seat makes
 // that an observable fact, and every illegal read is an error - never a lie.
 
-class CountingSeat : public KeshInputConsumer {
+class CountingSeat : public KeshRefCountedConsumer {
 public:
 	int notices = 0;
-	virtual bool consume_action(const Ref<KeshActionEvent> &p_action_event) override {
+	virtual bool consume_action(const Ref<KeshActionEvent> &p_action_event, const Ref<KeshActionContext> &p_context) override {
 		notices++;
 		return false;
 	}
@@ -1331,7 +1331,7 @@ TEST_CASE("[Kesh][Player] the poll mirrors never broadcast") {
 
 	Ref<CountingSeat> seat;
 	seat.instantiate();
-	Ref<KeshInputRegistration> handle = player->add_game_notify_consumer(seat, 0);
+	Ref<KeshInputRegistration> handle = player->add_game_notify_consumer(seat.ptr(), 0);
 
 	// Direct-at-Player passes: the activation notice IS resolve_event's return -
 	// the game broadcast is the Viewport's leg to run (the hosting suite drives
@@ -1431,7 +1431,7 @@ TEST_CASE("[Kesh][Player] focus-out release_all_actions retires every held contr
 	Vector<Ref<KeshActionEvent>> notices;
 	Ref<RoutingProbe> seat = make_probe(1, &log);
 	seat->events = &notices;
-	Ref<KeshInputRegistration> handle = player->add_game_notify_consumer(seat, 0);
+	Ref<KeshInputRegistration> handle = player->add_game_notify_consumer(seat.ptr(), 0);
 
 	// Focus-out (R11): the OS never delivers these releases, so the ledger retires
 	// everything at once - deactivations immediate, notices per the dissolve law.
@@ -1493,7 +1493,7 @@ TEST_CASE("[Kesh][Player] focus-out with nothing held is a quiet no-op") {
 	Vector<Ref<KeshActionEvent>> notices;
 	Ref<RoutingProbe> seat = make_probe(1, &log);
 	seat->events = &notices;
-	Ref<KeshInputRegistration> handle = player->add_game_notify_consumer(seat, 0);
+	Ref<KeshInputRegistration> handle = player->add_game_notify_consumer(seat.ptr(), 0);
 
 	game->release_all_actions(); // nothing left to retire
 	CHECK(log.is_empty());  // and the quiet must stay quiet: no notices
@@ -1520,7 +1520,7 @@ TEST_CASE("[Kesh][Player] the inject door runs the identical pipeline (R38, R21)
 
 	Vector<String> log;
 	Ref<RoutingProbe> seat = make_probe(1, &log);
-	Ref<KeshInputRegistration> h_seat = player->add_game_notify_consumer(seat, 0);
+	Ref<KeshInputRegistration> h_seat = player->add_game_notify_consumer(seat.ptr(), 0);
 
 	player->inject_input_event(key_event(65, false)); // the freshly built tower's Fresh Press wait (R19): one seen release, spent in silence
 	player->inject_input_event(key_event(65, true)); // the door is no special case: the press establishes like hardware's

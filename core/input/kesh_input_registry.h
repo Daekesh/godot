@@ -5,17 +5,24 @@
 #include "core/input/kesh_input_consumer.h"
 #include "core/templates/vector.h"
 
+class KeshActionContext;
+
 // The per-owner registration table of the Routing Sequence: each seat holds
 // weak entries whose strong handle belongs to the registering Consumer, so a
 // dropped handle or a dead Consumer retires a registration without any state
 // ever changing. Registrations made mid-pass join at the next apply_pending();
 // dead entries are skipped during a pass and compacted only after it.
-// Players own one holder (the game broadcast seat); the central dispatcher
-// owns the hook seats (round #7); a Viewport owns its focus chain's.
+// The holder never owns a Consumer: seats speak KeshWeakConsumer, so liveness
+// is re-checked at every delivery (owner ruling 2026-12-25). Players own one
+// holder (the game broadcast seat); the central dispatcher owns the hook seats
+// (round #7); a Viewport owns its focus chain's.
 class KeshInputBindingHolder
 {
 public:
-	Ref<KeshInputRegistration> register_consumer(const Ref<KeshInputConsumer> &p_consumer, KeshInputSeat p_seat, int p_priority);
+	// The door takes the bare interface; the gate mints the weak entry from
+	// get_object() and refuses, with a warning, a Consumer that cannot name an
+	// Object.
+	Ref<KeshInputRegistration> register_consumer(KeshInputConsumer *p_consumer, KeshInputSeat p_seat, int p_priority);
 
 	void apply_pending(); // the owner's drain calls this; inert mid-pass
 	void clear_all(); // retirement: seats empty, surviving handles simply stop routing
@@ -24,10 +31,17 @@ public:
 	int get_registration_count(KeshInputSeat p_seat) const; // live entries only
 
 	// Priority order (ties: earlier registration first) until one consumer halts
-	// the event; the live set is fixed when the pass starts.
+	// the event; the live set is fixed when the pass starts. The context rides the
+	// activation record (null on the UI loop and pre-commit paths).
 	bool dispatch_raw(KeshInputSeat p_seat, const Ref<InputEvent> &p_event, Window *p_window);
-	bool dispatch_action(KeshInputSeat p_seat, const Ref<KeshActionEvent> &p_action_event);
+	bool dispatch_action(KeshInputSeat p_seat, const Ref<KeshActionEvent> &p_action_event, const Ref<KeshActionContext> &p_context);
 	bool dispatch_state(KeshInputSeat p_seat, const Ref<InputEvent> &p_event);
+
+	// The retirement drain (R3): seat responders in Priority order first, then the
+	// record's entries not already spoken to (dedupe by identity). NEVER halts on a
+	// true answer: every live responder hears the retirement. Answers true when
+	// any of them did.
+	bool dispatch_retirement(KeshInputSeat p_seat, const Ref<KeshActionEvent> &p_action_event, const Ref<KeshActionContext> &p_context);
 
 private:
 	struct Entry
@@ -40,7 +54,7 @@ private:
 	{
 		int priority = 0;
 		uint64_t sequence = 0;
-		Ref<KeshInputConsumer> consumer;
+		KeshWeakConsumer consumer;
 
 		struct Less
 		{

@@ -98,9 +98,9 @@ public:
 	// and post-game hook Consumers - the central dispatcher's own seats, one
 	// table for every Window. Registrations mint the same Consumer-owned
 	// handles; entries registered mid-pass join at the next pass head.
-	Ref<KeshInputRegistration> add_pre_ui_hook(const Ref<KeshInputConsumer> &p_consumer, int p_priority);
-	Ref<KeshInputRegistration> add_post_ui_hook(const Ref<KeshInputConsumer> &p_consumer, int p_priority);
-	Ref<KeshInputRegistration> add_post_game_hook(const Ref<KeshInputConsumer> &p_consumer, int p_priority);
+	Ref<KeshInputRegistration> add_pre_ui_hook(KeshInputConsumer *p_consumer, int p_priority);
+	Ref<KeshInputRegistration> add_post_ui_hook(KeshInputConsumer *p_consumer, int p_priority);
+	Ref<KeshInputRegistration> add_post_game_hook(KeshInputConsumer *p_consumer, int p_priority);
 
 	KeshInputBindingHolder &get_input_registrations() { return hook_registrations; } // engine-internal: the center's seats; the pass head applies and dispatches them
 

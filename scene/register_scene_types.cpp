@@ -32,6 +32,9 @@
 
 #include "core/config/engine.h"
 #include "core/config/project_settings.h"
+// @KESH_CHANGE [DIVERGENCE] #ConsumerLedger - BEGIN: the interface whose resolver this file announces for the Control family
+#include "core/input/kesh_input_consumer.h"
+// @KESH_CHANGE - END
 #include "core/io/resource_loader.h"
 #include "core/io/resource_saver.h"
 #include "core/object/class_db.h"
@@ -398,10 +401,20 @@ static Ref<ResourceFormatLoaderShader> resource_loader_shader;
 static Ref<ResourceFormatSaverShaderInclude> resource_saver_shader_include;
 static Ref<ResourceFormatLoaderShaderInclude> resource_loader_shader_include;
 
+// @KESH_CHANGE [DIVERGENCE] #ConsumerLedger - BEGIN: the Control family's Object -> Consumer side, announced once (core owns the interface, the upcast lives here)
+static KeshInputConsumer *control_to_consumer(Object *p_object) {
+	return Object::cast_to<Control>(p_object);
+}
+// @KESH_CHANGE - END
+
 void register_scene_types() {
 	OS::get_singleton()->benchmark_begin_measure("Scene", "Register Types");
 
 	SceneStringNames::create();
+
+// @KESH_CHANGE [DIVERGENCE] #ConsumerLedger - BEGIN: one announced resolver: resolve() finds the interface side of every Control (R7); a core-only link simply never announces and widget registration refuses with a warning
+	KeshInputConsumer::announce_resolver(&control_to_consumer);
+// @KESH_CHANGE - END
 
 	OS::get_singleton()->yield(); // may take time to init
 

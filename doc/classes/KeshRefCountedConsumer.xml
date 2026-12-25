@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="KeshRefCountedConsumer" inherits="RefCounted" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		Refcounted base for script-implemented input Consumers.
+	</brief_description>
+	<description>
+		Adds a refcounted lifetime and the script-overridable verbs to the input Consumer interface. Extend this class to seat a script at a routing hook ([method Input.add_pre_ui_hook] and siblings), to ride the Player's game broadcast ([method KeshPlayer.add_game_notify_consumer]), or to register onto an activation record ([method KeshActionContext.register]). Every verb defaults to [code]false[/code] unless overridden; answering [code]true[/code] halts the event for everything downstream in that step.
+	</description>
+	<tutorials></tutorials>
+	<methods>
+		<method name="_consume_action" qualifier="virtual">
+			<description>
+				Called when an Action Event reaches this Consumer's seat. [param context] is the live activation record on the post-commit press and retirement legs, [code]null[/code] on the UI loop and pre-commit paths. Return [code]true[/code] to halt.
+			</description>
+			<parameter index="0" type="KeshActionEvent" name="event" />
+			<parameter index="1" type="KeshActionContext" name="context" />
+			<return type="bool" />
+		</method>
+		<method name="_consume_input" qualifier="virtual">
+			<description>
+				Called when a state-step event reaches this Consumer's seat. Return [code]true[/code] to halt.
+			</description>
+			<parameter index="0" type="InputEvent" name="event" />
+			<return type="bool" />
+		</method>
+		<method name="_consume_raw" qualifier="virtual">
+			<description>
+				Called when a raw event reaches this Consumer's seat. [param window] is the arrival Window for window-borne events, [code]null[/code] otherwise. Return [code]true[/code] to halt.
+			</description>
+			<parameter index="0" type="InputEvent" name="event" />
+			<parameter index="1" type="Variant" name="window" />
+			<return type="bool" />
+		</method>
+		<method name="_propagate_input" qualifier="virtual">
+			<description>
+				The Focus Path's hand-off question. On [Control] subclasses, called on the internally focused Control before the Viewport's own lanes hear the event. Return [code]true[/code] when the event was consumed downstream.
+			</description>
+			<parameter index="0" type="InputEvent" name="event" />
+			<return type="bool" />
+		</method>
+	</methods>
+</class>

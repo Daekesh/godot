@@ -2,13 +2,23 @@
 
 #include "core/input/kesh_input_registry.h"
 
-Ref<KeshInputRegistration> KeshInputBindingHolder::register_consumer(const Ref<KeshInputConsumer> &p_consumer, KeshInputSeat p_seat, int p_priority)
+#include "core/input/kesh_action_context.h"
+#include "core/input/kesh_action_event.h" // mark_processed on the answered event: complete type required
+#include "core/templates/hash_set.h"
+
+Ref<KeshInputRegistration> KeshInputBindingHolder::register_consumer(KeshInputConsumer *p_consumer, KeshInputSeat p_seat, int p_priority)
 {
-	ERR_FAIL_COND_V(p_consumer.is_null(), Ref<KeshInputRegistration>());
-	ERR_FAIL_COND_V((int)p_seat < 0 || (int)p_seat >= kKeshInputSeatCount, Ref<KeshInputRegistration>());
+	ERR_FAIL_NULL_V_MSG(p_consumer, Ref<KeshInputRegistration>(), "KeshInputBindingHolder: registration refused: no Consumer given.");
+	ERR_FAIL_COND_V_MSG((int)p_seat < 0 || (int)p_seat >= kKeshInputSeatCount, Ref<KeshInputRegistration>(), "KeshInputBindingHolder: registration refused: unknown seat.");
+
+	// The gate is the Object law (R9): a Consumer that cannot name its Object has
+	// no seat here - plain C++ classes included - because a seat that cannot
+	// observe liveness cannot be swept.
+	Object *object = p_consumer->get_object();
+	ERR_FAIL_NULL_V_MSG(object, Ref<KeshInputRegistration>(), "KeshInputBindingHolder: registration refused: the Consumer answered get_object() with null - every Consumer must be an Object.");
 
 	Ref<KeshInputRegistration> registration(memnew(KeshInputRegistration)); // the holder is the sole creator; the handle belongs to the Consumer
-	registration->consumer_id = p_consumer->get_instance_id();
+	registration->consumer = { object->get_instance_id(), p_consumer };
 	registration->seat = p_seat;
 	registration->priority = p_priority;
 	registration->sequence = next_sequence++;
@@ -67,14 +77,13 @@ Vector<KeshInputBindingHolder::Resolved> KeshInputBindingHolder::collect(KeshInp
 		if (registration == nullptr) {
 			continue; // dropped handle: skipped here, compacted after the pass
 		}
-		const Ref<KeshInputConsumer> consumer = registration->get_consumer();
-		if (consumer.is_null()) {
+		if (registration->consumer.is_null()) {
 			continue; // dead Consumer with a live handle: same routing outcome, same compaction
 		}
 		Resolved item;
 		item.priority = registration->priority;
 		item.sequence = entry.sequence;
-		item.consumer = consumer;
+		item.consumer = registration->consumer;
 		resolved.push_back(item);
 	}
 	resolved.sort_custom<Resolved::Less>();
@@ -87,7 +96,7 @@ void KeshInputBindingHolder::compact(KeshInputSeat p_seat)
 	for (int i = live.size() - 1; i >= 0; i--) {
 		const KeshInputRegistration *registration = Object::cast_to<KeshInputRegistration>(ObjectDB::get_instance(live[i].registration_id));
 		// UE-delegate semantics: a dead Consumer takes the registration with it
-	const bool dead = (registration == nullptr) || registration->get_consumer().is_null();
+		const bool dead = (registration == nullptr) || registration->consumer.is_null();
 		if (dead) {
 			live.remove_at(i); // after-pass only: iteration order was already fixed at pass start
 		}
@@ -100,7 +109,11 @@ bool KeshInputBindingHolder::dispatch_raw(KeshInputSeat p_seat, const Ref<InputE
 	const Vector<Resolved> responders = collect(p_seat);
 	bool handled = false;
 	for (const Resolved &responder : responders) {
-		if (responder.consumer->consume_raw(p_event, p_window)) {
+		KeshInputConsumer *consumer = responder.consumer; // conversion is the liveness check: a mid-walk death is skipped
+		if (consumer == nullptr) {
+			continue;
+		}
+		if (consumer->consume_raw(p_event, p_window)) {
 			handled = true;
 			break;
 		}
@@ -110,13 +123,17 @@ bool KeshInputBindingHolder::dispatch_raw(KeshInputSeat p_seat, const Ref<InputE
 	return handled;
 }
 
-bool KeshInputBindingHolder::dispatch_action(KeshInputSeat p_seat, const Ref<KeshActionEvent> &p_action_event)
+bool KeshInputBindingHolder::dispatch_action(KeshInputSeat p_seat, const Ref<KeshActionEvent> &p_action_event, const Ref<KeshActionContext> &p_context)
 {
 	pass_in_progress = true;
 	const Vector<Resolved> responders = collect(p_seat);
 	bool handled = false;
 	for (const Resolved &responder : responders) {
-		if (responder.consumer->consume_action(p_action_event)) {
+		KeshInputConsumer *consumer = responder.consumer; // conversion is the liveness check
+		if (consumer == nullptr) {
+			continue;
+		}
+		if (consumer->consume_action(p_action_event, p_context)) {
 			p_action_event->mark_processed(); // some Consumer answered: the game loop will skip it
 			handled = true;
 			break;
@@ -133,10 +150,52 @@ bool KeshInputBindingHolder::dispatch_state(KeshInputSeat p_seat, const Ref<Inpu
 	const Vector<Resolved> responders = collect(p_seat);
 	bool handled = false;
 	for (const Resolved &responder : responders) {
-		if (responder.consumer->consume_input(p_event)) {
+		KeshInputConsumer *consumer = responder.consumer; // conversion is the liveness check
+		if (consumer == nullptr) {
+			continue;
+		}
+		if (consumer->consume_input(p_event)) {
 			handled = true;
 			break;
 		}
+	}
+	compact(p_seat);
+	pass_in_progress = false;
+	return handled;
+}
+
+bool KeshInputBindingHolder::dispatch_retirement(KeshInputSeat p_seat, const Ref<KeshActionEvent> &p_action_event, const Ref<KeshActionContext> &p_context)
+{
+	pass_in_progress = true;
+	const Vector<Resolved> responders = collect(p_seat);
+	bool handled = false;
+	HashSet<ObjectID> spoken; // the union walk's dedupe law (R3): identity, once per walk
+	for (const Resolved &responder : responders) {
+		KeshInputConsumer *consumer = responder.consumer; // conversion is the liveness check
+		if (consumer == nullptr) {
+			continue; // died mid-walk: the retirement says nothing to a ghost
+		}
+		spoken.insert(responder.consumer.id);
+		if (consumer->consume_action(p_action_event, p_context)) {
+			handled = true; // never break: the drain delivers the retirement to every live responder
+		}
+	}
+	if (p_context.is_valid()) {
+		for (const KeshWeakConsumer &entry : p_context->get_entries()) {
+			if (spoken.has(entry.id)) {
+				continue; // seated already: the seat walk spoke first, the record says it once
+			}
+			KeshInputConsumer *consumer = entry; // conversion is the liveness check
+			if (consumer == nullptr) {
+				continue;
+			}
+			if (consumer->consume_action(p_action_event, p_context)) {
+				handled = true;
+			}
+		}
+	}
+	if (handled) {
+		p_action_event->mark_processed(); // the answered-answer law, same as the halting walk
 	}
 	compact(p_seat);
 	pass_in_progress = false;

@@ -55,7 +55,7 @@ bool KeshViewportWidget::is_input_pass_through() const {
 	return input_pass_through;
 }
 
-bool KeshViewportWidget::hand_ui_focus_input(const Ref<InputEvent> &p_event) {
+bool KeshViewportWidget::propagate_input(const Ref<InputEvent> &p_event) {
 	if (!is_visible_in_tree() || !is_enabled()) {
 		return false; // a sleeping widget's world view is no chain: the parent's remaining lanes hear as if the widget stood nowhere
 	}

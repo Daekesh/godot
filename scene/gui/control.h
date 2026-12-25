@@ -30,6 +30,11 @@
 
 #pragma once
 
+// @KESH_CHANGE [DIVERGENCE] #ConsumerLedger - BEGIN: the Consumer interface header - Control is an implementer family (R7), and Control.cpp answers the verb bodies; the verb mirrors hold Refs of the two Action types, so their complete types come along
+#include "core/input/kesh_action_context.h"
+#include "core/input/kesh_action_event.h"
+#include "core/input/kesh_input_consumer.h"
+// @KESH_CHANGE - END
 #include "core/object/gdvirtual.gen.h"
 #include "scene/main/canvas_item.h"
 #include "scene/resources/theme.h"
@@ -42,12 +47,23 @@ class ThemeOwner;
 class Viewport;
 struct Transform2D;
 
-class Control : public CanvasItem {
+// @KESH_CHANGE [DIVERGENCE] #ConsumerLedger - BEGIN: Control implements the Consumer interface - the interface side of every widget (R7). Widgets are implementers, not seats: the Focus Path asks propagate_input, and a widget rides an activation record only by registering itself
+class Control : public CanvasItem, public KeshInputConsumer {
+// @KESH_CHANGE - END
 	GDCLASS(Control, CanvasItem);
 
 #ifdef TOOLS_ENABLED
 	bool saving = false;
 #endif // TOOLS_ENABLED
+
+// @KESH_CHANGE [DIVERGENCE] #ConsumerLedger - BEGIN: the Consumer verbs answer Control's own mirrors below; silent scripts and plain C++ subclasses default false
+public:
+	virtual Object *get_object() override { return this; }
+	virtual bool consume_raw(const Ref<InputEvent> &p_event, Window *p_window) override;
+	virtual bool consume_input(const Ref<InputEvent> &p_event) override;
+	virtual bool consume_action(const Ref<KeshActionEvent> &p_action_event, const Ref<KeshActionContext> &p_context) override;
+	virtual bool propagate_input(const Ref<InputEvent> &p_event) override;
+// @KESH_CHANGE - END
 
 public:
 	static constexpr AncestralClass static_ancestral_class = AncestralClass::CONTROL;
@@ -489,6 +505,13 @@ protected:
 
 	void _notification(int p_notification);
 	static void _bind_methods();
+
+// @KESH_CHANGE [DIVERGENCE] #ConsumerLedger - BEGIN: Control's own verb mirrors: Control does not inherit the script-bridge base, so the bridges live here - scripts on any Control answer the Consumer verbs
+	GDVIRTUAL2RC(bool, _consume_raw, Ref<InputEvent>, Variant)
+	GDVIRTUAL1RC(bool, _consume_input, Ref<InputEvent>)
+	GDVIRTUAL2RC(bool, _consume_action, Ref<KeshActionEvent>, Ref<KeshActionContext>)
+	GDVIRTUAL1RC(bool, _propagate_input, Ref<InputEvent>)
+// @KESH_CHANGE - END
 
 	void _accessibility_action_foucs(const Variant &p_data);
 	void _accessibility_action_blur(const Variant &p_data);

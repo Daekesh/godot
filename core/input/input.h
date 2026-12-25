@@ -492,10 +492,13 @@ public:
 	void restore_action_list_defaults(const Ref<KeshActionList> &p_list);
 // @KESH_CHANGE - END
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: global hook doors (round #7, R51) - the script face of the binding layer's three hook seats; handle law: dropping the returned registration unseats the Consumer
-	Ref<KeshInputRegistration> add_pre_ui_hook(const Ref<KeshInputConsumer> &p_consumer, int p_priority);
-	Ref<KeshInputRegistration> add_post_ui_hook(const Ref<KeshInputConsumer> &p_consumer, int p_priority);
-	Ref<KeshInputRegistration> add_post_game_hook(const Ref<KeshInputConsumer> &p_consumer, int p_priority);
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #ConsumerLedger - BEGIN: global hook doors (round #7, R51) - the script face of the binding layer's three hook seats; handle law: dropping the returned registration unseats the Consumer. The C++ doors take the bare interface; script eyes pass any Object through the resolver (#ConsumerLedger)
+	Ref<KeshInputRegistration> add_pre_ui_hook(KeshInputConsumer *p_consumer, int p_priority);
+	Ref<KeshInputRegistration> add_post_ui_hook(KeshInputConsumer *p_consumer, int p_priority);
+	Ref<KeshInputRegistration> add_post_game_hook(KeshInputConsumer *p_consumer, int p_priority);
+	Ref<KeshInputRegistration> script_add_pre_ui_hook(Object *p_object, int p_priority);    // the script doors: any Object through KeshInputConsumer::resolve, refused with a warning naming the class
+	Ref<KeshInputRegistration> script_add_post_ui_hook(Object *p_object, int p_priority);
+	Ref<KeshInputRegistration> script_add_post_game_hook(Object *p_object, int p_priority);
 // @KESH_CHANGE - END
 
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: script poll mirrors hosted here (value layer S8d): mid-pass polls route through the resolving Player; a context-less poll is a logged developer error (D4)
