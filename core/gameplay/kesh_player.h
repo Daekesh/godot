@@ -109,6 +109,15 @@ public:
 	bool broadcast_notify(const Ref<KeshActionEvent> &p_action_event); // engine-internal: the routing pass calls this
 	int get_notify_consumer_count() const;                              // live entries, engine-internal
 
+	// The mouse lane's Use commit (spec input-mouse MR22/OQ6): the Viewport lane is the sole
+	// producer. The activation edge lands at pairing, exactly one retirement at completion even
+	// when the holder died mid-pair, and a failed pair's retirement arrives stamped CANCELLED
+	// (owner ruling 2026-12-25: one event per terminus). Notices, not chord commits: the click
+	// answers no Binding row, so no contribution is touched and no state row exists to flip -
+	// the event stream is the record (ui_use is index-0: MR14).
+	void commit_pointer_use_press(const Ref<InputEvent> &p_source_event, ObjectID p_target_widget);
+	void commit_pointer_use_retire(const Ref<InputEvent> &p_source_event, ObjectID p_target_widget, bool p_cancelled);
+
 	// Routing (S7c, engine-internal): R4 Resolution against this Player's
 	// table. Activations are provisional in the pass transaction until the
 	// commit; deactivations apply immediately, always.

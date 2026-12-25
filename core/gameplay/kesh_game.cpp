@@ -350,6 +350,36 @@ void KeshGame::handle_device_lost(const Ref<KeshDeviceInstance> &p_instance)
 	join_pending.erase(p_instance->get_id());
 }
 
+Ref<KeshPlayer> KeshGame::seated_pointer_player() const
+{
+	if (Input::get_singleton() == nullptr) {
+		return Ref<KeshPlayer>();
+	}
+
+	const Ref<KeshDeviceInstance> pointer = Input::get_singleton()->get_keyboard_mouse_instance();
+	if (pointer.is_null()) {
+		return Ref<KeshPlayer>();
+	}
+
+	int claims = 0;
+	Ref<KeshPlayer> seat;
+	for (const Ref<KeshPlayer> &player : players) {
+		const Ref<KeshUser> user = player.is_valid() ? player->get_user() : Ref<KeshUser>();
+		if (user.is_valid() && user->is_active() && user->get_input_device() == pointer) {
+			claims++;
+			seat = player;
+		}
+	}
+
+	if (claims > 1) {
+		WARN_PRINT_ONCE("Kesh: several seated Players hold the keyboard/mouse device, so the pointer has no reliable seat; "
+				"its Use commits stand refused until one seat stands.");
+		return Ref<KeshPlayer>();
+	}
+
+	return seat;
+}
+
 void KeshGame::game_swapped()
 {
 	// The swap law: replacing the current Game retires its Players here and

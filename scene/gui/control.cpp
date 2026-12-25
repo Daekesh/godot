@@ -36,6 +36,9 @@ STATIC_ASSERT_INCOMPLETE_TYPE(class, RenderingServer);
 #include "core/config/engine.h"
 #include "core/config/project_settings.h"
 #include "core/input/input_map.h"
+// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: scripted Use speaks the shared standard-action name (spec input-mouse MR18)
+#include "core/input/kesh_action_event.h"
+// @KESH_CHANGE - END
 #include "core/math/geometry_2d.h"
 #include "core/math/transform_2d.h"
 #include "core/object/callable_mp.h"
@@ -2664,6 +2667,26 @@ void Control::accept_event() {
 	}
 }
 
+// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: scripted Use: the EMULATION stamp keeps the origin readable beside raw and routed events (MR12/OQ7)
+void Control::use() {
+	ERR_MAIN_THREAD_GUARD;
+
+	Ref<InputEventAction> press;
+	press.instantiate();
+	press->set_action(KeshStandardAction::use());
+	press->set_device(InputEvent::DEVICE_ID_EMULATION);
+	press->set_pressed(true);
+	_call_gui_input(press);
+
+	Ref<InputEventAction> release;
+	release.instantiate();
+	release->set_action(KeshStandardAction::use());
+	release->set_device(InputEvent::DEVICE_ID_EMULATION);
+	release->set_pressed(false);
+	_call_gui_input(release); // the pair answers this control's own door only: no focus walk, no Use commit
+}
+// @KESH_CHANGE - END
+
 bool Control::has_point(const Point2 &p_point) const {
 	ERR_READ_THREAD_GUARD_V(false);
 	bool ret;
@@ -5045,6 +5068,9 @@ void Control::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("has_focus", "ignore_hidden_focus"), &Control::has_focus, DEFVAL(false));
 	ClassDB::bind_method(D_METHOD("grab_focus", "hide_focus"), &Control::grab_focus, DEFVAL(false));
 	ClassDB::bind_method(D_METHOD("release_focus"), &Control::release_focus);
+// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: scripted Use, the sibling call to release_focus (spec input-mouse MR12/OQ7)
+	ClassDB::bind_method(D_METHOD("use"), &Control::use);
+// @KESH_CHANGE - END
 	ClassDB::bind_method(D_METHOD("find_prev_valid_focus"), &Control::find_prev_valid_focus);
 	ClassDB::bind_method(D_METHOD("find_next_valid_focus"), &Control::find_next_valid_focus);
 	ClassDB::bind_method(D_METHOD("find_valid_focus_neighbor", "side"), &Control::find_valid_focus_neighbor);
@@ -5361,6 +5387,34 @@ void Control::_bind_methods() {
 	BIND_ENUM_CONSTANT(MOUSE_BEHAVIOR_INHERITED);
 	BIND_ENUM_CONSTANT(MOUSE_BEHAVIOR_DISABLED);
 	BIND_ENUM_CONSTANT(MOUSE_BEHAVIOR_ENABLED);
+// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: the intent verb family exposed whole, COUNT included; scripts never speak literals (MR6/MR18/MR21)
+	BIND_ENUM_CONSTANT(INTENT_USE);
+	BIND_ENUM_CONSTANT(INTENT_DOUBLE_USE);
+	BIND_ENUM_CONSTANT(INTENT_TRIPLE_USE);
+	BIND_ENUM_CONSTANT(INTENT_COMMIT);
+	BIND_ENUM_CONSTANT(INTENT_CONTEXT_MENU);
+	BIND_ENUM_CONSTANT(INTENT_NAVIGATE_NEXT);
+	BIND_ENUM_CONSTANT(INTENT_NAVIGATE_PREVIOUS);
+	BIND_ENUM_CONSTANT(INTENT_NAVIGATE_UP);
+	BIND_ENUM_CONSTANT(INTENT_NAVIGATE_DOWN);
+	BIND_ENUM_CONSTANT(INTENT_NAVIGATE_LEFT);
+	BIND_ENUM_CONSTANT(INTENT_NAVIGATE_RIGHT);
+	BIND_ENUM_CONSTANT(INTENT_SCROLL_UP);
+	BIND_ENUM_CONSTANT(INTENT_SCROLL_DOWN);
+	BIND_ENUM_CONSTANT(INTENT_SCROLL_LEFT);
+	BIND_ENUM_CONSTANT(INTENT_SCROLL_RIGHT);
+	BIND_ENUM_CONSTANT(INTENT_STEP_UP);
+	BIND_ENUM_CONSTANT(INTENT_STEP_DOWN);
+	BIND_ENUM_CONSTANT(INTENT_STEP_LEFT);
+	BIND_ENUM_CONSTANT(INTENT_STEP_RIGHT);
+	BIND_ENUM_CONSTANT(INTENT_ZOOM);
+	BIND_ENUM_CONSTANT(INTENT_CANCEL);
+	BIND_ENUM_CONSTANT(INTENT_SHOW_TOOLTIP);
+	BIND_ENUM_CONSTANT(INTENT_HIDE_TOOLTIP);
+	BIND_ENUM_CONSTANT(INTENT_HOVER_START);
+	BIND_ENUM_CONSTANT(INTENT_HOVER_END);
+	BIND_ENUM_CONSTANT(INTENT_COUNT);
+// @KESH_CHANGE - END
 
 	BIND_CONSTANT(NOTIFICATION_RESIZED);
 	BIND_CONSTANT(NOTIFICATION_MOUSE_ENTER);

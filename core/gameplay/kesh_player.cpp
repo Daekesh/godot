@@ -521,6 +521,25 @@ bool KeshPlayer::broadcast_notify(const Ref<KeshActionEvent> &p_action_event)
 	return notify_consumers.dispatch_action(KeshInputSeat::GAME_BROADCAST, p_action_event);
 }
 
+void KeshPlayer::commit_pointer_use_press(const Ref<InputEvent> &p_source_event, ObjectID p_target_widget)
+{
+	// The empty binding says no row answered: the source event names the origin and the target
+	// field the addressee, which is what the combo law keys on when it arrives (MR21 banked).
+	const Ref<KeshActionEvent> activation = KeshActionEvent::create(KeshStandardAction::use(), Ref<KeshPlayer>(this),
+			p_source_event, KeshBinding(), true, false, Vector2(), p_target_widget);
+	broadcast_notify(activation);
+}
+
+void KeshPlayer::commit_pointer_use_retire(const Ref<InputEvent> &p_source_event, ObjectID p_target_widget, bool p_cancelled)
+{
+	const Ref<KeshActionEvent> retirement = KeshActionEvent::create(KeshStandardAction::use(), Ref<KeshPlayer>(this),
+			p_source_event, KeshBinding(), false, false, Vector2(), p_target_widget);
+	// The terminus rides the retirement itself (owner ruling 2026-12-25): an aborted pair arrives stamped
+	// CANCELLED for rollback, a plain release arrives unflagged as the completion the key's up edge writes.
+	retirement->set_cancelled(p_cancelled);
+	broadcast_notify(retirement);
+}
+
 int KeshPlayer::get_notify_consumer_count() const
 {
 	return notify_consumers.get_registration_count(KeshInputSeat::GAME_BROADCAST);

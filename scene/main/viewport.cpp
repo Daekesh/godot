@@ -36,6 +36,10 @@ STATIC_ASSERT_INCOMPLETE_TYPE(class, RenderingServer);
 #include "core/config/engine.h"
 #include "core/config/project_settings.h"
 #include "core/debugger/engine_debugger.h"
+// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: the pointer's seated Player answers the Use-commit door (spec input-mouse MR22/OQ6)
+#include "core/gameplay/kesh_game.h"
+#include "core/gameplay/kesh_player.h"
+// @KESH_CHANGE - END
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: linked Players answer the Device Hearing query
 
 // @KESH_CHANGE - END
@@ -589,6 +593,13 @@ void Viewport::_cancel_behind_boundary() {
 	_gui_cancel_tooltip(); // dwell timers and shown panels are this viewport's own voice
 
 	if (gui.mouse_focus != nullptr) {
+// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: a Use never dangles or completes behind an exclusive boundary (owner ruling 2026-12-25)
+		if (gui.mouse_focus_use_pending) {
+			gui.mouse_focus_use_pending = false;
+			// no source event: the boundary itself is the cause, as at the retirement announcements
+			_mouse_lane_use_commit(gui.mouse_focus, Ref<InputEvent>(), false, true);
+		}
+// @KESH_CHANGE - END
 		gui.mouse_focus->cancel_hold(); // the pairing dies as a release outside: no activation follows
 		gui.mouse_focus = nullptr;
 	}
@@ -2522,6 +2533,12 @@ void Viewport::_drop_mouse_focus() {
 	BitField<MouseButtonMask> mask = gui.mouse_focus_mask;
 	gui.mouse_focus = nullptr;
 	gui.mouse_focus_mask.clear();
+// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: a pairing taken away with an unsettled Use retires cancelled (owner ruling 2026-12-25)
+	if (c != nullptr && gui.mouse_focus_use_pending) {
+		gui.mouse_focus_use_pending = false; // the take-away is the terminus: exactly one retirement, heard or not
+		_mouse_lane_use_commit(c, Ref<InputEvent>(), false, true);
+	}
+// @KESH_CHANGE - END
 
 	if (!c) {
 		return;
@@ -3624,6 +3641,30 @@ inline bool is_wheel_press(const Ref<InputEventMouseButton> &p_button) {
 } // namespace ViewportMouseLanePrivate
 // @KESH_CHANGE - END
 
+// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: the Use-commit door: the lane's one producer of the pairing's Use edges (MR22/OQ6)
+void Viewport::_mouse_lane_use_commit(Control *p_holder, const Ref<InputEvent> &p_event, bool p_press, bool p_cancelled) {
+	if (p_holder == nullptr || get_tree() == nullptr) {
+		return; // an unaddressed edge belongs to nobody
+	}
+
+	const Ref<KeshGame> game = get_tree()->get_current_game();
+	if (game.is_null()) {
+		return; // no Game, no records: an unseated pointer commits nothing, silently, as in the editor
+	}
+
+	const Ref<KeshPlayer> seat = game->seated_pointer_player();
+	if (seat.is_null()) {
+		return; // unseated pointer (or the multi-claim refusal): the responses below this door stand untouched
+	}
+
+	if (p_press) {
+		seat->commit_pointer_use_press(p_event, p_holder->get_instance_id());
+	} else {
+		seat->commit_pointer_use_retire(p_event, p_holder->get_instance_id(), p_cancelled);
+	}
+}
+// @KESH_CHANGE - END
+
 // The mouse lane: press pairing + the candidate walk (spec input-mouse MR5/MR9/MR22). A press latches
 // the pairing - the translator captures, the picked leaf holds when nothing translates - and the
 // covering set is walked in z-order, mouse_filter deciding who else is asked (IGNORE is never asked),
@@ -3722,15 +3763,28 @@ bool Viewport::_mouse_lane_tower(const Ref<InputEvent> &p_event, const Point2 &p
 			}
 
 			Control *holder = gui.mouse_focus;
-			if (gui.mouse_focus_mask.is_empty()) {
+			const bool pairing_dies = gui.mouse_focus_mask.is_empty();
+			if (pairing_dies) {
 				gui.mouse_focus = nullptr; // cleared before delivery: a release must not re-pair, and press-opened popups rely on this
 			}
 
-			if (!holder->is_visible_in_tree() || !holder->can_process()) {
-				return false;
+			const bool can_hear = holder->is_visible_in_tree() && holder->can_process();
+			bool consumed = false;
+			if (can_hear) {
+				consumed = _gui_mouse_deliver(holder, p_event, p_mpos); // the release reaches the holder even where the cursor has left it
 			}
 
-			return _gui_mouse_deliver(holder, p_event, p_mpos); // the release reaches the holder even where the cursor has left it
+// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: the pairing's Use debt retires with the pairing, heard or not (MR22, owner ruling 2026-12-25)
+			if (pairing_dies && gui.mouse_focus_use_pending) {
+				gui.mouse_focus_use_pending = false;
+				const Point2 holder_local = holder->get_global_transform_with_canvas().affine_inverse().xform(p_mpos);
+				// The MR22 verdict is the lane's: the class's own completion law stays a response condition.
+				const bool completed_in_bounds = can_hear && holder->has_point(holder_local);
+				_mouse_lane_use_commit(holder, p_event, false, !completed_in_bounds);
+			}
+// @KESH_CHANGE - END
+
+			return consumed;
 		}
 	} else if (gui.mouse_focus != nullptr) {
 		// The capture stream: paired motion is addressed to the holder - who-hears was decided at
@@ -3778,6 +3832,12 @@ bool Viewport::_mouse_lane_tower(const Ref<InputEvent> &p_event, const Point2 &p
 		// The pairing elects its holder: the translator captures, and an unresolved press pairs with
 		// the picked leaf so a widget still answering through its legacy door keeps monolith pairing.
 		gui.mouse_focus = translator != nullptr ? translator : press_anchor;
+// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: the pairing is the mouse Use press: no addressee means no Use; a wheel turn is not a click (MR22)
+		if (gui.mouse_focus != nullptr && button->get_button_index() == MouseButton::LEFT && !ViewportMouseLanePrivate::is_wheel_press(button)) {
+			gui.mouse_focus_use_pending = true; // from here exactly one retirement settles the debt
+			_mouse_lane_use_commit(gui.mouse_focus, p_event, true, false);
+		}
+// @KESH_CHANGE - END
 	}
 
 	if (translator != nullptr) {

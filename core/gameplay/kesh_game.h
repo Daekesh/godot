@@ -78,6 +78,11 @@ public:
 	// the DEVICE_LOST reason, and the device's Join Pending marker goes with it.
 	void handle_device_lost(const Ref<KeshDeviceInstance> &p_instance);
 
+	// The pointer's seat (spec input-mouse MR22): the seated Player whose active User holds the
+	// keyboard/mouse instance. Null when none claims it (an unseated pointer: the lane's Use
+	// commit skips silently); null after a warning when several do (never pick quietly).
+	Ref<KeshPlayer> seated_pointer_player() const;
+
 	void set_input_bindings(KeshInputBindings *p_bindings);  // test seam; default is the Input singleton's
 	void set_action_registry(KeshActionRegistry *p_registry); // test seam; default is the Input singleton's
 	KeshInputBindings *get_input_bindings() const;            // may be null (no Input yet, nothing resolves)

@@ -99,6 +99,37 @@ public:
 		MOUSE_BEHAVIOR_ENABLED,
 	};
 
+// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: widget-intent verb family, spoken whole by scripts; DOUBLE/TRIPLE_USE ship untriggerable (MR6/MR21)
+	enum KeshWidgetIntent {
+		INTENT_USE,
+		INTENT_DOUBLE_USE,
+		INTENT_TRIPLE_USE,
+		INTENT_COMMIT,
+		INTENT_CONTEXT_MENU,
+		INTENT_NAVIGATE_NEXT,
+		INTENT_NAVIGATE_PREVIOUS,
+		INTENT_NAVIGATE_UP,
+		INTENT_NAVIGATE_DOWN,
+		INTENT_NAVIGATE_LEFT,
+		INTENT_NAVIGATE_RIGHT,
+		INTENT_SCROLL_UP,
+		INTENT_SCROLL_DOWN,
+		INTENT_SCROLL_LEFT,
+		INTENT_SCROLL_RIGHT,
+		INTENT_STEP_UP,
+		INTENT_STEP_DOWN,
+		INTENT_STEP_LEFT,
+		INTENT_STEP_RIGHT,
+		INTENT_ZOOM,
+		INTENT_CANCEL,
+		INTENT_SHOW_TOOLTIP,
+		INTENT_HIDE_TOOLTIP,
+		INTENT_HOVER_START,
+		INTENT_HOVER_END,
+		INTENT_COUNT
+	};
+// @KESH_CHANGE - END
+
 	// Keep synced with InputClassEnums and DisplayServerEnums enums.
 	enum CursorShape {
 		CURSOR_ARROW,
@@ -697,6 +728,9 @@ public:
 	virtual bool on_motion(const Ref<InputEventMouseMotion> &p_motion);
 // @KESH_CHANGE - END
 	void accept_event();
+// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: scripted Use: addresses this control's own door; focus and Use stay separate (MR12/OQ7)
+	void use();
+// @KESH_CHANGE - END
 
 	virtual bool has_point(const Point2 &p_point) const;
 
@@ -913,6 +947,9 @@ VARIANT_ENUM_CAST(Control::Anchor);
 VARIANT_ENUM_CAST(Control::LayoutMode);
 VARIANT_ENUM_CAST(Control::LayoutDirection);
 VARIANT_ENUM_CAST(Control::TextDirection);
+// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: type info so the widget-intent verb family binds whole to scripts (MR6/MR18/MR21)
+VARIANT_ENUM_CAST(Control::KeshWidgetIntent);
+// @KESH_CHANGE - END
 
 // G = get_drag_data_fw, C = can_drop_data_fw, D = drop_data_fw, U = underscore
 #define SET_DRAG_FORWARDING_CD(from, to) from->set_drag_forwarding(Callable(), callable_mp(this, &to::can_drop_data_fw).bind(from), callable_mp(this, &to::drop_data_fw).bind(from));

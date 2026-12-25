@@ -399,6 +399,9 @@ private:
 		Control *mouse_focus = nullptr;
 		Control *mouse_click_grabber = nullptr;
 		BitField<MouseButtonMask> mouse_focus_mask = MouseButtonMask::NONE;
+// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: the pairing's Use debt: the LEFT press that paired owes exactly one retirement (MR22/OQ6)
+		bool mouse_focus_use_pending = false;
+// @KESH_CHANGE - END
 		Control *key_focus = nullptr;
 		bool hide_focus = false;
 		ObjectID mouse_over;
@@ -476,6 +479,11 @@ private:
 	bool _gui_mouse_deliver(Control *p_candidate, const Ref<InputEvent> &p_event, const Point2 &p_mpos); // engine-internal: ask one candidate - localized copy, door then on_* responders; the answer is the consumption; true = consumed
 	bool _focus_path_mouse_lane(const Ref<InputEvent> &p_event); // engine-internal: the focus path's mouse lane - press pairing + the candidate walk; the pairing holder is addressed with motion and release (spec input-mouse MR1/MR5/MR9/MR22)
 	bool _focus_path_action_leg(const Ref<InputEvent> &p_event); // engine-internal: the focus path's action leg - the focus owner's door answers keys unseated, and every standard-key law runs for a heard seat (spec input-mouse MR13/MR14/MR23)
+// @KESH_CHANGE - END
+// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: the Use-commit door: the lane's producer of the pairing's Use edges (MR22/OQ6)
+	// Engine-internal: the activation at pairing, the retirement at completion. No holder, no Game, or
+	// no pointer seat commits nothing, silently (the unseated pointer is the editor role).
+	void _mouse_lane_use_commit(Control *p_holder, const Ref<InputEvent> &p_event, bool p_press, bool p_cancelled);
 // @KESH_CHANGE - END
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the ownership-chain collector both lanes share (lane-convergence ruling, spec input-mouse MR15) - one traversal records the chain, the per-family consumers decide
 	struct OwnershipTower {

@@ -1075,6 +1075,14 @@
 				Invalidates the minimum size cache in this node and in parent nodes up to top level. Intended to be used with [method get_minimum_size] when the return value is changed. Setting [member custom_minimum_size] directly calls this method automatically.
 			</description>
 		</method>
+		<!-- @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: scripted Use (spec input-mouse MR12/OQ7) -->
+		<method name="use">
+			<return type="void" />
+			<description>
+				Delivers a [code]ui_use[/code] press-and-release pair directly to this [Control]'s own input door, as if the pointer had clicked it. This call is address-only: it never moves focus and never commits to the action records - focus and Use are separate calls (see [method grab_focus]). Handlers can tell the scripted origin: the pulse carries [constant InputEvent.DEVICE_ID_EMULATION].
+			</description>
+		</method>
+		<!-- @KESH_CHANGE - END -->
 		<method name="warp_mouse">
 			<return type="void" />
 			<param index="0" name="position" type="Vector2" />

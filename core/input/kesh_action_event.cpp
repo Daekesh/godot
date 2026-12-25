@@ -20,21 +20,28 @@ Ref<KeshPlayer> KeshActionEvent::get_player() const {
 	return Ref<KeshPlayer>(Object::cast_to<KeshPlayer>(ObjectDB::get_instance(player_id)));
 }
 
+Object *KeshActionEvent::get_target_widget() const {
+	return ObjectDB::get_instance(target_widget_id); // dead or never set: null, never a ghost
+}
+
 Ref<KeshActionEvent> KeshActionEvent::create(const StringName &p_action_name, const Ref<KeshPlayer> &p_player,
-		const Ref<InputEvent> &p_source_event, const KeshBinding &p_binding, bool p_pressed, bool p_repeat, const Vector2 &p_value) {
+		const Ref<InputEvent> &p_source_event, const KeshBinding &p_binding, bool p_pressed, bool p_repeat, const Vector2 &p_value,
+		ObjectID p_target_widget) {
 	Ref<KeshActionEvent> event(memnew(KeshActionEvent));
-	event->setup(p_action_name, p_player, p_source_event, p_binding, p_pressed, p_repeat, p_value);
+	event->setup(p_action_name, p_player, p_source_event, p_binding, p_pressed, p_repeat, p_value, p_target_widget);
 	return event;
 }
 
 void KeshActionEvent::setup(const StringName &p_action_name, const Ref<KeshPlayer> &p_player, const Ref<InputEvent> &p_source_event,
-		const KeshBinding &p_binding, bool p_pressed, bool p_repeat, const Vector2 &p_value)
+		const KeshBinding &p_binding, bool p_pressed, bool p_repeat, const Vector2 &p_value, ObjectID p_target_widget)
 {
 	action_name = p_action_name;
 	player_id = p_player.is_valid() ? p_player->get_instance_id() : ObjectID();
+	target_widget_id = p_target_widget;
 	source_event = p_source_event;
 	binding = p_binding;
 	value = p_value;
+	flags = BitField<KeshActionFlags>();
 	pressed = p_pressed;
 	repeat = p_repeat;
 	processed = false;
@@ -50,4 +57,11 @@ void KeshActionEvent::_bind_methods()
 	ClassDB::bind_method(D_METHOD("is_processed"), &KeshActionEvent::is_processed);
 	ClassDB::bind_method(D_METHOD("get_value"), &KeshActionEvent::get_value);
 	ClassDB::bind_method(D_METHOD("get_binding_dict"), &KeshActionEvent::get_binding_dict);
+	ClassDB::bind_method(D_METHOD("get_target_widget"), &KeshActionEvent::get_target_widget);
+	ClassDB::bind_method(D_METHOD("get_flags"), &KeshActionEvent::get_flags);
+	ClassDB::bind_method(D_METHOD("set_flags", "flags"), &KeshActionEvent::set_flags);
+	ClassDB::bind_method(D_METHOD("is_cancelled"), &KeshActionEvent::is_cancelled);
+	ClassDB::bind_method(D_METHOD("set_cancelled", "cancelled"), &KeshActionEvent::set_cancelled);
+	BIND_BITFIELD_FLAG_EXT(KeshActionFlags::NONE, NONE);
+	BIND_BITFIELD_FLAG_EXT(KeshActionFlags::CANCELLED, CANCELLED);
 }

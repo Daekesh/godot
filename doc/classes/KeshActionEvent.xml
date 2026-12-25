@@ -22,6 +22,12 @@
 				The driving row's identity as a Dictionary: [code]action[/code], [code]source_type[/code], [code]source_code[/code], [code]player_index[/code].
 			</description>
 		</method>
+		<method name="get_flags" qualifiers="const">
+			<return type="int" enum="KeshActionFlags" is_bitfield="true" />
+			<description>
+				How this event's ending happened, meaningful on a retirement: no flags means the source let go and the interaction completed; [constant KeshActionEvent.CANCELLED] means it was aborted (released outside the holder's bounds, or killed at an exclusive boundary), so consumers roll back instead of committing. Activations and pulses arrive unflagged.
+			</description>
+		</method>
 		<method name="get_player" qualifiers="const">
 			<return type="KeshPlayer" />
 			<description>
@@ -34,10 +40,22 @@
 				The [InputEvent] whose resolution drove this crossing. Use it for the exact physical detail ([method InputEvent.is_from_device], [method InputEvent.is_repeat], position, pressure) - it is never null for engine-produced events.
 			</description>
 		</method>
+		<method name="get_target_widget" qualifiers="const">
+			<return type="Object" />
+			<description>
+				The widget this event addresses, or [code]null[/code]. Resolution-born events never carry a target; only the mouse lane's Use commits do, and a widget that has since been freed answers [code]null[/code] rather than a ghost.
+			</description>
+		</method>
 		<method name="get_value" qualifiers="const">
 			<return type="Vector2" />
 			<description>
 				The value carried at the crossing: the composed value at an activation, the retiring contribution's own value at a deactivation, and the tick's own value for an instantaneous pulse. Bool Actions carry [code]1.0[/code] in X for active.
+			</description>
+		</method>
+		<method name="is_cancelled" qualifiers="const">
+			<return type="bool" />
+			<description>
+				[code]true[/code] when this retirement carries [constant KeshActionEvent.CANCELLED]: the interaction was aborted, not completed. The convenience read of [method get_flags].
 			</description>
 		</method>
 		<method name="is_pressed" qualifiers="const">
@@ -56,6 +74,20 @@
 			<return type="bool" />
 			<description>
 				[code]true[/code] when the source event was a repeat: a redelivery of a still-held chord, not a new intent (see [member KeshInputAction.responder]).
+			</description>
+		</method>
+		<method name="set_cancelled">
+			<return type="void" />
+			<param index="0" name="cancelled" type="bool" default="true" />
+			<description>
+				Stamps or clears [constant KeshActionEvent.CANCELLED]. The lane stamps its failing retirements before delivery; consumers read the terminus, they do not re-stamp it.
+			</description>
+		</method>
+		<method name="set_flags">
+			<return type="void" />
+			<param index="0" name="flags" type="int" enum="KeshActionFlags" is_bitfield="true" />
+			<description>
+				Sets the whole terminus flag word (see [method get_flags]).
 			</description>
 		</method>
 	</methods>
