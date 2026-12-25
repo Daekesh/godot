@@ -37,6 +37,9 @@ void KeshUser::set_input_device(const Ref<KeshDeviceInstance> &p_device) {
 			"KeshUser: set_input_device() requires a Device Instance - deactivate() is the way out.");
 	ERR_FAIL_COND_MSG(input_device.is_null(),
 			"KeshUser: set_input_device() updates an ACTIVE User's device - activate() is the only way in.");
+	if (input_device == p_device) {
+		return;
+	}
 	commit_device_swap(p_device);
 }
 

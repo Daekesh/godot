@@ -147,12 +147,18 @@ void KeshGame::drain_pending_player_mutations()
 
 void KeshGame::set_input_bindings(KeshInputBindings *p_bindings)
 {
+	if (bindings_override == p_bindings) {
+		return;
+	}
 	bindings_override = p_bindings;
 	mark_all_input_dirty();
 }
 
 void KeshGame::set_action_registry(KeshActionRegistry *p_registry)
 {
+	if (registry_override == p_registry) {
+		return;
+	}
 	registry_override = p_registry;
 	mark_all_input_dirty();
 }

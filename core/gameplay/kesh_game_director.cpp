@@ -22,6 +22,11 @@ void KeshGameDirector::set_restore_last_used_devices(bool p_enabled) {
 }
 
 void KeshGameDirector::set_join_codes(const Array &p_join_codes) {
+	// The comparison rides the stored rows, so re-setting the sound batch you already hold is
+	// no work; a batch still carrying bad rows keeps re-warned until the data is fixed.
+	if (join_codes == p_join_codes) {
+		return;
+	}
 	// Authored data, so a bad row is a logged-and-skipped data error, never a
 	// refused assignment: the door must keep answering from the sound rows.
 	Array sound;

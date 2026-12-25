@@ -217,6 +217,10 @@ Ref<KeshUser> KeshPlayer::get_user() const
 
 void KeshPlayer::set_user(const Ref<KeshUser> &p_user)
 {
+	// Re-seating the same person re-links nothing: no resubscribe, no wake.
+	if (user == p_user) {
+		return;
+	}
 	// Seating is the Index law's link point (R55): no two seated Players ever
 	// share an Index, whatever Window they view or device their User holds.
 	// Unseating is never refused - a seat leaving can only free the law up.

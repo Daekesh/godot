@@ -121,6 +121,9 @@ bool KeshActionList::set_default_bindings(const StringName &p_action, const Arra
 	// Round-trip through a copy: the stored handle copy-on-writes, and the
 	// replaced row goes back through Array::set.
 	Dictionary row = entries[index];
+	if (row["bindings"] == p_default_bindings) {
+		return true;
+	}
 	row["bindings"] = p_default_bindings;
 	entries.set(index, row);
 	invalidate_cache();
@@ -167,6 +170,9 @@ Array KeshActionList::get_entries() const {
 }
 
 void KeshActionList::set_entries(const Array &p_entries) {
+	if (entries == p_entries) {
+		return;
+	}
 	entries = p_entries;
 	invalidate_cache();
 }
