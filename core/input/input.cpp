@@ -972,6 +972,12 @@ TypedArray<StringName> Input::get_registered_action_names() const {
 }
 // @KESH_CHANGE - END
 
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #InputDrag - BEGIN: the drag session repository lives beside the registries
+KeshDragRepository &Input::get_drag_repository() {
+	return drag_repository;
+}
+// @KESH_CHANGE - END
+
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: config layer hosting and script slice
 KeshInputBindings &Input::get_input_bindings() {
 	return input_bindings;
@@ -1136,10 +1142,17 @@ bool Input::dispatch_routing_pass(const Ref<InputEvent> &p_event, Window *p_wind
 	p_event->set_pass_head_run(true);
 	p_event->set_pass_carrier((p_window != nullptr) ? p_window->get_instance_id() : ObjectID());
 
+	// @KESH_CHANGE [IMPROVEMENT] [Feature: drag session] #InputDrag: passes nest whenever in-pass law pushes an engine event (the drop's cursor refresh rides push_input back onto these lanes while the pass that triggered it is still on the stack). The enclosing sweep is the outer pass's live ledger - it is never freed by a nested head, and each nested pass retires its own ledger at its own tail, restoring the outer one to the global.
+	KeshPassSweep *const enclosing_sweep = pass_sweep;
+	const bool nested = ++pass_depth > 1;
+
 	SceneTree *tree = (p_window != nullptr) ? p_window->get_tree() : SceneTree::get_singleton();
 	if (tree == nullptr) {
-		memdelete(pass_sweep);
-		pass_sweep = nullptr; // no tree: nothing to drain, no Director to ask, and the last event's sweep is retired
+		if (!nested) {
+			memdelete(pass_sweep);
+			pass_sweep = nullptr; // no tree and no outer pass: nothing to drain, no Director to ask, and the last event's sweep is retired
+		}
+		--pass_depth;
 		return false;
 	}
 
@@ -1156,7 +1169,9 @@ bool Input::dispatch_routing_pass(const Ref<InputEvent> &p_event, Window *p_wind
 		}
 	}
 
-	memdelete(pass_sweep);
+	if (!nested) {
+		memdelete(pass_sweep); // the base pass retires the last pass's sweep at its head; a nested pass must never touch the outer ledger
+	}
 	KeshPassSweep *const sweep = memnew(KeshPassSweep);
 	pass_sweep = sweep;
 
@@ -1288,7 +1303,13 @@ bool Input::dispatch_routing_pass(const Ref<InputEvent> &p_event, Window *p_wind
 	p_event->set_routing_player(nullptr);
 	set_query_context(nullptr, nullptr); // the query context lives exactly as long as the pass
 
-	return consumed || !sweep->action_events.is_empty(); // even a no-op Action Event consumes, per Window
+	const bool consumed_pass = consumed || !sweep->action_events.is_empty(); // even a no-op Action Event consumes, per Window
+	if (nested) {
+		memdelete(pass_sweep); // this pass's ledger dies at its own tail (nothing below it reads it: the outer pass reads its own)
+		pass_sweep = enclosing_sweep; // the outer pass resumes with its ledger intact
+	}
+	--pass_depth;
+	return consumed_pass;
 }
 // @KESH_CHANGE - END
 

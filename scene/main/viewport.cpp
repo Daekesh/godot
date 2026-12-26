@@ -1481,6 +1481,12 @@ void Viewport::_propagate_drag_notification(Node *p_node, int p_what) {
 	}
 }
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag session] #InputDrag - BEGIN: the engine-wide session is announced from the tree root, where no ancestor tower hides another; off-tree towers announce from themselves
+Node *Viewport::_drag_notify_root() {
+	return get_tree() != nullptr ? static_cast<Node *>(get_tree()->get_root()) : static_cast<Node *>(this);
+}
+// @KESH_CHANGE - END
+
 Ref<World2D> Viewport::get_world_2d() const {
 	ERR_READ_THREAD_GUARD_V(Ref<World2D>());
 	return world_2d;
@@ -1772,7 +1778,7 @@ void Viewport::_gui_update_tooltip_dwell(Control *p_over) {
 // @KESH_CHANGE - END
 
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the hover cursor law, re-homed to hover truth (Window::update_mouse_cursor_state promised its return with the lane rebuild). The pairing holder keeps its shape while a button is held, the walk stops at the first non-ARROW shape, a STOP filter or a top-level, and a SubViewportContainer defers to the inner Viewport's own hop. The drag CAN_DROP/FORBIDDEN override retires with the DnD slice.
-void Viewport::_update_mouse_cursor_shape(Control *p_over) {
+DisplayServerEnums::CursorShape Viewport::_update_mouse_cursor_shape(Control *p_over) {
 	Control *over = gui.mouse_focus != nullptr ? gui.mouse_focus : p_over;
 
 	DisplayServerEnums::CursorShape ds_cursor_shape = (DisplayServerEnums::CursorShape)Input::get_singleton()->get_default_cursor_shape();
@@ -1806,12 +1812,13 @@ void Viewport::_update_mouse_cursor_shape(Control *p_over) {
 		ds_cursor_shape = (DisplayServerEnums::CursorShape)cursor_shape;
 	}
 
-	Viewport *section_root = get_section_root_viewport();
+// @KESH_CHANGE [IMPROVEMENT] [Feature: drag session] #InputDrag - BEGIN: while an engine-wide session lives the ordinary set is muted - the lane's session branch re-homes the cursor to CAN_DROP/FORBIDDEN from the cross-tower hover truth on every motion (upstream's motion law, and the hover pass must not overwrite it with the ordinary shape); the computed shape is returned so the session branch can speak it itself where no target sits. Over a container the inner Viewport owns the shape.
 	const bool over_container = Object::cast_to<SubViewportContainer>(over) != nullptr;
-	if (DisplayServer::get_singleton()->has_feature(DisplayServerEnums::FEATURE_CURSOR_SHAPE) && (gui.dragging || (!section_root->gui.global_dragging && !over_container))) {
-		// While a drag lives, only the viewport that started it speaks; over a container the inner Viewport owns the shape.
+	if (DisplayServer::get_singleton()->has_feature(DisplayServerEnums::FEATURE_CURSOR_SHAPE) && (!Input::get_singleton()->get_drag_repository().is_active() && !over_container)) {
 		DisplayServer::get_singleton()->cursor_set_shape(ds_cursor_shape);
 	}
+
+	return ds_cursor_shape;
 }
 // @KESH_CHANGE - END
 
@@ -2174,13 +2181,14 @@ Control *Viewport::gui_get_press_holder() const {
 bool Viewport::_gui_drop(Control *p_at_control, Point2 p_at_pos, bool p_just_check) {
 	// Attempt drop, try parent controls too.
 	CanvasItem *ci = p_at_control;
-	Viewport *section_root = get_section_root_viewport();
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag session] #InputDrag - BEGIN: the walk rides the engine-wide session, read once so a retire cannot change the payload mid-walk
+	const Variant payload = Input::get_singleton()->get_drag_repository().get_payload();
 	while (ci) {
 		Control *control = Object::cast_to<Control>(ci);
 		if (control) {
-			if (control->can_drop_data(p_at_pos, section_root->gui.drag_data)) {
+			if (control->can_drop_data(p_at_pos, payload)) {
 				if (!p_just_check) {
-					control->drop_data(p_at_pos, section_root->gui.drag_data);
+					control->drop_data(p_at_pos, payload);
 				}
 
 				return true;
@@ -2199,6 +2207,7 @@ bool Viewport::_gui_drop(Control *p_at_control, Point2 p_at_pos, bool p_just_che
 
 		ci = ci->get_parent_item();
 	}
+// @KESH_CHANGE - END
 
 	return false;
 }
@@ -2211,27 +2220,20 @@ void Viewport::_perform_drop(Control *p_control) {
 
 void Viewport::gui_perform_drop_at(const Point2 &p_pos, Control *p_control) {
 	// Without any arguments, simply cancel Drag and Drop.
-	if (p_control) {
-		gui.drag_successful = _gui_drop(p_control, p_pos, false);
-	} else {
-		gui.drag_successful = false;
-	}
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag session] #InputDrag - BEGIN: one retire ends the engine-wide session (payload, preview, description, outcome) and DRAG_END walks the tree root, so every tower settles together
+	const bool successful = p_control && _gui_drop(p_control, p_pos, false);
 
 	Control *drag_preview = _gui_get_drag_preview();
 	if (drag_preview) {
 		memdelete(drag_preview);
-		gui.drag_preview_id = ObjectID();
 	}
 
-	Viewport *section_root = get_section_root_viewport();
-	section_root->gui.drag_data = Variant();
-	gui.dragging = false;
-	gui.drag_description = String();
-	section_root->gui.global_dragging = false;
 	gui.drag_mouse_over = nullptr;
-	Viewport::_propagate_drag_notification(section_root, NOTIFICATION_DRAG_END);
+	Input::get_singleton()->get_drag_repository().retire(successful);
+	_propagate_drag_notification(_drag_notify_root(), NOTIFICATION_DRAG_END);
 	// Display the new cursor shape instantly.
 	update_mouse_cursor_state();
+// @KESH_CHANGE - END
 }
 
 // CODE REMOVED: post-_input GUI-state cleanup - the mouse_focus capture state it cleared has no legacy driver anymore.
@@ -2246,24 +2248,24 @@ void Viewport::gui_set_root_order_dirty() {
 	gui.roots_order_dirty = true;
 }
 
-void Viewport::_gui_force_drag_start() {
-	Viewport *section_root = get_section_root_viewport();
-	section_root->gui.global_dragging = true;
-}
-
-void Viewport::_gui_force_drag_cancel() {
-	Viewport *section_root = get_section_root_viewport();
-	section_root->gui.global_dragging = false;
-}
+// CODE REMOVED: the _gui_force_drag_start/_gui_force_drag_cancel pair - the session repository makes begin single-step (a live session is retired cancelled by the new begin), so the probe-first dance and its rollback retire.
 
 void Viewport::_gui_force_drag(Control *p_base, const Variant &p_data, Control *p_control) {
 	ERR_FAIL_COND_MSG(p_data.get_type() == Variant::NIL, "Drag data must be a value.");
 
-	Viewport *section_root = get_section_root_viewport();
-	ERR_FAIL_COND(!section_root->gui.global_dragging);
-
-	gui.dragging = true;
-	section_root->gui.drag_data = p_data;
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag session] #InputDrag - BEGIN: the session opens on the engine-wide repository; begin over a live session retires the previous one CANCELLED - preview gone, DRAG_END, cursor restored - before the new one takes its place
+	KeshDragRepository &session = Input::get_singleton()->get_drag_repository();
+	if (session.is_active()) {
+		Control *stale_preview = _gui_get_drag_preview();
+		if (stale_preview) {
+			memdelete(stale_preview);
+		}
+		session.retire(false);
+		_propagate_drag_notification(_drag_notify_root(), NOTIFICATION_DRAG_END);
+		update_mouse_cursor_state();
+	}
+	session.begin(p_data, get_instance_id());
+// @KESH_CHANGE - END
 // @KESH_CHANGE [DIVERGENCE] #ConsumerLedger - BEGIN: drag-begin abandons the pairing, so it retires an unsettled Use CANCELLED first: the abandon used to drop the debt with the pairing, leaving the record armed for nobody
 	if (gui.mouse_focus != nullptr && _mouse_lane_use_held()) {
 		_mouse_lane_use_commit(gui.mouse_focus, Ref<InputEvent>(), false, true);
@@ -2275,8 +2277,94 @@ void Viewport::_gui_force_drag(Control *p_base, const Variant &p_data, Control *
 	if (p_control) {
 		_gui_set_drag_preview(p_base, p_control);
 	}
-	Viewport::_propagate_drag_notification(section_root, NOTIFICATION_DRAG_BEGIN);
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag session] #InputDrag - BEGIN: DRAG_BEGIN walks the tree root, so every tower hears the one session open
+	_propagate_drag_notification(_drag_notify_root(), NOTIFICATION_DRAG_BEGIN);
+// @KESH_CHANGE - END
 }
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: drag session] #InputDrag - BEGIN: the built-in gesture, upstream's threshold law on the lane's pairing: held-left motion accumulates until it crosses the threshold, then the payload walk climbs the press-pairing candidate's chain (never a re-pick), and a payload opens the session. One walk per press, like upstream's drag_attempted
+bool Viewport::_drag_gesture_attempt(Control *p_candidate, const Point2 &p_mpos, const Vector2 &p_relative) {
+	if (Input::get_singleton()->get_drag_repository().is_active()) {
+		return false; // a live session, here or in another tower, owns the pointer: upstream's global-dragging gate
+	}
+
+	gui.drag_accum += p_relative;
+	if (gui.drag_accum.length() <= gui.drag_threshold) {
+		return false;
+	}
+	gui.drag_attempted = true;
+
+	KeshDragRepository &session = Input::get_singleton()->get_drag_repository();
+	const Point2 press_pos = p_mpos - gui.drag_accum; // where the press sat: current position minus the signed travel
+
+	Control *source = nullptr;
+	Variant data;
+	CanvasItem *ci = p_candidate;
+	while (ci) {
+		Control *control = Object::cast_to<Control>(ci);
+		if (control) {
+			data = control->get_drag_data(control->get_global_transform_with_canvas().affine_inverse().xform(press_pos));
+			if (data.get_type() != Variant::NIL) {
+				source = control;
+				break;
+			}
+
+			Control *drag_preview = _gui_get_drag_preview();
+			if (drag_preview) {
+				ERR_PRINT("Don't set a drag preview and return null data. Preview was deleted and drag request ignored.");
+				memdelete(drag_preview);
+				session.set_preview_id(ObjectID());
+			}
+
+			if (control->get_mouse_filter_with_override() == Control::MOUSE_FILTER_STOP) {
+				break;
+			}
+		}
+
+		if (ci->is_set_as_top_level()) {
+			break;
+		}
+
+		ci = ci->get_parent_item();
+	}
+
+	if (source == nullptr) {
+		return false; // no payload, no drag - upstream's law, and the press keeps its pairing
+	}
+
+	_gui_force_drag(source, data, nullptr); // begin, the pairing abandon and DRAG_BEGIN all live on the door
+	return true;
+}
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: drag session] #InputDrag - BEGIN: the session's answer to held motion - the preview follows the raw position and the drop-hover walk re-reads the section root's hover truth into the drag hover and the cursor: CAN_DROP while can_drop keeps answering, FORBIDDEN once it stops. It runs on every motion the session branch answers and on the motion that opened the session, because upstream's drag law re-evaluated the drop hover in the same event the payload opened
+void Viewport::_session_motion_respond(const Point2 &p_mpos) {
+	Control *drag_preview = _gui_get_drag_preview();
+	if (drag_preview) {
+		drag_preview->set_position(drag_preview->get_canvas_transform().affine_inverse().xform(p_mpos));
+	}
+
+	Viewport *hover_truth = get_section_root_viewport();
+	if (hover_truth == nullptr) {
+		hover_truth = this; // a tower outside a section keeps its own hover truth: a section exists only to share one embedding
+	}
+
+	Control *drop_target = hover_truth->gui.target_control;
+	gui.drag_mouse_over = drop_target;
+	if (drop_target && !_gui_drop(drop_target, drop_target->get_local_mouse_position(), true)) {
+		gui.drag_mouse_over = nullptr;
+	}
+
+	if (DisplayServer::get_singleton()->has_feature(DisplayServerEnums::FEATURE_CURSOR_SHAPE)) {
+		if (drop_target == nullptr) {
+			// Upstream's motion law: a drag over no target still speaks the ordinary shape of the hovered content
+			DisplayServer::get_singleton()->cursor_set_shape(_update_mouse_cursor_shape(ObjectDB::get_instance<Control>(gui.mouse_over)));
+		} else {
+			DisplayServer::get_singleton()->cursor_set_shape(gui.drag_mouse_over != nullptr ? DisplayServerEnums::CURSOR_CAN_DROP : DisplayServerEnums::CURSOR_FORBIDDEN);
+		}
+	}
+}
+// @KESH_CHANGE - END
+// @KESH_CHANGE - END
 
 void Viewport::_gui_set_drag_preview(Control *p_base, Control *p_control) {
 	ERR_FAIL_NULL(p_control);
@@ -2290,20 +2378,25 @@ void Viewport::_gui_set_drag_preview(Control *p_base, Control *p_control) {
 	p_base->get_root_parent_control()->add_child(p_control); // Add as child of viewport.
 	p_control->move_to_front();
 
-	gui.drag_preview_id = p_control->get_instance_id();
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag session] #InputDrag - BEGIN: the preview identity belongs to the engine-wide session
+	Input::get_singleton()->get_drag_repository().set_preview_id(p_control->get_instance_id());
+// @KESH_CHANGE - END
 }
 
 Control *Viewport::_gui_get_drag_preview() {
-	if (gui.drag_preview_id.is_null()) {
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag session] #InputDrag - BEGIN: the preview identity (and its dead-control cleanup) reads through the engine-wide session
+	KeshDragRepository &session = Input::get_singleton()->get_drag_repository();
+	if (session.get_preview_id().is_null()) {
 		return nullptr;
 	} else {
-		Control *drag_preview = ObjectDB::get_instance<Control>(gui.drag_preview_id);
+		Control *drag_preview = ObjectDB::get_instance<Control>(session.get_preview_id());
 		if (!drag_preview) {
 			ERR_PRINT("Don't free the control set as drag preview.");
-			gui.drag_preview_id = ObjectID();
+			session.set_preview_id(ObjectID());
 		}
 		return drag_preview;
 	}
+// @KESH_CHANGE - END
 }
 
 void Viewport::_gui_remove_root_control(List<Control *>::Element *RI) {
@@ -3111,8 +3204,13 @@ void Viewport::push_input(RequiredParam<InputEvent> p_event, bool p_local_coords
 			if (routing_focus_path(ev)) {
 				set_input_as_handled();
 			}
-			return;
 // @KESH_CHANGE - END
+#if !defined(PHYSICS_2D_DISABLED) || !defined(PHYSICS_3D_DISABLED)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: physics picking feed] #PhysicsPicking - BEGIN: the routed consume tail feeds picking what the lanes declined, as upstream's push tail did after the GUI
+			_feed_physics_picking(ev);
+// @KESH_CHANGE - END
+#endif // !defined(PHYSICS_2D_DISABLED) || !defined(PHYSICS_3D_DISABLED)
+			return;
 		}
 		if (!ev->is_pass_head_run()) {
 			if (Input::get_singleton()->dispatch_routing_pass(ev, get_window())) { // raw pushes are doors onto the central pass
@@ -3122,6 +3220,11 @@ void Viewport::push_input(RequiredParam<InputEvent> p_event, bool p_local_coords
 			set_input_as_handled(); // the pass already ran: this Window was fed by another tower's chain, and its own focus path answers
 		}
 		event_count++;
+#if !defined(PHYSICS_2D_DISABLED) || !defined(PHYSICS_3D_DISABLED)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: physics picking feed] #PhysicsPicking - BEGIN: the routed consume tail feeds picking what the lanes declined, as upstream's push tail did after the GUI
+		_feed_physics_picking(ev);
+// @KESH_CHANGE - END
+#endif // !defined(PHYSICS_2D_DISABLED) || !defined(PHYSICS_3D_DISABLED)
 		return;
 	}
 // @KESH_CHANGE - END
@@ -3135,6 +3238,22 @@ void Viewport::push_input(RequiredParam<InputEvent> p_event, bool p_local_coords
 
 	event_count++;
 }
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: physics picking feed] #PhysicsPicking - BEGIN: upstream's push-tail feed re-homed onto the routed consume tail: the captured refusal and the class set are upstream's
+#if !defined(PHYSICS_2D_DISABLED) || !defined(PHYSICS_3D_DISABLED)
+void Viewport::_feed_physics_picking(const Ref<InputEvent> &p_event) {
+	if (physics_object_picking && !is_input_handled()) {
+		if (Input::get_singleton()->get_mouse_mode() != Input::MouseMode::MOUSE_MODE_CAPTURED &&
+				(Object::cast_to<InputEventMouse>(*p_event) ||
+						Object::cast_to<InputEventScreenDrag>(*p_event) ||
+						Object::cast_to<InputEventScreenTouch>(*p_event))) {
+			physics_picking_events.push_back(p_event);
+			set_input_as_handled();
+		}
+	}
+}
+#endif // !defined(PHYSICS_2D_DISABLED) || !defined(PHYSICS_3D_DISABLED)
+// @KESH_CHANGE - END
 
 #ifndef DISABLE_DEPRECATED
 void Viewport::push_unhandled_input(RequiredParam<InputEvent> p_event, bool p_local_coords) {
@@ -3265,20 +3384,27 @@ void Viewport::set_disable_input_override(bool p_disable) {
 
 String Viewport::gui_get_drag_description() const {
 	ERR_READ_THREAD_GUARD_V(String());
-	if (get_section_root_viewport()->gui.drag_description.is_empty()) {
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag session] #InputDrag - BEGIN: every tower answers the engine-wide session; the empty default stays
+	const String description = Input::get_singleton()->get_drag_repository().get_description();
+	if (description.is_empty()) {
 		return RTR("Drag-and-drop data");
 	} else {
-		return get_section_root_viewport()->gui.drag_description;
+		return description;
 	}
+// @KESH_CHANGE - END
 }
 
 void Viewport::gui_set_drag_description(const String &p_description) {
-	gui.drag_description = p_description;
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag session] #InputDrag - BEGIN: the description belongs to the engine-wide session, legal mid-drag
+	Input::get_singleton()->get_drag_repository().set_description(p_description);
+// @KESH_CHANGE - END
 }
 
 Variant Viewport::gui_get_drag_data() const {
 	ERR_READ_THREAD_GUARD_V(Variant());
-	return get_section_root_viewport()->gui.drag_data;
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag session] #InputDrag - BEGIN: the payload belongs to the engine-wide session
+	return Input::get_singleton()->get_drag_repository().get_payload();
+// @KESH_CHANGE - END
 }
 
 PackedStringArray Viewport::get_configuration_warnings() const {
@@ -3472,12 +3598,16 @@ bool Viewport::is_snap_2d_vertices_to_pixel_enabled() const {
 
 bool Viewport::gui_is_dragging() const {
 	ERR_READ_THREAD_GUARD_V(false);
-	return get_section_root_viewport()->gui.global_dragging;
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag session] #InputDrag - BEGIN: every tower answers the engine-wide session truth
+	return Input::get_singleton()->get_drag_repository().is_active();
+// @KESH_CHANGE - END
 }
 
 bool Viewport::gui_is_drag_successful() const {
 	ERR_READ_THREAD_GUARD_V(false);
-	return gui.drag_successful;
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag session] #InputDrag - BEGIN: the outcome lives on the engine-wide session
+	return Input::get_singleton()->get_drag_repository().is_last_successful();
+// @KESH_CHANGE - END
 }
 
 void Viewport::gui_cancel_drag() {
@@ -3530,6 +3660,23 @@ bool Viewport::is_input_handled() const {
 	}
 	return local_input_handled;
 }
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the push head's reset, given to a door-called pulse: Control::use delivers without a push, and the last event's mark (a consumed chain, the picking feed) would abort its legs inside the door's own handled gate
+void Viewport::reset_input_handled() {
+	ERR_MAIN_THREAD_GUARD;
+	local_input_handled = false;
+	if (!handle_input_locally) {
+		Viewport *vp = this;
+		while (true) {
+			if (Object::cast_to<Window>(vp) || !vp->get_parent()) {
+				break;
+			}
+			vp = vp->get_parent()->get_viewport();
+		}
+		vp->local_input_handled = false;
+	}
+}
+// @KESH_CHANGE - END
 
 void Viewport::set_handle_input_locally(bool p_enable) {
 	ERR_MAIN_THREAD_GUARD;
@@ -3739,6 +3886,18 @@ bool Viewport::_mouse_lane_tower(const Ref<InputEvent> &p_event, const Point2 &p
 	}
 // @KESH_CHANGE - END
 
+// @KESH_CHANGE [IMPROVEMENT] [Feature: drag session] #InputDrag - BEGIN: a live session owns the pointer wherever the tower that processes it points - the preview follows the raw position, and the drop-hover walk re-reads the section root's hover truth into the drag hover and the cursor: CAN_DROP while can_drop keeps answering, FORBIDDEN once it stops (upstream's motion drag block: the session is engine-wide, the pointer's tower runs the law, and the section root's target is the cross-tower truth). Buttons keep living: a press may re-pair and drop (the alternate-drop click) and a release drops the hovered target, both law-ed on their own branches
+	KeshDragRepository &session = Input::get_singleton()->get_drag_repository();
+	const bool session_live = session.is_active();
+	if (session_live) {
+		const Ref<InputEventMouseMotion> session_motion = p_event;
+		if (session_motion.is_valid()) {
+			_session_motion_respond(p_mpos);
+			return true;
+		}
+	}
+// @KESH_CHANGE - END
+
 	bool relatch = false;
 	bool second_button = false;
 	Control *press_anchor = nullptr;
@@ -3747,6 +3906,12 @@ bool Viewport::_mouse_lane_tower(const Ref<InputEvent> &p_event, const Point2 &p
 		const MouseButtonMask code = mouse_button_to_mask(button->get_button_index());
 
 		if (button->is_pressed()) {
+// @KESH_CHANGE [IMPROVEMENT] [Feature: drag session] #InputDrag - BEGIN: a right press during a session cancels it - the drop attempt finds no addressee, the press is fully consumed and pairs nothing (upstream's cancel-click)
+			if (session_live && button->get_button_index() == MouseButton::RIGHT) {
+				_perform_drop();
+				return true;
+			}
+// @KESH_CHANGE - END
 			second_button = !gui.mouse_focus_mask.is_empty() && !gui.mouse_focus_mask.has_flag(code);
 			if (second_button) {
 				if (gui.mouse_focus == nullptr) {
@@ -3774,6 +3939,11 @@ bool Viewport::_mouse_lane_tower(const Ref<InputEvent> &p_event, const Point2 &p
 				}
 			}
 		} else {
+// @KESH_CHANGE [IMPROVEMENT] [Feature: drag session] #InputDrag - BEGIN: the left release closes a live session with a drop on the hovered target, upstream's release law ahead of the flag clear (wheel turns never index LEFT, so scrolls cannot drop)
+			if (session_live && button->get_button_index() == MouseButton::LEFT) {
+				_perform_drop(gui.drag_mouse_over);
+			}
+// @KESH_CHANGE - END
 			gui.mouse_focus_mask.clear_flag(code); // must come before the holder check: a release always retires its flag
 			if (gui.mouse_focus == nullptr) {
 				return false; // a release with no holder addresses no door: it must never act as a fresh click
@@ -3806,6 +3976,15 @@ bool Viewport::_mouse_lane_tower(const Ref<InputEvent> &p_event, const Point2 &p
 		// The capture stream: paired motion is addressed to the holder - who-hears was decided at
 		// press, not per event. Hover truth and the dwell run beside this, untouched.
 		Control *holder = gui.mouse_focus;
+// @KESH_CHANGE [IMPROVEMENT] [Feature: drag session] #InputDrag - BEGIN: the built-in gesture speaks before the holder hears - upstream ran the drag law ahead of delivery, and a holder that consumes motion (a selection drag) must not outvote the gesture
+		const Ref<InputEventMouseMotion> mm = p_event;
+		const bool held_left = mm.is_valid() && mm->get_button_mask().has_flag(MouseButtonMask::LEFT);
+		if (held_left && !gui.drag_attempted && _drag_gesture_attempt(holder, p_mpos, mm->get_relative())) {
+			_session_motion_respond(p_mpos); // the starting motion answers as the session's first (upstream's drag law re-evaluated the drop hover in the same event the payload opened, and a release-after-begin drop - TabBar's rearrange - never sends a later motion)
+			return true;
+		}
+// @KESH_CHANGE - END
+
 		if (holder->is_visible_in_tree() && holder->can_process()) {
 			return _gui_mouse_deliver(holder, p_event, p_mpos);
 		}
@@ -3855,6 +4034,13 @@ bool Viewport::_mouse_lane_tower(const Ref<InputEvent> &p_event, const Point2 &p
 // @KESH_CHANGE - END
 	}
 
+// @KESH_CHANGE [IMPROVEMENT] [Feature: drag session] #InputDrag - BEGIN: the alternate drop - a left press during a session resolves it onto the just-paired control (cancel where nothing paired), upstream's force_drag click-drop; the click itself already ran and keeps its pairing
+	if (session_live && button.is_valid() && button->is_pressed() && button->get_button_index() == MouseButton::LEFT) {
+		_perform_drop(gui.mouse_focus);
+		return true;
+	}
+// @KESH_CHANGE - END
+
 	if (translator != nullptr) {
 		return true; // the first translator consumes: the sweep never hears translated mouse
 	}
@@ -3892,7 +4078,7 @@ void Viewport::_collect_ownership_chain(const Point2 &p_pos, LocalVector<Ownersh
 }
 // @KESH_CHANGE - END
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: one tower's pointer answer - the tip rules (motion and wheel stop there, an outside click offers to this window's own popups), the click-focus grab - upstream's any-embed-mousedown grab, so even a click the tower declines seats its window, and the keyboard owner and the IME lane key on this focus - then the tower's lane
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: one tower's pointer answer - the tower under the pointer answers motion, an outside click offers to this window's own popups, the click-focus grab - upstream's any-embed-mousedown grab, so even a click the tower declines seats its window, and the keyboard owner and the IME lane key on this focus - then the tower's lane
 bool Viewport::_pointer_tower_ask(const OwnershipTower &p_tower, const Ref<InputEvent> &p_event) {
 	const Ref<InputEventMouseButton> button = p_event;
 	const Ref<InputEventMouseMotion> motion = p_event;
@@ -3905,8 +4091,8 @@ bool Viewport::_pointer_tower_ask(const OwnershipTower &p_tower, const Ref<Input
 
 	const bool holder_here = gui.mouse_focus != nullptr;
 	const bool outside = !get_visible_rect().has_point(pos) && !holder_here;
-	if (outside && motion.is_valid()) {
-		return true; // motion stops at the tip: behind the chain nothing moves
+	if (outside && (motion.is_valid() || (button.is_valid() && !button->is_pressed()))) {
+		return false; // motion and its release belong to where the pointer actually sits: a tower with neither the point nor the pairing is invisible to them and must not resolve the session with its own stale drag hover (upstream's position gate on sub-window forwarding)
 	}
 
 	if (outside && is_press) {
@@ -4053,13 +4239,17 @@ bool Viewport::_action_leg_tower(const Ref<InputEvent> &p_event) {
 	// CODE REMOVED: cancel-close walk over gui.sub_windows - the frontmost popup answers ui_cancel at its own class door now; the walk, the Popup cast and the escape-exact guard retire with it.
 
 	// DnD cancel: Escape during a drag drops the payload. The retired monolith's just-pressed state check is
-	// invisible this far above the sweep, so the press alone drops - and the drop clears gui.dragging,
+	// invisible this far above the sweep, so the press alone drops - and the drop retires the session,
 	// so one drag is never dropped twice.
-	if (heard && gui.dragging && p_event->is_action_pressed(SNAME("ui_cancel"))) {
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag session] #InputDrag - BEGIN: the drag truth is the engine-wide session, and only the tower that opened it cancels, as the tower-local flag meant. The hearing matches the focus door this law sits above: keys answer whatever the seat, so the cancel guards the widget from the key even with no Game seated; script Actions still need a heard device
+	KeshDragRepository &session = Input::get_singleton()->get_drag_repository();
+	const bool drag_live_here = session.is_active() && session.get_source_tower_id() == get_instance_id();
+	if ((key.is_valid() || heard) && drag_live_here && p_event->is_action_pressed(SNAME("ui_cancel"))) {
 		_perform_drop();
 		p_event->set_routing_player(nullptr);
 		return true;
 	}
+// @KESH_CHANGE - END
 
 	// CODE REMOVED: tooltip Escape-cancel - a passive overlay never blocks an Action (tooltips see nothing at all for keys); the tooltip retires on clicks by its own reaction, and the popup's class door carries the hide-then-stop law.
 

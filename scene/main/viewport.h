@@ -326,6 +326,9 @@ private:
 	bool disable_3d = false;
 
 	static void _propagate_drag_notification(Node *p_node, int p_what);
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag session] #InputDrag - BEGIN: the walk that opens and closes the engine-wide drag session starts at the tree root, so every tower hears it
+	Node *_drag_notify_root();
+// @KESH_CHANGE - END
 
 	void _update_global_transform();
 
@@ -427,18 +430,14 @@ private:
 // @KESH_CHANGE - END
 		Point2 drag_accum;
 		bool drag_attempted = false;
-		Variant drag_data; // Only used in root-Viewport and SubViewports, that are not children of a SubViewportContainer.
-		ObjectID drag_preview_id;
-		String drag_description;
+		// CODE REMOVED: drag_data, drag_preview_id, drag_description - the drag session repository on the Input singleton holds the payload, the preview identity and the description engine-wide.
 		Ref<SceneTreeTimer> tooltip_timer;
 		double tooltip_delay = 0.0;
 		bool roots_order_dirty = false;
 		List<Control *> roots;
 		HashSet<ObjectID> canvas_parents_with_dirty_order;
 		int canvas_sort_index = 0; //for sorting items with canvas as root
-		bool dragging = false; // Is true in the viewport in which dragging started while dragging is active.
-		bool global_dragging = false; // Is true while dragging is active. Only used in root-Viewport and SubViewports that are not children of a SubViewportContainer.
-		bool drag_successful = false;
+		// CODE REMOVED: dragging, global_dragging, drag_successful - the drag session repository answers active, source tower and outcome engine-wide, and every tower's gui_* accessor delegates to it.
 		Control *target_control = nullptr; // Control that the mouse is over in the innermost nested Viewport. Only used in root-Viewport and SubViewports, that are not children of a SubViewportContainer.
 		bool embed_subwindows_hint = false;
 		int drag_threshold = 10;
@@ -526,7 +525,7 @@ private:
 	void _gui_cancel_tooltip();
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: tooltip dwell producer
 	void _gui_update_tooltip_dwell(Control *p_over); // engine-internal: keys the dwell timer on the tooltip owner's identity, not the hover leaf
-	void _update_mouse_cursor_shape(Control *p_over); // engine-internal: resolves the cursor shape from the hover chain and hands it to the DisplayServer
+	DisplayServerEnums::CursorShape _update_mouse_cursor_shape(Control *p_over); // engine-internal: resolves the cursor shape from the hover chain, hands it to the DisplayServer unless a session mutes the set, and returns it
 // @KESH_CHANGE - END
 	void _gui_show_tooltip();
 	void _gui_show_tooltip_at(const Point2i &p_pos);
@@ -535,9 +534,18 @@ private:
 	void _gui_hide_control(Control *p_control);
 	void _gui_update_mouse_over();
 
-	void _gui_force_drag_start();
-	void _gui_force_drag_cancel();
+// @KESH_CHANGE [IMPROVEMENT] [Feature: physics picking feed] #PhysicsPicking - BEGIN: the picking feed's door, opened on the events the routed lanes leave unanswered
+#if !defined(PHYSICS_2D_DISABLED) || !defined(PHYSICS_3D_DISABLED)
+	void _feed_physics_picking(const Ref<InputEvent> &p_event);
+#endif
+// @KESH_CHANGE - END
+
+	// CODE REMOVED: _gui_force_drag_start and _gui_force_drag_cancel - begin is single-step on the session repository, so the probe-first dance and its rollback retire.
 	void _gui_force_drag(Control *p_base, const Variant &p_data, Control *p_control);
+// @KESH_CHANGE [IMPROVEMENT] [Feature: drag session] #InputDrag - BEGIN: the built-in drag gesture's threshold law and payload walk, re-homed on the mouse lane's pairing, and the session's held-motion answer (preview follow + drop-hover walk)
+	bool _drag_gesture_attempt(Control *p_candidate, const Point2 &p_mpos, const Vector2 &p_relative);
+	void _session_motion_respond(const Point2 &p_mpos);
+// @KESH_CHANGE - END
 	void _gui_set_drag_preview(Control *p_base, Control *p_control);
 	Control *_gui_get_drag_preview();
 
@@ -765,6 +773,10 @@ public:
 
 	void set_input_as_handled();
 	bool is_input_handled() const;
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the scripted pulse's fresh handling context (see Control::use)
+	void reset_input_handled();
+// @KESH_CHANGE - END
 
 	void set_handle_input_locally(bool p_enable);
 	bool is_handling_input_locally() const;

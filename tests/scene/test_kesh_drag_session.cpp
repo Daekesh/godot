@@ -1,0 +1,325 @@
+// Copyright Matthew Chapman (Daekesh). All Rights Reserved.
+
+#include "tests/test_macros.h"
+
+TEST_FORCE_LINK(test_kesh_drag_session)
+
+#include "core/input/input.h"
+#include "core/input/kesh_drag_repository.h"
+#include "core/object/message_queue.h"
+#include "scene/gui/control.h"
+#include "scene/main/scene_tree.h"
+#include "scene/main/viewport.h"
+#include "scene/main/window.h"
+
+namespace TestKeshDragSession {
+
+// The drag-session law on the routed lanes: the engine-wide repository holds the one session,
+// the threshold opens it from the press pairing, the doors answer held motion and buttons,
+// and every ending is one retire (payload, preview, outcome, DRAG_END from the tree root).
+
+class DragSource : public Control {
+	GDCLASS(DragSource, Control);
+
+public:
+	int begin_count = 0;
+	int end_count = 0;
+	bool offer_payload = true;
+	const StringName payload = SNAME("Kesh Drag Data");
+
+	Variant get_drag_data(const Point2 &p_point) override {
+		last_drag_point = p_point;
+		return offer_payload ? Variant(payload) : Variant();
+	}
+
+	Point2 last_drag_point = Point2(NAN, NAN);
+
+	void _notification(int p_what) {
+		switch (p_what) {
+			case NOTIFICATION_DRAG_BEGIN: {
+				begin_count++;
+			} break;
+			case NOTIFICATION_DRAG_END: {
+				end_count++;
+			} break;
+			default: {
+			} break;
+		}
+	}
+};
+
+class DropTarget : public Control {
+	GDCLASS(DropTarget, Control);
+
+public:
+	mutable int can_drop_count = 0;
+	int drop_count = 0;
+	int gui_input_count = 0;
+	Variant dropped_data;
+
+	bool can_drop_data(const Point2 &p_point, const Variant &p_data) const override {
+		can_drop_count++;
+		StringName name_data = p_data;
+		return name_data == SNAME("Kesh Drag Data");
+	}
+
+	void drop_data(const Point2 &p_point, const Variant &p_data) override {
+		drop_count++;
+		dropped_data = p_data;
+	}
+
+	void gui_input(const Ref<InputEvent> &p_event) override {
+		gui_input_count++;
+	}
+};
+
+static Ref<InputEventMouseButton> mouse_button(MouseButton p_button, const Point2 &p_at, MouseButtonMask p_mask, bool p_pressed) {
+	Ref<InputEventMouseButton> ev;
+	ev.instantiate();
+	ev->set_button_index(p_button);
+	ev->set_pressed(p_pressed);
+	ev->set_position(p_at);
+	ev->set_global_position(p_at);
+	ev->set_button_mask(p_mask);
+	ev->set_device(InputEvent::DEVICE_ID_KEYBOARD_AND_MOUSE);
+	return ev;
+}
+
+static Ref<InputEventMouseMotion> mouse_motion(const Point2 &p_at, const Vector2 &p_relative, MouseButtonMask p_mask) {
+	Ref<InputEventMouseMotion> ev;
+	ev.instantiate();
+	ev->set_position(p_at);
+	ev->set_global_position(p_at);
+	ev->set_relative(p_relative);
+	ev->set_button_mask(p_mask);
+	ev->set_device(InputEvent::DEVICE_ID_KEYBOARD_AND_MOUSE);
+	return ev;
+}
+
+static Ref<InputEventKey> key_event(Key p_key) {
+	Ref<InputEventKey> ev;
+	ev.instantiate();
+	ev->set_keycode(p_key);
+	ev->set_physical_keycode(p_key);
+	ev->set_pressed(true);
+	ev->set_device(InputEvent::DEVICE_ID_KEYBOARD_AND_MOUSE);
+	return ev;
+}
+
+// One fixture: source and target side by side, far from any other suite's widgets.
+struct SessionFixture {
+	Window *root = nullptr;
+	DragSource *source = nullptr;
+	DropTarget *target = nullptr;
+	const Point2 source_pos = Point2(900, 300);
+	const Point2 target_pos = Point2(1100, 300);
+
+	SessionFixture() {
+		root = SceneTree::get_singleton()->get_root();
+
+		source = memnew(DragSource);
+		source->set_position(Point2(850, 250));
+		source->set_size(Vector2(100, 100));
+		source->set_name(SNAME("KeshDragSource"));
+		root->add_child(source);
+
+		target = memnew(DropTarget);
+		target->set_position(Point2(1050, 250));
+		target->set_size(Vector2(100, 100));
+		target->set_name(SNAME("KeshDropTarget"));
+		root->add_child(target);
+
+		MessageQueue::get_singleton()->flush();
+	}
+
+	~SessionFixture() {
+		if (Input::get_singleton()->get_drag_repository().is_active()) {
+			root->gui_cancel_drag(); // no fixture leaves a session armed for the next case
+			MessageQueue::get_singleton()->flush();
+		}
+
+		memdelete(target);
+		memdelete(source);
+	}
+
+	void press() {
+		Input::get_singleton()->parse_input_event(mouse_button(MouseButton::LEFT, source_pos, MouseButtonMask::LEFT, true));
+		MessageQueue::get_singleton()->flush();
+	}
+
+	bool cross_threshold() {
+		// One jump whose relative clears the default threshold: the accumulator crosses and the walk runs.
+		Input::get_singleton()->parse_input_event(mouse_motion(source_pos + Vector2(20, 0), Vector2(20, 0), MouseButtonMask::LEFT));
+		MessageQueue::get_singleton()->flush();
+		return root->gui_is_dragging(); // the parse path speaks no answer: the session truth is the verdict
+	}
+
+	void hover_target() {
+		Input::get_singleton()->parse_input_event(mouse_motion(target_pos, target_pos - (source_pos + Vector2(20, 0)), MouseButtonMask::LEFT));
+		MessageQueue::get_singleton()->flush();
+	}
+
+	void release(const Point2 &p_at) {
+		Input::get_singleton()->parse_input_event(mouse_button(MouseButton::LEFT, p_at, MouseButtonMask::NONE, false));
+		MessageQueue::get_singleton()->flush();
+	}
+};
+
+TEST_CASE("[Kesh][SceneTree][DragSession] held motion past the threshold opens the one session from the press pairing") {
+	SessionFixture fx;
+
+	fx.press();
+	CHECK_FALSE(fx.root->gui_is_dragging());
+	CHECK(fx.source->begin_count == 0);
+
+	fx.cross_threshold();
+	KeshDragRepository &session = Input::get_singleton()->get_drag_repository();
+	CHECK(fx.root->gui_is_dragging());
+	CHECK(session.is_active());
+	CHECK(StringName(session.get_payload()) == fx.source->payload);
+	CHECK(session.get_source_tower_id() == fx.root->get_instance_id());
+	CHECK(fx.source->begin_count == 1);
+	CHECK(fx.source->end_count == 0);
+	CHECK(fx.root->gui_is_drag_successful() == false);
+
+	fx.release(fx.target_pos);
+	CHECK_FALSE(fx.root->gui_is_dragging());
+}
+
+TEST_CASE("[Kesh][SceneTree][DragSession] a press with no payload never opens a session and keeps its pairing") {
+	SessionFixture fx;
+	fx.source->offer_payload = false;
+
+	fx.press();
+	CHECK_FALSE(fx.cross_threshold());
+	CHECK_FALSE(fx.root->gui_is_dragging());
+	CHECK(fx.source->begin_count == 0);
+
+	fx.release(fx.source_pos);
+}
+
+TEST_CASE("[Kesh][SceneTree][DragSession] the session owns held motion and the release drops on the hovered target") {
+	SessionFixture fx;
+
+	fx.press();
+	CHECK(fx.cross_threshold());
+	fx.target->can_drop_count = 0;
+
+	fx.hover_target();
+	CHECK(fx.root->gui_is_dragging());
+	CHECK(fx.target->can_drop_count > 0); // the drop-hover walk asks the target while the session lives
+	CHECK(fx.target->gui_input_count == 0); // held motion is the drag's: the target's door never hears it
+
+	fx.release(fx.target_pos);
+	CHECK(fx.target->drop_count == 1);
+	CHECK(StringName(fx.target->dropped_data) == fx.source->payload);
+	CHECK(fx.root->gui_is_drag_successful()); // the target took the payload
+	CHECK_FALSE(fx.root->gui_is_dragging());
+	CHECK(fx.source->end_count == 1); // the tree-root walk reaches the source
+}
+
+TEST_CASE("[Kesh][SceneTree][DragSession] a release over no target retires the session unsuccessfull") {
+	SessionFixture fx;
+
+	fx.press();
+	CHECK(fx.cross_threshold());
+
+	fx.release(Point2(1400, 300)); // empty ground: the drop attempt finds no addressee
+	CHECK_FALSE(fx.root->gui_is_dragging());
+	CHECK_FALSE(fx.root->gui_is_drag_successful());
+	CHECK(fx.target->drop_count == 0);
+	CHECK(fx.source->end_count == 1);
+}
+
+TEST_CASE("[Kesh][SceneTree][DragSession] a right press during the session cancels it and pairs nothing") {
+	SessionFixture fx;
+
+	fx.press();
+	CHECK(fx.cross_threshold());
+
+	Input::get_singleton()->parse_input_event(mouse_button(MouseButton::RIGHT, fx.target_pos, MouseButtonMask::LEFT | MouseButtonMask::RIGHT, true));
+	MessageQueue::get_singleton()->flush();
+	CHECK_FALSE(fx.root->gui_is_dragging());
+	CHECK_FALSE(fx.root->gui_is_drag_successful());
+	CHECK(fx.target->drop_count == 0);
+
+	fx.release(Point2(1400, 300)); // the stale left release reaches the ordinary lane: nothing is live
+	CHECK(fx.target->drop_count == 0);
+}
+
+TEST_CASE("[Kesh][SceneTree][DragSession] Escape retires the session without a Game seated, as the key door hears") {
+	SessionFixture fx;
+
+	fx.press();
+	CHECK(fx.cross_threshold());
+
+	Input::get_singleton()->parse_input_event(key_event(Key::ESCAPE)); // the parse path resolves the key to ui_cancel, as real hardware does
+	MessageQueue::get_singleton()->flush();
+	CHECK_FALSE(fx.root->gui_is_dragging());
+	CHECK_FALSE(fx.root->gui_is_drag_successful()); // the cancel is not a drop
+	CHECK(fx.target->drop_count == 0);
+	CHECK(fx.source->end_count == 1);
+}
+
+TEST_CASE("[Kesh][SceneTree][DragSession] a begin over a live session retires the previous one cancelled") {
+	SessionFixture fx;
+
+	fx.press();
+	CHECK(fx.cross_threshold());
+	const Variant first_payload = Input::get_singleton()->get_drag_repository().get_payload();
+
+	Control *second = memnew(Control);
+	second->set_name(SNAME("KeshForceSource"));
+	fx.root->add_child(second);
+	MessageQueue::get_singleton()->flush();
+
+	second->force_drag(Variant(SNAME("Second Payload")), nullptr); // the scripted door begins over the live session
+	MessageQueue::get_singleton()->flush();
+
+	KeshDragRepository &session = Input::get_singleton()->get_drag_repository();
+	CHECK(session.is_active());
+	CHECK(StringName(session.get_payload()) == SNAME("Second Payload"));
+	CHECK(StringName(first_payload) == fx.source->payload); // the copy taken before the replace is the first session's own payload
+	CHECK(fx.source->end_count == 1); // the replaced session walked its DRAG_END before the new begin
+	CHECK(fx.root->gui_is_drag_successful() == false);
+
+	fx.root->gui_cancel_drag();
+	MessageQueue::get_singleton()->flush();
+	CHECK_FALSE(fx.root->gui_is_dragging());
+	memdelete(second);
+}
+
+TEST_CASE("[Kesh][SceneTree][DragSession] every tower answers the engine-wide session truth") {
+	SessionFixture fx;
+
+	SubViewport *other = memnew(SubViewport);
+	fx.root->add_child(other);
+	MessageQueue::get_singleton()->flush();
+	CHECK_FALSE(other->gui_is_dragging());
+
+	fx.press();
+	CHECK(fx.cross_threshold());
+	CHECK(other->gui_is_dragging()); // one session, spoken identically by every tower
+	CHECK(StringName(other->gui_get_drag_data()) == fx.source->payload);
+
+	fx.root->gui_cancel_drag();
+	MessageQueue::get_singleton()->flush();
+	CHECK_FALSE(other->gui_is_dragging());
+	memdelete(other);
+}
+
+TEST_CASE("[Kesh][SceneTree][DragSession] the description rides the session and retires with it") {
+	SessionFixture fx;
+
+	fx.press();
+	CHECK(fx.cross_threshold());
+
+	Input::get_singleton()->get_drag_repository().set_description("carrying the witness");
+	CHECK(fx.root->gui_get_drag_description() == "carrying the witness");
+
+	fx.release(Point2(1400, 300));
+	CHECK(Input::get_singleton()->get_drag_repository().get_description().is_empty()); // retire carries the description out: no ghost text survives the session
+	CHECK(fx.root->gui_get_drag_description() == RTR("Drag-and-drop data")); // the accessor's default stays between sessions, per the upstream read
+}
+
+} // namespace TestKeshDragSession

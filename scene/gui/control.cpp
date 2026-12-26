@@ -2672,6 +2672,10 @@ void Control::accept_event() {
 void Control::use() {
 	ERR_MAIN_THREAD_GUARD;
 
+	if (Viewport *vp = get_viewport()) {
+		vp->reset_input_handled(); // the pulse is its own event: the door answers on fresh handling truth, not the last event's mark
+	}
+
 	Ref<InputEventAction> press;
 	press.instantiate();
 	press->set_action(KeshStandardAction::use());
@@ -2899,7 +2903,7 @@ void Control::force_drag(const Variant &p_data, Control *p_control) {
 
 	Viewport *vp = get_viewport();
 
-	vp->_gui_force_drag_start();
+	// CODE REMOVED: vp->_gui_force_drag_start() - begin is single-step on the drag session repository.
 	vp->_gui_force_drag(this, p_data, p_control);
 }
 
@@ -2909,7 +2913,7 @@ void Control::accessibility_drag() {
 
 	Viewport *vp = get_viewport();
 
-	vp->_gui_force_drag_start();
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag session] #InputDrag - BEGIN: the payload is probed before the session opens - no payload means no begin ever happened, retiring the start/cancel rollback
 	Variant dnd_data = get_drag_data(Vector2(Math::INF, Math::INF));
 	if (dnd_data.get_type() != Variant::NIL) {
 		Window *w = Window::get_from_id(get_window()->get_window_id());
@@ -2918,9 +2922,8 @@ void Control::accessibility_drag() {
 		}
 		vp->_gui_force_drag(this, dnd_data, nullptr);
 		queue_accessibility_update();
-	} else {
-		vp->_gui_force_drag_cancel();
 	}
+// @KESH_CHANGE - END
 }
 
 void Control::accessibility_drop() {

@@ -401,6 +401,9 @@ static const _BuiltinActionDisplayName _builtin_action_display_names[] = {
 	{ "ui_focus_mode",                                 TTRC("Toggle Tab Focus Mode") },
 	{ "ui_undo",                                       TTRC("Undo") },
 	{ "ui_redo",                                       TTRC("Redo") },
+// @KESH_CHANGE [IMPROVEMENT] [Feature: drag session] #InputDrag - BEGIN: the drag verb joins the built-in ui_* family
+	{ "ui_drag",                                       TTRC("Drag") },
+// @KESH_CHANGE - END
 	{ "ui_text_completion_query",                      TTRC("Completion Query") },
 	{ "ui_text_newline",                               TTRC("New Line") },
 	{ "ui_text_newline_blank",                         TTRC("New Blank Line") },
@@ -580,6 +583,11 @@ const HashMap<String, List<Ref<InputEvent>>> &InputMap::get_builtins() {
 	inputs.push_back(InputEventKey::create_reference(Key::Z | KeyModifierMask::CMD_OR_CTRL | KeyModifierMask::SHIFT));
 	inputs.push_back(InputEventKey::create_reference(Key::Y | KeyModifierMask::CMD_OR_CTRL));
 	default_builtin_cache.insert("ui_redo", inputs);
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: drag session] #InputDrag - BEGIN: the drag verb ships with no physical binding - the gesture law drives it, and a Player or project may bind the name to own its trigger
+	inputs = List<Ref<InputEvent>>();
+	default_builtin_cache.insert("ui_drag", inputs);
+// @KESH_CHANGE - END
 
 	// ///// UI Text Input Shortcuts /////
 	inputs = List<Ref<InputEvent>>();
