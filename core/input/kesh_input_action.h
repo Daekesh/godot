@@ -28,7 +28,7 @@ public:
 	Filter get_filter() const;
 	void set_filter(Filter p_filter);
 
-	// The declared value range of an Axis answer (R24). UNSIGNED keeps the presence
+	// The declared value range of an Axis answer. UNSIGNED keeps the presence
 	// law: press may activate, release may deactivate, never the reverse, and
 	// negative Multipliers against it are refused at validation. SIGNED derives
 	// activation from the composed value (a zero sum deactivates unless the flag below says otherwise).

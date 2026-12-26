@@ -123,7 +123,7 @@ protected:
 public:
 	static inline const int PAGE_DIVISOR = 8;
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the scrollbar answers raw mouse through the responders; its hold answers the exclusive-arrival cancel (Phase C, spec input-mouse MR8)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the scrollbar answers raw mouse through the responders; its hold answers the exclusive-arrival cancel
 	virtual bool on_event(const Ref<InputEventMouseButton> &p_event) override;
 	virtual bool on_motion(const Ref<InputEventMouseMotion> &p_motion) override;
 	void cancel_hold() override;

@@ -30,7 +30,7 @@
 
 #pragma once
 
-// @KESH_CHANGE [DIVERGENCE] #ConsumerLedger - BEGIN: the Consumer interface header - Control is an implementer family (R7), and Control.cpp answers the verb bodies; the verb mirrors hold Refs of the two Action types, so their complete types come along
+// @KESH_CHANGE [DIVERGENCE] #ConsumerLedger - BEGIN: the Consumer interface header - Control is an implementer family, and Control.cpp answers the verb bodies; the verb mirrors hold Refs of the two Action types, so their complete types come along
 #include "core/input/kesh_action_context.h"
 #include "core/input/kesh_action_event.h"
 #include "core/input/kesh_input_consumer.h"
@@ -47,7 +47,7 @@ class ThemeOwner;
 class Viewport;
 struct Transform2D;
 
-// @KESH_CHANGE [DIVERGENCE] #ConsumerLedger - BEGIN: Control implements the Consumer interface - the interface side of every widget (R7). Widgets are implementers, not seats: the Focus Path asks propagate_input, and a widget rides an activation record only by registering itself
+// @KESH_CHANGE [DIVERGENCE] #ConsumerLedger - BEGIN: Control implements the Consumer interface - the interface side of every widget. Widgets are implementers, not seats: the Focus Path asks propagate_input, and a widget rides an activation record only by registering itself
 class Control : public CanvasItem, public KeshInputConsumer {
 // @KESH_CHANGE - END
 	GDCLASS(Control, CanvasItem);
@@ -115,7 +115,7 @@ public:
 		MOUSE_BEHAVIOR_ENABLED,
 	};
 
-// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: widget-intent verb family, spoken whole by scripts; DOUBLE/TRIPLE_USE ship untriggerable (MR6/MR21)
+// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: widget-intent verb family, spoken whole by scripts; DOUBLE/TRIPLE_USE ship untriggerable
 	enum KeshWidgetIntent {
 		INTENT_USE,
 		INTENT_DOUBLE_USE,
@@ -746,12 +746,12 @@ public:
 	// Input events.
 
 	virtual void gui_input(const Ref<InputEvent> &p_event);
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: raw-mouse responder family - the mouse lane asks covering candidates door-first then these; the bool answer IS the consumption (owner rulings 2026-12-22/23); siloed classes react here instead of gui_input
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: raw-mouse responder family - the mouse lane asks covering candidates door-first then these; the bool answer IS the consumption; siloed classes react here instead of gui_input
 	virtual bool on_event(const Ref<InputEventMouseButton> &p_event);
 	virtual bool on_motion(const Ref<InputEventMouseMotion> &p_motion);
 // @KESH_CHANGE - END
 	void accept_event();
-// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: scripted Use: addresses this control's own door; focus and Use stay separate (MR12/OQ7)
+// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: scripted Use: addresses this control's own door; focus and Use stay separate
 	void use();
 // @KESH_CHANGE - END
 
@@ -797,7 +797,7 @@ public:
 	void grab_click_focus();
 	void release_focus();
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the class-side reaction when an exclusive-window boundary revokes this control's mouse pairing (owner ruling 2026-12-24, spec input-mouse MR15)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the class-side reaction when an exclusive-window boundary revokes this control's mouse pairing
 	virtual void cancel_hold() {} // an exclusive window arrived while this control held a press: the pairing dies as a release outside, so the class ends it with no activation
 // @KESH_CHANGE - END
 
@@ -970,7 +970,7 @@ VARIANT_ENUM_CAST(Control::Anchor);
 VARIANT_ENUM_CAST(Control::LayoutMode);
 VARIANT_ENUM_CAST(Control::LayoutDirection);
 VARIANT_ENUM_CAST(Control::TextDirection);
-// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: type info so the widget-intent verb family binds whole to scripts (MR6/MR18/MR21)
+// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: type info so the widget-intent verb family binds whole to scripts
 VARIANT_ENUM_CAST(Control::KeshWidgetIntent);
 // @KESH_CHANGE - END
 

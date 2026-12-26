@@ -246,12 +246,12 @@ int FoldableContainer::get_title_bar_control_count() const {
 	return title_controls.size();
 }
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the raw-mouse reactions moved to the on_event/on_motion silos (the answer is the consumption, spec input-mouse MR5/MR15 via MR8); the door keeps the Use/Commit verbs; the title-bar hold never exists - the toggle lands on press (Phase C, owner ruling 2026-12-24)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the raw-mouse reactions moved to the on_event/on_motion silos (the answer is the consumption); the door keeps the Use/Commit verbs; the title-bar hold never exists - the toggle lands on press
 // CODE REMOVED: the title hover motion and the title-bar left click from gui_input - they answer through FoldableContainer::on_motion/on_event now.
 void FoldableContainer::gui_input(const Ref<InputEvent> &p_event) {
 	ERR_FAIL_COND(p_event.is_null());
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: upstream ui_accept retires into the Use/Commit pair (spec input-mouse MR20); press-edge policy unchanged
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: upstream ui_accept retires into the Use/Commit pair; press-edge policy unchanged
 	if (p_event->is_action_pressed(SNAME("ui_use"), false, true) || p_event->is_action_pressed(SNAME("ui_commit"), false, true)) {
 // @KESH_CHANGE - END
 		const bool previously_folded = folded;
@@ -266,7 +266,7 @@ void FoldableContainer::gui_input(const Ref<InputEvent> &p_event) {
 }
 // @KESH_CHANGE - END
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: responder silos (Phase C, spec input-mouse MR8): the title bar owns its left click by answer; hover only repaints, so its motion walks on
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: responder silos: the title bar owns its left click by answer; hover only repaints, so its motion walks on
 bool FoldableContainer::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
 	if (_get_title_rect().has_point(p_motion->get_position())) {
 		if (!is_hovering) {
@@ -293,7 +293,7 @@ bool FoldableContainer::on_event(const Ref<InputEventMouseButton> &p_event) {
 	}
 
 	// A LEFT release is the tail of the gesture the pairing brought here, so the panel answers it (BaseButton's both-edges law).
-	// A press the title bar does not speak walks on (MR15).
+	// A press the title bar does not speak walks on.
 	return !p_event->is_pressed() && p_event->get_button_index() == MouseButton::LEFT;
 }
 // @KESH_CHANGE - END

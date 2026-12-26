@@ -236,7 +236,7 @@ struct GodotTestCaseListener : public doctest::IReporter {
 
 			memnew(SceneTree);
 			SceneTree::get_singleton()->initialize();
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the test tree boots in game role so the suite exercises the routed towers (owner ruling 2026-12-22); this flip comes out when editor support joins the lanes and that suite's errors are fixed
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the test tree boots in game role so the suite exercises the routed towers; this flip comes out when editor support joins the lanes and that suite's errors are fixed
 			SceneTree::get_singleton()->set_is_game_tree(true);
 // @KESH_CHANGE - END
 			if (!DisplayServer::get_singleton()->has_feature(DisplayServerEnums::FEATURE_SUBWINDOWS)) {

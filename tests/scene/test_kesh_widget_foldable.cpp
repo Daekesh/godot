@@ -14,7 +14,7 @@ TEST_FORCE_LINK(test_kesh_widget_foldable)
 
 namespace TestKeshWidgetFoldable {
 
-// Phase C widget loop, FoldableContainer (owner ruling 2026-12-24): the title bar owns its click through the
+// Widget loop, FoldableContainer: the title bar owns its click through the
 // responder (the answer is the consumption), Use/Commit answer at the door (accept marks it), hover motion
 // repaints without consuming, and a click the title does not speak walks on.
 
@@ -82,7 +82,7 @@ TEST_CASE("[Kesh][SceneTree][WidgetFoldable] a body click is not the container's
 	FoldableContainer *fc = make_panel(root);
 
 	const Point2 body = fc->get_position() + Point2(60, 60); // below the title strip, inside the panel
-	CHECK_FALSE(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, body, true), root)); // the title speaks no body click (MR15)
+	CHECK_FALSE(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, body, true), root)); // the title speaks no body click
 	CHECK_FALSE(fc->is_folded());
 	Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, body, false), root);
 
@@ -101,7 +101,7 @@ TEST_CASE("[Kesh][SceneTree][WidgetFoldable] Use folds at the door and hover tru
 	root->push_input(mouse_motion(fc->get_position() + Point2(60, 4)), true); // the cursor arrives over the title: lane hover truth
 	SIGNAL_CHECK("mouse_entered", { {} });
 
-	CHECK(Input::get_singleton()->dispatch_routing_pass(key(Key::ENTER, true), root)); // the door answered and marked it (MR14)
+	CHECK(Input::get_singleton()->dispatch_routing_pass(key(Key::ENTER, true), root)); // the door answered and marked it
 	SIGNAL_CHECK("folding_changed", { { true } });
 	Input::get_singleton()->dispatch_routing_pass(key(Key::ENTER, false), root);
 

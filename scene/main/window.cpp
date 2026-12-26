@@ -636,7 +636,7 @@ bool Window::is_popup() const {
 	return (get_flag(Window::FLAG_POPUP) && get_flag(Window::FLAG_NO_FOCUS)) || get_flag(Window::FLAG_MOUSE_PASSTHROUGH);
 }
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the pointer-outside notification verb (spec input-mouse MR15)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the pointer-outside notification verb
 bool Window::on_click_outside(const Ref<InputEventMouseButton> &p_click) {
 	return false; // the base window declines: outside clicks pass on unless a class takes them (Popup closes, AcceptDialog holds)
 }
@@ -1000,7 +1000,7 @@ void Window::update_mouse_cursor_state() {
 	ERR_MAIN_THREAD_GUARD;
 	// Update states based on mouse cursor position.
 	// This includes updated mouse_enter or mouse_exit signals or the current mouse cursor shape.
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the cited monolith was rip-removed; the comment names today's real setters (owner ruling 2026-12-22)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: upstream's comment named its removed dispatch monolith; this names today's real setters
 	// Hover coverage is kept by Viewport::_update_mouse_over, which now also
 	// resolves the cursor shape (Viewport::_update_mouse_cursor_shape). To
 	// instantly see the changes in the viewport, we need to trigger a mouse motion event.
@@ -1010,7 +1010,7 @@ void Window::update_mouse_cursor_state() {
 	Vector2 pos = get_mouse_position();
 	mm.instantiate();
 	mm->set_position(pos);
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the synthetic motion's global is the display screen (spec input-mouse MR25): the canvas-inverse stamp lied on positioned and embedded towers
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the synthetic motion's global is the display screen: the canvas-inverse stamp lied on positioned and embedded towers
 // CODE REMOVED: Transform2D xform = get_global_canvas_transform().affine_inverse(); - and its use as the global stamp
 	mm->set_global_position(xform_position_viewport_to_screen(pos));
 // @KESH_CHANGE - END
@@ -1284,7 +1284,7 @@ void Window::set_exclusive(bool p_exclusive) {
 
 	exclusive = p_exclusive;
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: an embedded window becoming exclusive cancels the live state behind it, as a fresh exclusive arrival does (owner ruling 2026-12-24, spec input-mouse MR15)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: an embedded window becoming exclusive cancels the live state behind it, as a fresh exclusive arrival does
 	if (exclusive && embedder) {
 		embedder->_exclusive_opened(this);
 	}
@@ -2083,7 +2083,7 @@ void Window::_window_input(const Ref<InputEvent> &p_ev) {
 
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: game events carry device-instance ids from arrival onward
 	if (is_game_viewport()) {
-		// The role gate (D2): only game-role trees stamp; the editor's tree
+		// The role gate: only game-role trees stamp; the editor's tree
 		// never carries the flag, so editor windows keep raw device ids.
 		Input::get_singleton()->stamp_game_device(p_ev);
 	}
@@ -2106,7 +2106,7 @@ void Window::_window_input(const Ref<InputEvent> &p_ev) {
 	// filters out internal events.
 	_input_from_window(p_ev);
 
-// CODE REMOVED: the early central-pass call - the push gate below (Viewport::push_input's head-of-chain rule) is the pass's one door per OS event; with both doors every OS event opened two passes, and the mouse lane's pairing re-elected on its own first-run writes (owner ruling 2026-12-23)
+// CODE REMOVED: the early central-pass call - the push gate below (Viewport::push_input's head-of-chain rule) is the pass's one door per OS event; with both doors every OS event opened two passes, and the mouse lane's pairing re-elected on its own first-run writes
 
 	if (p_ev->get_device() != InputEvent::DEVICE_ID_INTERNAL && is_inside_tree()) {
 		emit_signal(SceneStringName(window_input), p_ev);
@@ -2128,17 +2128,17 @@ void Window::_window_input(const Ref<InputEvent> &p_ev) {
 	}
 }
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the script door - the Window forwards to the central pass (the dispatch roster retired at round #7 T6: Fan-Out is out of input, R49; the chain and the sweep own every landing)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the script door - the Window forwards to the central pass (the dispatch roster retired: Fan-Out is out of input; the chain and the sweep own every landing)
 bool Window::dispatch_input(const Ref<InputEvent> &p_event) {
 	ERR_MAIN_THREAD_GUARD_V(false);
 	Ref<InputEvent> injected = p_event;
 	if (injected.is_valid()) {
-		injected = p_event->duplicate(); // R21: the script door stamps its OWN pass; the caller's object - possibly a captured OS event - keeps answering the device
+		injected = p_event->duplicate(); // the script door stamps its OWN pass; the caller's object - possibly a captured OS event - keeps answering the device
 		injected->set_from_device(false);
 	}
 
 	// The script door is the spec's arrival point: the Window forwards to the
-	// central pass with self-reference and returns its answer (R49) - the
+	// central pass with self-reference and returns its answer - the
 	// roster's carried members hear nothing here any more; the chain does.
 	return Input::get_singleton()->dispatch_routing_pass(injected, this);
 }
@@ -3802,7 +3802,7 @@ void Window::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "theme", PROPERTY_HINT_RESOURCE_TYPE, Theme::get_class_static()), "set_theme", "get_theme");
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "theme_type_variation", PROPERTY_HINT_ENUM_SUGGESTION), "set_theme_type_variation", "get_theme_type_variation");
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the script door onto Central Dispatch (the roster surface retired at round #7 T6)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the script door onto Central Dispatch (the roster surface retired)
 	ClassDB::bind_method(D_METHOD("dispatch_input", "event"), &Window::dispatch_input);
 // @KESH_CHANGE - END
 

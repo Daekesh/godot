@@ -14,9 +14,9 @@ TEST_FORCE_LINK(test_kesh_widget_menu_bar)
 
 namespace TestKeshWidgetMenuBar {
 
-// Phase C widget loop, MenuBar (owner ruling 2026-12-24): a press on a title opens that menu and answers, the
+// Widget loop, MenuBar: a press on a title opens that menu and answers, the
 // release is the gesture's tail, hover tracking repaints without consuming, and a press between the titles
-// walks on behind the bar (MR15).
+// walks on behind the bar.
 
 static Ref<InputEventMouseButton> mouse_button(MouseButton p_button, const Point2 &p_at, bool p_pressed) {
 	Ref<InputEventMouseButton> ev;
@@ -80,7 +80,7 @@ TEST_CASE("[Kesh][SceneTree][WidgetMenuBar] a press between the titles walks on 
 
 	Input *in = Input::get_singleton();
 	const Point2 empty_face(290, 12); // past the one title, on the bar's own dead face
-	CHECK_FALSE(in->dispatch_routing_pass(mouse_button(MouseButton::LEFT, empty_face, true), root)); // MR15: a press the bar does not speak is nobody's click
+	CHECK_FALSE(in->dispatch_routing_pass(mouse_button(MouseButton::LEFT, empty_face, true), root)); // a press the bar does not speak is nobody's click
 	in->dispatch_routing_pass(mouse_button(MouseButton::LEFT, empty_face, false), root);
 
 	root->remove_child(bar);
@@ -95,7 +95,7 @@ TEST_CASE("[Kesh][SceneTree][WidgetMenuBar] hover tracking consumes nothing") {
 	root->add_child(bar);
 	MessageQueue::get_singleton()->flush();
 
-	CHECK_FALSE(Input::get_singleton()->dispatch_routing_pass(mouse_motion(Point2(10, 12)), root)); // the bar repaints its selection: motion is not consumption (MR15)
+	CHECK_FALSE(Input::get_singleton()->dispatch_routing_pass(mouse_motion(Point2(10, 12)), root)); // the bar repaints its selection: motion is not consumption
 
 	root->remove_child(bar);
 	memdelete(bar);

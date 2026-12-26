@@ -36,7 +36,7 @@ STATIC_ASSERT_INCOMPLETE_TYPE(class, RenderingServer);
 #include "core/config/engine.h"
 #include "core/config/project_settings.h"
 #include "core/input/input_map.h"
-// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: scripted Use speaks the shared standard-action name (spec input-mouse MR18); #ConsumerLedger adds the activation-record type the verb bodies hold
+// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: scripted Use speaks the shared standard-action name; #ConsumerLedger adds the activation-record type the verb bodies hold
 #include "core/input/kesh_action_context.h"
 #include "core/input/kesh_action_event.h"
 // @KESH_CHANGE - END
@@ -2341,7 +2341,7 @@ void Control::_size_changed() {
 
 	if (is_inside_tree()) {
 		if (approx_pos_changed || approx_size_changed) {
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: a committed rect change drops the viewport's cached pick, so a layout flush can never leave a parked cursor's pick answering from retired geometry (spec input-mouse MR2)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: a committed rect change drops the viewport's cached pick, so a layout flush can never leave a parked cursor's pick answering from retired geometry
 			Viewport *vp = get_viewport();
 			if (vp != nullptr) {
 				vp->gui_invalidate_pick_cache();
@@ -2668,7 +2668,7 @@ void Control::accept_event() {
 	}
 }
 
-// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: scripted Use: the EMULATION stamp keeps the origin readable beside raw and routed events (MR12/OQ7)
+// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: scripted Use: the EMULATION stamp keeps the origin readable beside raw and routed events
 void Control::use() {
 	ERR_MAIN_THREAD_GUARD;
 
@@ -5002,7 +5002,7 @@ void Control::_notification(int p_notification) {
 	}
 }
 
-// @KESH_CHANGE [DIVERGENCE] #ConsumerLedger - BEGIN: the Consumer verbs answer Control's own mirrors; scripts that leave one silent default to false (R7: implementation beneath, no call site rewired here)
+// @KESH_CHANGE [DIVERGENCE] #ConsumerLedger - BEGIN: the Consumer verbs answer Control's own mirrors; scripts that leave one silent default to false (implementation beneath, no call site rewired here)
 bool Control::consume_raw(const Ref<InputEvent> &p_event, Window *p_window)
 {
 	bool handled = false;
@@ -5111,7 +5111,7 @@ void Control::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("has_focus", "ignore_hidden_focus"), &Control::has_focus, DEFVAL(false));
 	ClassDB::bind_method(D_METHOD("grab_focus", "hide_focus"), &Control::grab_focus, DEFVAL(false));
 	ClassDB::bind_method(D_METHOD("release_focus"), &Control::release_focus);
-// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: scripted Use, the sibling call to release_focus (spec input-mouse MR12/OQ7)
+// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: scripted Use, the sibling call to release_focus
 	ClassDB::bind_method(D_METHOD("use"), &Control::use);
 // @KESH_CHANGE - END
 	ClassDB::bind_method(D_METHOD("find_prev_valid_focus"), &Control::find_prev_valid_focus);
@@ -5430,7 +5430,7 @@ void Control::_bind_methods() {
 	BIND_ENUM_CONSTANT(MOUSE_BEHAVIOR_INHERITED);
 	BIND_ENUM_CONSTANT(MOUSE_BEHAVIOR_DISABLED);
 	BIND_ENUM_CONSTANT(MOUSE_BEHAVIOR_ENABLED);
-// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: the intent verb family exposed whole, COUNT included; scripts never speak literals (MR6/MR18/MR21)
+// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: the intent verb family exposed whole, COUNT included; scripts never speak literals
 	BIND_ENUM_CONSTANT(INTENT_USE);
 	BIND_ENUM_CONSTANT(INTENT_DOUBLE_USE);
 	BIND_ENUM_CONSTANT(INTENT_TRIPLE_USE);
@@ -5577,7 +5577,7 @@ void Control::_bind_methods() {
 
 	GDVIRTUAL_BIND(_gui_input, "event");
 
-// @KESH_CHANGE [DIVERGENCE] #ConsumerLedger - BEGIN: the Consumer verbs and mirrors bind here so Control-derived scripts override them (R7)
+// @KESH_CHANGE [DIVERGENCE] #ConsumerLedger - BEGIN: the Consumer verbs and mirrors bind here so Control-derived scripts override them
 	ClassDB::bind_method(D_METHOD("consume_raw", "event", "window"), &Control::consume_raw);
 	ClassDB::bind_method(D_METHOD("consume_input", "event"), &Control::consume_input);
 	ClassDB::bind_method(D_METHOD("consume_action", "action_event", "context"), &Control::consume_action);

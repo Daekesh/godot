@@ -36,7 +36,7 @@
 #include "scene/theme/theme_db.h"
 #include "servers/display/accessibility_server.h"
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the raw-mouse reactions moved to the on_event/on_motion silos (the answer is the consumption, spec input-mouse MR5/MR15 via MR8); the door keeps the nav/Use verbs - which now mark their answer - and the touch release (Phase C, owner ruling 2026-12-24)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the raw-mouse reactions moved to the on_event/on_motion silos (the answer is the consumption); the door keeps the nav/Use verbs - which now mark their answer - and the touch release
 // CODE REMOVED: the hover-motion and the left/right click open-popup blocks from gui_input - they answer through MenuBar::on_motion/on_event now.
 void MenuBar::gui_input(const Ref<InputEvent> &p_event) {
 	ERR_FAIL_COND(p_event.is_null());
@@ -66,7 +66,7 @@ void MenuBar::gui_input(const Ref<InputEvent> &p_event) {
 				get_menu_popup(active_menu)->hide();
 			}
 			_open_popup(selected_menu, true);
-			accept_event(); // the bar moved its selection: the answer is the consumption (MR14)
+			accept_event(); // the bar moved its selection: the answer is the consumption
 		}
 		return;
 	} else if (p_event->is_action("ui_right", true) && p_event->is_pressed()) {
@@ -89,10 +89,10 @@ void MenuBar::gui_input(const Ref<InputEvent> &p_event) {
 				get_menu_popup(active_menu)->hide();
 			}
 			_open_popup(selected_menu, true);
-			accept_event(); // the bar moved its selection: the answer is the consumption (MR14)
+			accept_event(); // the bar moved its selection: the answer is the consumption
 		}
 		return;
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: upstream ui_accept retires into the Use/Commit pair (spec input-mouse MR20); edge policy unchanged
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: upstream ui_accept retires into the Use/Commit pair; edge policy unchanged
 	} else if ((p_event->is_action("ui_use", true) || p_event->is_action("ui_commit", true)) && p_event->is_pressed()) {
 // @KESH_CHANGE - END
 		if (focused_menu == -1) {
@@ -103,7 +103,7 @@ void MenuBar::gui_input(const Ref<InputEvent> &p_event) {
 			get_menu_popup(active_menu)->hide();
 		}
 		_open_popup(selected_menu, true);
-		accept_event(); // the bar opened its menu: the answer is the consumption (MR14)
+		accept_event(); // the bar opened its menu: the answer is the consumption
 	}
 
 	Ref<InputEventScreenTouch> touch = p_event;
@@ -118,7 +118,7 @@ void MenuBar::gui_input(const Ref<InputEvent> &p_event) {
 }
 // @KESH_CHANGE - END
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: responder silos (Phase C, spec input-mouse MR8): a click on a menu title opens its popup and is consumed by answer; hover tracking repaints without consuming
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: responder silos: a click on a menu title opens its popup and is consumed by answer; hover tracking repaints without consuming
 bool MenuBar::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
 	if (is_native_menu()) {
 		return false; // Handled by OS.
@@ -134,7 +134,7 @@ bool MenuBar::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
 		queue_redraw();
 	}
 
-	return false; // hover tracking repaints: it consumes nothing (MR15)
+	return false; // hover tracking repaints: it consumes nothing
 }
 
 bool MenuBar::on_event(const Ref<InputEventMouseButton> &p_event) {
@@ -156,7 +156,7 @@ bool MenuBar::on_event(const Ref<InputEventMouseButton> &p_event) {
 	}
 
 	// A release is the tail of the gesture the pairing brought here (BaseButton's both-edges law). Everything else -
-	// a press between or below the titles - walks on behind the bar (MR15).
+	// a press between or below the titles - walks on behind the bar.
 	return !p_event->is_pressed() && (p_event->get_button_index() == MouseButton::LEFT || p_event->get_button_index() == MouseButton::RIGHT);
 }
 // @KESH_CHANGE - END

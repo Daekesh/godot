@@ -45,7 +45,7 @@
 #include "core/os/os.h"
 #include "core/string/ustring.h"
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #D4 - BEGIN: the event-side D4 lane - a query made through a routed member or an open pass resolves against that Player for REGISTERED Actions (R5: a GAME-only Action never answers the GUI path); the InputMap still answers every other caller, and answers unregistered names even under a live context (the index-0 ui_* rows are not in the Player's binding table: MR14)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #D4 - BEGIN: the event-side mid-pass lane - a query made through a routed member or an open pass resolves against that Player for REGISTERED Actions (a GAME-only Action never answers the GUI path); the InputMap still answers every other caller, and answers unregistered names even under a live context (the index-0 ui_* rows are not in the Player's binding table)
 namespace InputEventKeshPrivate {
 
 KeshPlayer *query_player_for(const InputEvent *p_event) { // the routing member first, then the open pass's Player
@@ -55,7 +55,7 @@ KeshPlayer *query_player_for(const InputEvent *p_event) { // the routing member 
 	return Input::get_singleton() != nullptr ? Input::get_singleton()->get_query_player() : nullptr;
 }
 
-bool ui_eligible(const StringName &p_action) { // R5: a GAME-only Action never answers on the GUI path
+bool ui_eligible(const StringName &p_action) { // a GAME-only Action never answers on the GUI path
 	if (Input::get_singleton() == nullptr) {
 		return true;
 	}
@@ -63,14 +63,14 @@ bool ui_eligible(const StringName &p_action) { // R5: a GAME-only Action never a
 	return asset.is_null() || asset->get_filter() != KeshInputAction::Filter::GAME;
 }
 
-bool ctx_answers_name(KeshPlayer *p_ctx, const StringName &p_action) { // the Player lane answers the names it can speak: registered in the global registry or held by its own binding table. The index-0 ui_* rows are neither, and the InputMap must answer them even under a live context - a pinned release would otherwise answer its own Use gate false (MR14)
+bool ctx_answers_name(KeshPlayer *p_ctx, const StringName &p_action) { // the Player lane answers the names it can speak: registered in the global registry or held by its own binding table. The index-0 ui_* rows are neither, and the InputMap must answer them even under a live context - a pinned release would otherwise answer its own Use gate false
 	if (Input::get_singleton() != nullptr && Input::get_singleton()->get_action_registry().find_action(p_action).is_valid()) {
 		return true;
 	}
 	return p_ctx->knows_action(p_action);
 }
 
-double lane_magnitude(KeshPlayer *p_player, const StringName &p_action) { // RAW per R23: never normalized; the pair of strength reads shares it
+double lane_magnitude(KeshPlayer *p_player, const StringName &p_action) { // RAW: never normalized; the pair of strength reads shares it
 	const KeshActionState *state = p_player->find_action_state(p_action);
 	if (state == nullptr) {
 		return 0.0;
@@ -210,7 +210,7 @@ void InputEvent::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("is_released"), &InputEvent::is_released);
 	ClassDB::bind_method(D_METHOD("is_echo"), &InputEvent::is_echo);
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: R21 provenance eye and the pump's repeat eye - read-only from scripts by design: no setter is ever bound
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the provenance eye and the pump's repeat eye - read-only from scripts by design: no setter is ever bound
 	ClassDB::bind_method(D_METHOD("is_from_device"), &InputEvent::is_from_device);
 	ClassDB::bind_method(D_METHOD("is_repeat"), &InputEvent::is_pump_repeat);
 // @KESH_CHANGE - END

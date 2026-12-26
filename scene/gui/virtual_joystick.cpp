@@ -35,7 +35,7 @@
 #include "core/object/class_db.h"
 #include "scene/theme/theme_db.h"
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the mouse button and motion bodies moved to the on_event/on_motion silos; the touch and screen-drag legs stay at the door, where the lane delivers them (Phase C, spec input-mouse MR8)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the mouse button and motion bodies moved to the on_event/on_motion silos; the touch and screen-drag legs stay at the door, where the lane delivers them
 void VirtualJoystick::gui_input(const Ref<InputEvent> &p_event) {
 	if (p_event->get_device() == InputEvent::DEVICE_ID_EMULATION) {
 		return;
@@ -81,7 +81,7 @@ void VirtualJoystick::gui_input(const Ref<InputEvent> &p_event) {
 }
 // @KESH_CHANGE - END
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the responder silos (Phase C, spec input-mouse MR8/MR15): the base-rect law decides whether an arrival is the pad's answer, the tracking rides the capture stream, and the release through the pairing is the gesture tail - a stray release that never armed the pad no longer fires released at it, which the door could not refuse
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the responder silos: the base-rect law decides whether an arrival is the pad's answer, the tracking rides the capture stream, and the release through the pairing is the gesture tail - a stray release that never armed the pad no longer fires released at it, which the door could not refuse
 bool VirtualJoystick::on_event(const Ref<InputEventMouseButton> &p_event) {
 	if (p_event->get_device() == InputEvent::DEVICE_ID_EMULATION) {
 		return false;
@@ -99,7 +99,7 @@ bool VirtualJoystick::on_event(const Ref<InputEventMouseButton> &p_event) {
 		const Rect2 base_rect = Rect2(joystick_pos - Vector2(0.5, 0.5) * joystick_size, Vector2(joystick_size, joystick_size));
 		const bool mode_accepts = (joystick_mode == JOYSTICK_DYNAMIC || joystick_mode == JOYSTICK_FOLLOWING);
 		if (!mode_accepts && !(base_rect.has_point(p_event->get_position()) && joystick_mode == JOYSTICK_FIXED)) {
-			return false; // inside the control but off the base disk: a refusal, not an answer (MR15)
+			return false; // inside the control but off the base disk: a refusal, not an answer
 		}
 
 		if (mode_accepts) {

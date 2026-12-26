@@ -732,7 +732,7 @@ void ItemList::set_fixed_tag_icon_size(const Size2i &p_size) {
 	shape_changed = true;
 }
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the raw-mouse reactions moved to the on_event/on_motion silos (the answer is the consumption, spec input-mouse MR5/MR15 via MR8); the door keeps the key verbs and the pan gesture (Phase C, owner ruling 2026-12-24)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the raw-mouse reactions moved to the on_event/on_motion silos (the answer is the consumption); the door keeps the key verbs and the pan gesture
 // CODE REMOVED: the hover-motion, selection-press and wheel blocks from gui_input - they answer through ItemList::on_motion/on_event now.
 void ItemList::gui_input(const Ref<InputEvent> &p_event) {
 	ERR_FAIL_COND(p_event.is_null());
@@ -949,7 +949,7 @@ void ItemList::gui_input(const Ref<InputEvent> &p_event) {
 			}
 		} else if (p_event->is_action("ui_cancel", true)) {
 			if (!search_string.is_empty()) {
-				search_string = ""; // the typed search dies here: the list answered, and the answer is the consumption (MR14)
+				search_string = ""; // the typed search dies here: the list answered, and the answer is the consumption
 				accept_event();
 			}
 		// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: ui_select retires - its slot is ItemList's own Use answer in multi/toggle modes (select-vs-activate law); edge policy unchanged
@@ -965,9 +965,9 @@ void ItemList::gui_input(const Ref<InputEvent> &p_event) {
 					play_theme_sound(items[current].disabled ? theme_cache.item_selected_disabled_sound : theme_cache.item_selected_sound);
 					emit_signal(SNAME("multi_selected"), current, false);
 				}
-				accept_event(); // the list owns Use in multi/toggle modes even when the current item declines: the answer is the consumption (MR14)
+				accept_event(); // the list owns Use in multi/toggle modes even when the current item declines: the answer is the consumption
 			}
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: upstream ui_accept retires into the Use/Commit pair (spec input-mouse MR20); edge policy unchanged
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: upstream ui_accept retires into the Use/Commit pair; edge policy unchanged
 		} else if (p_event->is_action("ui_use", true) || p_event->is_action("ui_commit", true)) {
 // @KESH_CHANGE - END
 			search_string = ""; //any mousepress cancels
@@ -975,7 +975,7 @@ void ItemList::gui_input(const Ref<InputEvent> &p_event) {
 			if (current >= 0 && current < items.size() && !items[current].disabled) {
 				play_theme_sound(items[current].disabled ? theme_cache.item_selected_disabled_sound : theme_cache.item_selected_sound);
 				emit_signal(SNAME("item_activated"), current);
-				accept_event(); // the list activated its current item: the answer is the consumption (MR14)
+				accept_event(); // the list activated its current item: the answer is the consumption
 			}
 		} else {
 			Ref<InputEventKey> k = p_event;
@@ -1033,7 +1033,7 @@ void ItemList::gui_input(const Ref<InputEvent> &p_event) {
 }
 // @KESH_CHANGE - END
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: responder silos holding the moved mouse reactions (Phase C, spec input-mouse MR8): selection and the wheel answer here, the answer being the consumption; hover alone and the empty click walk on, and the deferred single-select hold answers the exclusive-arrival cancel
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: responder silos holding the moved mouse reactions: selection and the wheel answer here, the answer being the consumption; hover alone and the empty click walk on, and the deferred single-select hold answers the exclusive-arrival cancel
 bool ItemList::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
 	if (defer_select_single >= 0) {
 		defer_select_single = -1; // the list commits itself before the pointer moves on: the motion is its own to retire the hold
@@ -1173,7 +1173,7 @@ bool ItemList::on_event(const Ref<InputEventMouseButton> &p_event) {
 					}
 				}
 
-				return acted || !audio_only; // the list answered for its item (even a disabled one is the list's own click); a reselected, unselectable item declines (MR15)
+				return acted || !audio_only; // the list answered for its item (even a disabled one is the list's own click); a reselected, unselectable item declines
 			}
 		} else if (closest != -1) {
 			const bool click_code = p_event->get_button_index() == MouseButton::LEFT || p_event->get_button_index() == MouseButton::RIGHT;
@@ -1242,7 +1242,7 @@ bool ItemList::on_event(const Ref<InputEventMouseButton> &p_event) {
 	}
 
 	// A release is the tail of the gesture the pairing brought here, so the list answers it (BaseButton's both-edges law).
-	// Everything else - an empty-space click, a turn at the far end that moves nothing - walks on behind the list (MR15).
+	// Everything else - an empty-space click, a turn at the far end that moves nothing - walks on behind the list.
 	return !p_event->is_pressed() && (p_event->get_button_index() == MouseButton::LEFT || p_event->get_button_index() == MouseButton::RIGHT);
 }
 

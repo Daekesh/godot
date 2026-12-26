@@ -60,7 +60,7 @@ inline const StringName &input_bindings_changed() { return SNAME("input_bindings
 } // namespace KeshInputSignal
 // @KESH_CHANGE - END
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: forward declarations for the D4 query context the script poll mirrors route through (value layer S8d)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: forward declarations for the mid-pass query context the script poll mirrors route through
 class KeshPlayer;
 class KeshActionStateTransaction;
 // @KESH_CHANGE - END
@@ -69,11 +69,11 @@ class KeshActionStateTransaction;
 class Window;
 // @KESH_CHANGE - END
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the central sweep of one event pass (round #7, R50) - the seated-Player iteration with the device filter, its shared in-flight transaction and Action Events, and the one commit and sole discard the event's consume passes share
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the central sweep of one event pass - the seated-Player iteration with the device filter, its shared in-flight transaction and Action Events, and the one commit and sole discard the event's consume passes share
 struct KeshPassSweep {
-	KeshActionStateTransaction transaction; // the shared in-flight activations (D7): visible to every in-pass query, applied only at the commit
+	KeshActionStateTransaction transaction; // the shared in-flight activations: visible to every in-pass query, applied only at the commit
 	Vector<Ref<KeshActionEvent>> action_events; // every swept Player's, in seat order
-	bool committed = false;  // the one commit (D7): the sole commit point of the pass
+	bool committed = false;                // the sole commit point of the pass
 	bool discarded = false;  // the sole discard (the post-game barrier): those activations were never applied
 
 	void commit(uint64_t p_frame) {
@@ -300,9 +300,9 @@ private:
 	KeshDeviceRegistry device_registry;
 	KeshActionRegistry action_registry;
 	KeshInputBindings input_bindings;
-	KeshPlayer *query_player = nullptr;                      // D4 query context (S8d): set only while a consume pass resolves
+	KeshPlayer *query_player = nullptr;                      // mid-pass query context: set only while a consume pass resolves
 	KeshActionStateTransaction *query_transaction = nullptr; // the open pass's transaction: its provisional activations read active
-	KeshPassSweep *pass_sweep = nullptr; // the current event's central sweep results (round #7, R50): replaced at every pass head
+	KeshPassSweep *pass_sweep = nullptr; // the current event's central sweep results: replaced at every pass head
 	void on_joy_connection_changed(int p_idx, bool p_connected);
 // @KESH_CHANGE - END
 
@@ -492,7 +492,7 @@ public:
 	void restore_action_list_defaults(const Ref<KeshActionList> &p_list);
 // @KESH_CHANGE - END
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #ConsumerLedger - BEGIN: global hook doors (round #7, R51) - the script face of the binding layer's three hook seats; handle law: dropping the returned registration unseats the Consumer. The C++ doors take the bare interface; script eyes pass any Object through the resolver (#ConsumerLedger)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #ConsumerLedger - BEGIN: global hook doors - the script face of the binding layer's three hook seats; handle law: dropping the returned registration unseats the Consumer. The C++ doors take the bare interface; script eyes pass any Object through the resolver
 	Ref<KeshInputRegistration> add_pre_ui_hook(KeshInputConsumer *p_consumer, int p_priority);
 	Ref<KeshInputRegistration> add_post_ui_hook(KeshInputConsumer *p_consumer, int p_priority);
 	Ref<KeshInputRegistration> add_post_game_hook(KeshInputConsumer *p_consumer, int p_priority);
@@ -501,7 +501,7 @@ public:
 	Ref<KeshInputRegistration> script_add_post_game_hook(Object *p_object, int p_priority);
 // @KESH_CHANGE - END
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: script poll mirrors hosted here (value layer S8d): mid-pass polls route through the resolving Player; a context-less poll is a logged developer error (D4)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: script poll mirrors hosted here: mid-pass polls route through the resolving Player; a context-less poll is a logged developer error
 	void set_query_context(KeshPlayer *p_player, KeshActionStateTransaction *p_transaction); // engine-internal: the Viewport's routing pass and the Player's inject pass
 	KeshPlayer *get_query_player() const;                      // engine-internal: the open pass's Player (null outside one)
 	KeshActionStateTransaction *get_query_transaction() const; // engine-internal: the open pass's provisional transaction (null when none is open)
@@ -510,7 +510,7 @@ public:
 	double get_action_axis_value(const StringName &p_action, int p_axis) const; // component read
 // @KESH_CHANGE - END
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Central Dispatch seam - the one pass head per event, drain, door and the global sweep included (round #7, R49/R50)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Central Dispatch seam - the one pass head per event, drain, door and the global sweep included
 	bool dispatch_routing_pass(const Ref<InputEvent> &p_event, Window *p_window); // engine-internal, main thread: opens the pass; the carrier may be null (pump-style head-only passes)
 	KeshPassSweep *get_pass_sweep() const { return pass_sweep; } // engine-internal: this event's sweep results for the consume passes; null when no Game ran
 // @KESH_CHANGE - END

@@ -14,7 +14,7 @@ TEST_FORCE_LINK(test_kesh_widget_line_edit)
 
 namespace TestKeshWidgetLineEdit {
 
-// Phase C widget loop (LineEdit, owner ruling 2026-12-24): the click seats the caret and the edit mode and is
+// Widget loop (LineEdit): the click seats the caret and the edit mode and is
 // owned at both edges (upstream's own "don't pass events past a text field" law), the selection drag claims
 // its motion stream while hover motion claims nothing, the clear button answers at the right edge, and keys
 // keep answering at the door.
@@ -87,7 +87,7 @@ TEST_CASE("[Kesh][SceneTree][WidgetLineEdit] the selection drag claims its motio
 
 	const MouseButtonMask held = MouseButtonMask::LEFT;
 
-	CHECK_FALSE(Input::get_singleton()->dispatch_routing_pass(mouse_motion(Point2(520, 260)), root)); // bare hover claims nothing (MR15)... until a press makes the motion the field's own
+	CHECK_FALSE(Input::get_singleton()->dispatch_routing_pass(mouse_motion(Point2(520, 260)), root)); // bare hover claims nothing... until a press makes the motion the field's own
 
 	CHECK(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(520, 260), true), root));
 	CHECK(Input::get_singleton()->dispatch_routing_pass(mouse_motion(Point2(590, 260), Vector2(70, 0), held), root)); // the selection stream belongs to the field

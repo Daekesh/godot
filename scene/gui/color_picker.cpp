@@ -1374,7 +1374,7 @@ void ColorPicker::_sample_input(const Ref<InputEvent> &p_event) {
 		}
 	}
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: upstream ui_accept retires into the Use/Commit pair (spec input-mouse MR20); press-edge policy unchanged
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: upstream ui_accept retires into the Use/Commit pair; press-edge policy unchanged
 	if (p_event->is_action_pressed(SNAME("ui_use"), false, true) || p_event->is_action_pressed(SNAME("ui_commit"), false, true)) {
 // @KESH_CHANGE - END
 		if (!old_color.is_equal_approx(color)) {
@@ -1510,7 +1510,7 @@ void ColorPicker::_preset_input(const Ref<InputEvent> &p_event, const Color &p_c
 		}
 	}
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: upstream ui_accept retires into the Use/Commit pair (spec input-mouse MR20); press-edge policy unchanged
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: upstream ui_accept retires into the Use/Commit pair; press-edge policy unchanged
 	if (p_event->is_action_pressed(SNAME("ui_use"), false, true) || p_event->is_action_pressed(SNAME("ui_commit"), false, true)) {
 // @KESH_CHANGE - END
 		set_pick_color(p_color);
@@ -2366,7 +2366,7 @@ ColorPicker::~ColorPicker() {
 /////////////////
 
 void ColorPickerPopupPanel::_input_from_window(const Ref<InputEvent> &p_event) {
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: upstream ui_accept retires into the Use/Commit pair (spec input-mouse MR20); press-edge policy unchanged
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: upstream ui_accept retires into the Use/Commit pair; press-edge policy unchanged
 	if (p_event->is_action_pressed(SNAME("ui_use"), false, true) || p_event->is_action_pressed(SNAME("ui_commit"), false, true)) {
 // @KESH_CHANGE - END
 		_close_pressed();
@@ -2447,7 +2447,7 @@ void ColorPickerButton::gui_input(const Ref<InputEvent> &p_event) {
 	ERR_FAIL_COND(p_event.is_null());
 
 	Ref<InputEventMouseButton> mouse_button = p_event;
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: upstream ui_accept retires into the Use/Commit pair (spec input-mouse MR20); edge policy unchanged
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: upstream ui_accept retires into the Use/Commit pair; edge policy unchanged
 	bool use_or_commit = (p_event->is_action("ui_use", true) || p_event->is_action("ui_commit", true)) && !p_event->is_echo();
 	bool mouse_left_pressed = mouse_button.is_valid() && mouse_button->get_button_index() == MouseButton::LEFT && mouse_button->is_pressed();
 	if (mouse_left_pressed || use_or_commit) {

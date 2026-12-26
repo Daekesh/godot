@@ -463,7 +463,7 @@ void LineEdit::unhandled_key_input(const Ref<InputEvent> &p_event) {
 	}
 }
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the responder silos (Phase C, spec input-mouse MR8/MR15): the field keeps its clicks at both edges (upstream's own law that a text field keeps its clicks), the selection drag claims its motion stream through on_motion, and the exclusive arrival ends the creation via cancel_hold
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the responder silos: the field keeps its clicks at both edges (upstream's own law that a text field keeps its clicks), the selection drag claims its motion stream through on_motion, and the exclusive arrival ends the creation via cancel_hold
 bool LineEdit::on_event(const Ref<InputEventMouseButton> &p_event) {
 	if (p_event->is_pressed() && p_event->get_button_index() == MouseButton::RIGHT) {
 		apply_ime();
@@ -685,7 +685,7 @@ bool LineEdit::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
 		set_caret_at_pixel_pos(p_motion->get_position().x);
 	}
 
-	return holding && selection.creating; // the selection drag owns its stream; a bare hover claims nothing (MR15)
+	return holding && selection.creating; // the selection drag owns its stream; a bare hover claims nothing
 }
 
 void LineEdit::cancel_hold() {
@@ -902,7 +902,7 @@ void LineEdit::gui_input(const Ref<InputEvent> &p_event) {
 	}
 
 	// Submit Unicode input.
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: submit-site: ui_accept retires into ui_commit (spec input-mouse MR20); edge policy unchanged
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: submit-site: ui_accept retires into ui_commit; edge policy unchanged
 	if ((!k->is_pressed() && alt_start && k->get_keycode() == Key::ALT) || (alt_start_no_hold && (k->is_action("ui_text_submit", true) || k->is_action("ui_commit", true)))) {
 // @KESH_CHANGE - END
 		alt_start = false;

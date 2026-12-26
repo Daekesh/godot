@@ -43,7 +43,7 @@
 class Shortcut;
 class String;
 struct Transform2D;
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the Player that routes an event answers its action queries inside the consume pass (D4-minimal routing context)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the Player that routes an event answers its action queries inside the consume pass (mid-pass routing context)
 class KeshPlayer;
 // @KESH_CHANGE - END
 
@@ -57,16 +57,16 @@ class InputEvent : public Resource {
 
 	int device = 0;
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: D4-minimal routing context seat (weak: the consume pass borrows the resolving Player, never keeps it alive)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: mid-pass routing context seat (weak: the consume pass borrows the resolving Player, never keeps it alive)
 	ObjectID kesh_routing_player;
 // @KESH_CHANGE - END
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Frame Refresh pump tick carries its stillness verdict (R19)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Frame Refresh pump tick carries its stillness verdict
 	bool pump_repeat = false;
 // @KESH_CHANGE - END
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Provenance stamp (R21) - every event is device-born; only the Injection doors (pump, dispatch, inject) stamp otherwise, OS arrival never loses it and scripts cannot forge the loss; grants no routing privilege - resolve, commit and Fresh Press are identical to hardware
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Provenance stamp - every event is device-born; only the Injection doors (pump, dispatch, inject) stamp otherwise, OS arrival never loses it and scripts cannot forge the loss; grants no routing privilege - resolve, commit and Fresh Press are identical to hardware
 	bool from_device = true;
 // @KESH_CHANGE - END
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Central Dispatch pass stamps - one central pass per event object, and the carrier stamp marks the Window that ran it, so a stamped push into a different tower is a chain-fed entry answered by that tower's focus path (round #7, R49/R53)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Central Dispatch pass stamps - one central pass per event object, and the carrier stamp marks the Window that ran it, so a stamped push into a different tower is a chain-fed entry answered by that tower's focus path
 	bool pass_head_run = false;
 	ObjectID pass_carrier;
 // @KESH_CHANGE - END
@@ -89,11 +89,11 @@ public:
 	void set_device(int p_device);
 	int get_device() const;
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: D4-minimal routing context - the Player whose resolution carries this event answers its action queries inside the consume pass
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: mid-pass routing context - the Player whose resolution carries this event answers its action queries inside the consume pass
 	void set_routing_player(const KeshPlayer *p_player); // engine-internal: stamped only while a consume pass resolves through that Player
 	KeshPlayer *get_routing_player() const;              // null outside the new consume path; the full routing context arrives with the action-state layer
 // @KESH_CHANGE - END
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: pump repeat-marker - the Frame Refresh pump's own lane stamps it (engine-internal setter; the script eye is read-only, bound as is_repeat); survives no clone - the clone audit is S12's
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: pump repeat-marker - the Frame Refresh pump's own lane stamps it (engine-internal setter; the script eye is read-only, bound as is_repeat); survives no clone
 	void set_pump_repeat(bool p_repeat) { pump_repeat = p_repeat; }
 	bool is_pump_repeat() const { return pump_repeat; }
 // @KESH_CHANGE - END
@@ -101,7 +101,7 @@ public:
 	void set_from_device(bool p_from_device) { from_device = p_from_device; }
 	bool is_from_device() const { return from_device; }
 // @KESH_CHANGE - END
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: pass-head eye - Central Dispatch stamps it as it runs (engine-internal) together with the carrier Window, so later entries for the same event skip the pass and a stamped push into another tower reads as chain-fed (round #7, R49/R53)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: pass-head eye - Central Dispatch stamps it as it runs (engine-internal) together with the carrier Window, so later entries for the same event skip the pass and a stamped push into another tower reads as chain-fed
 	void set_pass_head_run(bool p_run) { pass_head_run = p_run; }
 	bool is_pass_head_run() const { return pass_head_run; }
 	void set_pass_carrier(ObjectID p_carrier) { pass_carrier = p_carrier; }

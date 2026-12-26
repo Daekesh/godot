@@ -16,10 +16,10 @@ TEST_FORCE_LINK(test_kesh_widget_tree)
 
 namespace TestKeshWidgetTree {
 
-// Phase C widget loop (Tree, owner ruling 2026-12-24): the item click selects and owns both edges, the empty-tree
+// Widget loop (Tree): the item click selects and owns both edges, the empty-tree
 // click answers empty_clicked for itself, the right button claims the item it seats, the wheel scrolls only its
 // overflowing content else it walks behind, the column title owns its click, keys keep answering at the door,
-// and hover claims nothing (MR15).
+// and hover claims nothing.
 
 static Ref<InputEventMouseButton> mouse_button(MouseButton p_button, const Point2 &p_at, bool p_pressed) {
 	Ref<InputEventMouseButton> ev;
@@ -95,7 +95,7 @@ TEST_CASE("[Kesh][SceneTree][WidgetTree] a click on an item selects it and owns 
 
 	const Point2 at = Point2(500, 240) + tree->get_item_rect(second).get_center();
 
-	CHECK_FALSE(Input::get_singleton()->dispatch_routing_pass(mouse_motion(at), root)); // hover answers nothing and claims nothing (MR15)
+	CHECK_FALSE(Input::get_singleton()->dispatch_routing_pass(mouse_motion(at), root)); // hover answers nothing and claims nothing
 
 	CHECK(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, at, true), root)); // the selection is the tree's own answer
 	CHECK(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, at, false), root)); // the release closes the tree's own press: the gesture tail
@@ -112,7 +112,7 @@ TEST_CASE("[Kesh][SceneTree][WidgetTree] an empty-tree click answers empty_click
 
 	const Point2 at(550, 300); // hidden root with no children: nothing to select anywhere
 	_SEND_DISPLAYSERVER_EVENT(mouse_motion(at)); // the mock records the mouse position: empty_clicked carries get_local_mouse_position(), which live-queries the DS
-	CHECK(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, at, true), root)); // the tree speaks its own empty_clicked: MR15 answer
+	CHECK(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, at, true), root)); // the tree speaks its own empty_clicked: that is its answer
 	Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, at, false), root);
 
 	Array empties;

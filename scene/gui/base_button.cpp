@@ -97,16 +97,16 @@ void BaseButton::gui_input(const Ref<InputEvent> &p_event) {
 		}
 	}
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: raw mouse press and capture-motion reactions moved to the on_event/on_motion responders; only the key/pad ui_use-or-ui_commit branch still reacts here, and it is the live game-lane path (owner ruling 2026-12-22)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: raw mouse press and capture-motion reactions moved to the on_event/on_motion responders; only the key/pad ui_use-or-ui_commit branch still reacts here, and it is the live game-lane path
 	bool use_or_commit = (p_event->is_action("ui_use", true) || p_event->is_action("ui_commit", true)) && !p_event->is_echo();
 	if (use_or_commit) {
 		on_action_event(p_event);
-		accept_event(); // the answer is the consumption: the focus path's door reads this mark (MR14), as in upstream's key branch
+		accept_event(); // the answer is the consumption: the focus path's door reads this mark, as in upstream's key branch
 	}
 // @KESH_CHANGE - END
 }
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: responder silos for the raw-mouse reactions removed from gui_input; wording preserved, no caller until the mouse lane's Use handler is wired (owner ruling 2026-12-22)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: responder silos for the raw-mouse reactions removed from gui_input; wording preserved, no caller until the mouse lane's Use handler is wired
 bool BaseButton::on_event(const Ref<InputEventMouseButton> &p_event) {
 	if (!button_mask.has_flag(mouse_button_to_mask(p_event->get_button_index()))) {
 		return false; // not this button's code: nothing translated

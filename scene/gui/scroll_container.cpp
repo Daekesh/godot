@@ -186,7 +186,7 @@ Rect2 ScrollContainer::_get_local_visible_rect() const {
 	return Rect2(origin, size);
 }
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the wheel answer moved to ScrollContainer::on_event (the answer is the consumption, spec input-mouse MR5 via MR8); the touch drag keeps answering at the door - touch is its own family (Phase C, owner ruling 2026-12-24)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the wheel answer moved to ScrollContainer::on_event (the answer is the consumption); the touch drag keeps answering at the door - touch is its own family
 // CODE REMOVED: the wheel-button block from gui_input - it answers through on_event now.
 void ScrollContainer::gui_input(const Ref<InputEvent> &p_gui_input) {
 	ERR_FAIL_COND(p_gui_input.is_null());
@@ -280,7 +280,7 @@ void ScrollContainer::gui_input(const Ref<InputEvent> &p_gui_input) {
 }
 // @KESH_CHANGE - END
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the wheel silo - the container scrolls and the answer is the consumption; a turn that moves nothing walks on (spec input-mouse MR5/MR15 via MR8, Phase C)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the wheel silo - the container scrolls and the answer is the consumption; a turn that moves nothing walks on
 bool ScrollContainer::on_event(const Ref<InputEventMouseButton> &p_event) {
 	if (p_event->get_device() == InputEvent::DEVICE_ID_EMULATION || !p_event->is_pressed()) {
 		return false;
@@ -335,7 +335,7 @@ bool ScrollContainer::on_event(const Ref<InputEventMouseButton> &p_event) {
 		}
 	}
 
-	// A turn at the far end moves nothing: the wheel keeps walking behind the container (MR15).
+	// A turn at the far end moves nothing: the wheel keeps walking behind the container.
 	return scroll_value_modified && (v_scroll->get_value() != prev_v_scroll || h_scroll->get_value() != prev_h_scroll);
 }
 // @KESH_CHANGE - END

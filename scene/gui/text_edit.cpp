@@ -2425,7 +2425,7 @@ bool TextEdit::alt_input(const Ref<InputEvent> &p_gui_input) {
 		}
 
 		// Submit Unicode input.
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: submit-site: ui_accept retires into ui_commit (spec input-mouse MR20); edge policy unchanged
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: submit-site: ui_accept retires into ui_commit; edge policy unchanged
 		if ((!k->is_pressed() && alt_start && k->get_keycode() == Key::ALT) || (alt_start_no_hold && (k->is_action("ui_text_submit", true) || k->is_action("ui_commit", true)))) {
 // @KESH_CHANGE - END
 			alt_start = false;
@@ -2473,7 +2473,7 @@ bool TextEdit::alt_input(const Ref<InputEvent> &p_gui_input) {
 	return false;
 }
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the responder silos (Phase C, spec input-mouse MR8/MR15): the click family answers through on_event (upstream's own scroll-tail accept carried over), the selection drag claims its motion stream through on_motion, and the exclusive arrival ends the drag via cancel_hold; refusals walk behind
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the responder silos: the click family answers through on_event (upstream's own scroll-tail accept carried over), the selection drag claims its motion stream through on_motion, and the exclusive arrival ends the drag via cancel_hold; refusals walk behind
 bool TextEdit::on_event(const Ref<InputEventMouseButton> &p_event) {
 	if (p_event->get_device() == InputEvent::DEVICE_ID_EMULATION) {
 		return false;
@@ -2780,7 +2780,7 @@ bool TextEdit::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
 
 	const bool scrolled = v_scroll->get_value() != prev_v_scroll || h_scroll->get_value() != prev_h_scroll;
 
-	return scrolled || (holding && get_selection_mode() != SelectionMode::SELECTION_MODE_NONE); // the selection stream and its auto-scroll are the edit's own; a bare hover claims nothing (MR15)
+	return scrolled || (holding && get_selection_mode() != SelectionMode::SELECTION_MODE_NONE); // the selection stream and its auto-scroll are the edit's own; a bare hover claims nothing
 }
 
 

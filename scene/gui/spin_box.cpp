@@ -305,7 +305,7 @@ void SpinBox::_mouse_exited() {
 	}
 }
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the raw-mouse reactions moved to the on_event/on_motion silos, the answer being the consumption; the scrub rides the capture stream, and cancel_hold ends the spin hold releasing its mouse capture (Phase C, spec input-mouse MR8/MR15)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the raw-mouse reactions moved to the on_event/on_motion silos, the answer being the consumption; the scrub rides the capture stream, and cancel_hold ends the spin hold releasing its mouse capture
 
 // CODE REMOVED: SpinBox::gui_input - the arrow, right-jump, wheel and drag bodies answer through on_event/on_motion now; the class keeps no key or joypad verb at the door (keys belong to the inner LineEdit).
 
@@ -373,7 +373,7 @@ bool SpinBox::on_event(const Ref<InputEventMouseButton> &p_event) {
 		}
 		case MouseButton::WHEEL_UP: {
 			if (!line_edit->is_editing()) {
-				return false; // not editing: the turn moves content behind (MR15)
+				return false; // not editing: the turn moves content behind
 			}
 			play_theme_sound(state_cache.up_button_disabled ? theme_cache.pressed_disabled_sound : theme_cache.pressed_sound);
 			set_value(get_value() + step * p_event->get_factor());

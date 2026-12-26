@@ -14,7 +14,7 @@ TEST_FORCE_LINK(test_kesh_widget_spin_box)
 
 namespace TestKeshWidgetSpinBox {
 
-// Phase C widget loop (SpinBox, owner ruling 2026-12-24): the arrows, the drag scrub and the wheel answer
+// Widget loop (SpinBox): the arrows, the drag scrub and the wheel answer
 // through the responders (the answer is the consumption); keys belong to the inner LineEdit and ride its
 // own pass. The wheel is the walk-behind citizen: it moves the value only while the field is editing.
 
@@ -65,7 +65,7 @@ TEST_CASE("[Kesh][SceneTree][WidgetSpinBox] a press on the arrow steps the value
 	SIGNAL_CHECK("mouse_entered", { {} });
 	SIGNAL_UNWATCH(s, "mouse_entered");
 
-	// The press steps the arrow, focuses the inner field, and is the spin box's to consume (MR15).
+	// The press steps the arrow, focuses the inner field, and is the spin box's to consume.
 	CHECK(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(300 + 196, 20 + 10), true), root));
 	CHECK(Math::is_equal_approx(s->get_value(), 51));
 	CHECK(s->get_line_edit()->has_focus());
@@ -98,7 +98,7 @@ TEST_CASE("[Kesh][SceneTree][WidgetSpinBox] the wheel moves the value only while
 	Window *root = SceneTree::get_singleton()->get_root();
 	SpinBox *s = make_spin(root, Point2(300, 120));
 
-	// Not editing: the turn is not the spin box's (MR15) - the walk continues behind.
+	// Not editing: the turn is not the spin box's - the walk continues behind.
 	CHECK_FALSE(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::WHEEL_UP, Point2(300 + 100, 120 + 20), true), root));
 	CHECK(Math::is_equal_approx(s->get_value(), 50));
 	Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::WHEEL_UP, Point2(300 + 100, 120 + 20), false), root);

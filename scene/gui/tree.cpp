@@ -3264,7 +3264,7 @@ int Tree::propagate_mouse_event(const Point2i &p_pos, int x_ofs, int y_ofs, cons
 			} else {
 				p_item->set_collapsed(!p_item->is_collapsed());
 			}
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the fold toggle is the tree answering the press (MR15)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the fold toggle is the tree answering the press
 			mouse_selection_spoke = true;
 // @KESH_CHANGE - END
 			return -1; // Collapse/uncollapse, because nothing can be done with the item.
@@ -3279,7 +3279,7 @@ int Tree::propagate_mouse_event(const Point2i &p_pos, int x_ofs, int y_ofs, cons
 			if (p_double_click && (!c.editable || c.mode == TreeItem::CELL_MODE_CUSTOM || c.mode == TreeItem::CELL_MODE_ICON)) {
 				// Emits the `item_activated` signal.
 				propagate_mouse_activated = true;
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: activation is the tree answering the press (MR15)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: activation is the tree answering the press
 				mouse_selection_spoke = true;
 // @KESH_CHANGE - END
 
@@ -3288,7 +3288,7 @@ int Tree::propagate_mouse_event(const Point2i &p_pos, int x_ofs, int y_ofs, cons
 			}
 
 			if (c.selectable) {
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: every branch below selects, deselects or emits for the clicked cell: the selection law's press is answered (MR15)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: every branch below selects, deselects or emits for the clicked cell: the selection law's press is answered
 				mouse_selection_spoke = true;
 // @KESH_CHANGE - END
 				if (select_mode == SELECT_MULTI && p_mod->is_command_or_control_pressed()) {
@@ -3927,7 +3927,7 @@ Rect2 Tree::_get_content_rect() const {
 	return content_rect.grow_individual(0, 0, -offset.x, -offset.y);
 }
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the responder silos (Phase C, spec input-mouse MR8/MR15): the item/title/empty click family answers through on_event (the wheel claims only the scroll it performs), the range-drag and touch-scroll streams answer through on_motion, and the exclusive arrival ends the drag via cancel_hold; hover answers nothing
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the responder silos: the item/title/empty click family answers through on_event (the wheel claims only the scroll it performs), the range-drag and touch-scroll streams answer through on_motion, and the exclusive arrival ends the drag via cancel_hold; hover answers nothing
 bool Tree::on_event(const Ref<InputEventMouseButton> &p_event) {
 	const bool released = !p_event->is_pressed();
 	const bool gesture_tail = released && (p_event->get_button_index() == MouseButton::LEFT || p_event->get_button_index() == MouseButton::RIGHT); // the release of the tree's own press closes the gesture
@@ -4072,14 +4072,14 @@ bool Tree::on_event(const Ref<InputEventMouseButton> &p_event) {
 
 			if (!root || (!root->get_first_child() && hide_root)) {
 				emit_signal(SNAME("empty_clicked"), get_local_mouse_position(), p_event->get_button_index());
-				answered = true; // the tree speaks its own empty_clicked: MR15 answer
+				answered = true; // the tree speaks its own empty_clicked: that is its answer
 				break;
 			}
 
 			click_handled = false;
 			pressing_for_editor = false;
 			propagate_mouse_activated = false;
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the press starts silent; the selection law below speaks it (MR15)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the press starts silent; the selection law below speaks it
 			mouse_selection_spoke = false;
 // @KESH_CHANGE - END
 
@@ -4101,7 +4101,7 @@ bool Tree::on_event(const Ref<InputEventMouseButton> &p_event) {
 			}
 
 			if (p_event->get_button_index() == MouseButton::RIGHT) {
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: right-selection (allow_rmb_select) is the right press's only answer; the press law below is left-only (MR15)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: right-selection (allow_rmb_select) is the right press's only answer; the press law below is left-only
 				answered = answered || mouse_selection_spoke;
 // @KESH_CHANGE - END
 				break;
@@ -4129,7 +4129,7 @@ bool Tree::on_event(const Ref<InputEventMouseButton> &p_event) {
 				if (p_event->get_button_index() == MouseButton::LEFT) {
 					if (get_item_at_position(p_event->get_position()) == nullptr && !p_event->is_shift_pressed() && !p_event->is_command_or_control_pressed()) {
 						emit_signal(SNAME("nothing_selected"));
-						answered = true; // the tree speaks its own nothing_selected: MR15 answer
+						answered = true; // the tree speaks its own nothing_selected: that is its answer
 					}
 				}
 			}
@@ -4215,7 +4215,7 @@ bool Tree::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
 		drag_speed = -p_motion->get_velocity().y;
 	}
 
-	return range_drag_enabled || (drag_touching && !drag_touching_deaccel); // the range-drag stream and the touch-scroll stream claim themselves; a bare hover claims nothing (MR15)
+	return range_drag_enabled || (drag_touching && !drag_touching_deaccel); // the range-drag stream and the touch-scroll stream claim themselves; a bare hover claims nothing
 }
 
 
@@ -4497,7 +4497,7 @@ void Tree::gui_input(const Ref<InputEvent> &p_event) {
 			emit_signal("button_clicked", selected_item, selected_col, c.buttons[selected_button].id, MouseButton::LEFT);
 		}
 		accept_event();
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: ui_commit-only: the Use press edge is answered by the select branch above, a ui_use arm here would be unreachable (spec input-mouse MR20); edge policy unchanged
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: ui_commit-only: the Use press edge is answered by the select branch above, a ui_use arm here would be unreachable; edge policy unchanged
 	} else if (p_event->is_action("ui_commit") && p_event->is_pressed()) {
 // @KESH_CHANGE - END
 		if (selected_item) {

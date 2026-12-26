@@ -105,7 +105,7 @@
 #include "scene/main/canvas_layer.h"
 #include "scene/main/http_request.h"
 #include "scene/main/instance_placeholder.h"
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Viewport-Widget classes (round #7, R53)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Viewport-Widget classes
 #include "scene/main/kesh_viewport_widget.h"
 #include "scene/main/kesh_window_widget.h"
 // @KESH_CHANGE - END
@@ -412,7 +412,7 @@ void register_scene_types() {
 
 	SceneStringNames::create();
 
-// @KESH_CHANGE [DIVERGENCE] #ConsumerLedger - BEGIN: one announced resolver: resolve() finds the interface side of every Control (R7); a core-only link simply never announces and widget registration refuses with a warning
+// @KESH_CHANGE [DIVERGENCE] #ConsumerLedger - BEGIN: one announced resolver: resolve() finds the interface side of every Control; a core-only link simply never announces and widget registration refuses with a warning
 	KeshInputConsumer::announce_resolver(&control_to_consumer);
 // @KESH_CHANGE - END
 
@@ -581,7 +581,7 @@ void register_scene_types() {
 	GDREGISTER_CLASS(CharFXTransform);
 
 	GDREGISTER_CLASS(SubViewportContainer);
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Viewport-Widget classes (round #7, R53); the base is the shared hand-off, never a scene item on its own
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Viewport-Widget classes; the base is the shared hand-off, never a scene item on its own
 	GDREGISTER_VIRTUAL_CLASS(KeshViewportWidget);
 	GDREGISTER_CLASS(KeshViewWidget);
 	GDREGISTER_CLASS(KeshWindowWidget);

@@ -26,9 +26,9 @@ class Viewport;
 // One player's seat in a Game: which Player Index drives it (the Index its
 // Input Stack filters BindingConfigs by), which User it answers to (the User
 // link IS the seat: null = unseated, input-inert), and - optionally - which
-// Viewport it is paired to via the Director-managed view slot (R54: a
+// Viewport it is paired to via the Director-managed view slot (a
 // convenience, in no way the Player's purpose; many Players may pair one
-// Viewport). The Player Index law is GENERAL (R55): no two seated Players
+// Viewport). The Player Index law is GENERAL: no two seated Players
 // ever share an Index, whatever Windows they view or devices their Users
 // hold - refused at the User link. Owns the derived truth: the Resolution
 // Table and the Action States, both rebuilt from scratch under Reconciliation.
@@ -44,15 +44,15 @@ public:
 
 	Ref<KeshUser> get_user() const;
 	// null == unseated; a swap wakes every Player. Seating is refused when the
-	// Player Index law would seat two Players at one Index (R55). Seating also
+	// Player Index law would seat two Players at one Index. Seating also
 	// subscribes this Player to the User's input_device_changed: the dirty-wake
 	// that lets a device swap reach Reconciliation, and the seat's forwarded signal.
 	void set_user(const Ref<KeshUser> &p_user);
 
 	Viewport *get_viewport() const; // the applied Director slot (the script surface rides KeshGameDirector)
-	void set_viewport(Viewport *p_viewport); // queued; the pairing slot is free - the Index law never consults it (R54)
+	void set_viewport(Viewport *p_viewport); // queued; the pairing slot is free - the Index law never consults it
 
-	// Game input disabled (R61): a disabled seat hears no game-leg
+	// Game input disabled: a disabled seat hears no game-leg
 	// notification - raw steps, hooks and the focus path run normally for it,
 	// and Resolution and Commit are laws that never look at it. Queued like
 	// every Player mutation; the read answers the applied value.
@@ -68,18 +68,15 @@ public:
 	bool is_state_pressed(const StringName &p_action) const;
 	const KeshActionState *find_action_state(const StringName &p_action) const;
 	Vector2 compose_action_value(const StringName &p_action) const; // extremes-fold of the ledger's live answers: raw value, no normalization
-	bool is_awaiting_fresh_press(const StringName &p_action) const; // S7 consumes this
+	bool is_awaiting_fresh_press(const StringName &p_action) const; // the routing pass consumes this
 	const KeshBindingResolutionTable &get_binding_table() const { return binding_table; }
 	const KeshInputStack &get_stack() const { return stack; }
 
-	// Script poll mirrors (S8d): pure reads of the Answer, never an edge, never a
-	// broadcast. Each reader answers its own types only; an unregistered name, a
-	// STATELESS Action (instantaneous Sources pulse and retain nothing - R20), a
-	// wrong type and an out-of-range component are all errors: the read prints
-	// and returns NAN, never a lying 0 (polling an unregistered name is an
-	// error, never false). Composed values are RAW: normalization is the
-	// consumer's (R23). A registered name whose state no live Binding reaches
-	// answers rest - a known question at rest is truth, not a lie.
+	// Script poll mirrors: pure reads of the Answer, never an edge, never a broadcast. Each reader answers its own types
+	// only; an unregistered name, a STATELESS Action (instantaneous Sources pulse and retain nothing), a wrong type and
+	// an out-of-range component are all errors: the read prints and returns NAN, never a lying 0 (polling an
+	// unregistered name is an error, never false). Composed values are RAW: normalization is the consumer's. A
+	// registered name whose state no live Binding reaches answers rest - a known question at rest is truth, not a lie.
 	double get_action_value(const StringName &p_action) const;   // Bool: pressed 1/0; Axis1D: composed x
 	Vector2 get_action_vector(const StringName &p_action) const; // Axis2D: the composed answer
 	double get_action_axis_value(const StringName &p_action, int p_axis) const; // component read: Axis1D x; Axis2D x/y
@@ -92,9 +89,8 @@ public:
 	bool is_action_just_pressed(const StringName &p_action) const;
 	bool is_action_just_released(const StringName &p_action) const;
 
-	// The D4 lane (S8d): the Input facade routes mid-pass polls here - the open
-	// pass's provisional activations read active until Commit (values are already
-	// immediate since S8b, so only the Bool edge needs the union).
+	// The mid-pass query lane: the Input facade routes mid-pass polls here - the open pass's provisional activations
+	// read active until Commit (values are already immediate, so only the Bool edge needs the union).
 	double get_pass_action_value(const StringName &p_action, const KeshActionStateTransaction &p_pass) const;
 	Vector2 get_pass_action_vector(const StringName &p_action, const KeshActionStateTransaction &p_pass) const;
 	double get_pass_action_axis_value(const StringName &p_action, int p_axis, const KeshActionStateTransaction &p_pass) const;
@@ -104,7 +100,7 @@ public:
 	void mark_input_dirty();
 	void apply_pending_and_reconcile(); // drain hook, engine-internal
 
-	// Game notification seat (R30): the shotgun broadcast walks these in
+	// Game notification seat: the shotgun broadcast walks these in
 	// Priority order until one Consumer halts the Action Event. The door takes
 	// the bare interface; the registration gate mints the weak entry from
 	// get_object(), and script eyes pass any Object through the resolver.
@@ -112,21 +108,19 @@ public:
 	bool broadcast_notify(const Ref<KeshActionEvent> &p_action_event); // engine-internal: the routing pass calls this; the ledger choke lives here
 	int get_notify_consumer_count() const;                              // live entries, engine-internal
 
-	// The Consumer ledger (R1-R6): one record per held span, keyed by Action; the
+	// The Consumer ledger: one record per held span, keyed by Action; the
 	// map entry's consumption is the exactly-once guarantee.
 	bool is_activation_held(const StringName &p_action) const; // weak truth: a live record answers true
-	bool cancel_action(const StringName &p_action);            // retires the held span stamped CANCELLED (R5); warns and answers false when not held
+	bool cancel_action(const StringName &p_action);            // retires the held span stamped CANCELLED; warns and answers false when not held
 
-	// The mouse lane's Use commit (spec input-mouse MR22/OQ6): the Viewport lane is the sole
-	// producer. The activation edge lands at pairing, exactly one retirement at completion even
-	// when the holder died mid-pair, and a failed pair's retirement arrives stamped CANCELLED
-	// (owner ruling 2026-12-25: one event per terminus). Notices, not chord commits: the click
-	// answers no Binding row, so no contribution is touched and no state row exists to flip -
-	// the event stream is the record (ui_use is index-0: MR14).
+	// The mouse lane's Use commit: the Viewport lane is the sole producer. The activation edge lands at pairing, exactly
+	// one retirement at completion even when the holder died mid-pair, and a failed pair's retirement arrives stamped
+	// CANCELLED - one event per terminus. Notices, not chord commits: the click answers no Binding row, so no
+	// contribution is touched and no state row exists to flip - the event stream is the record (ui_use is index-0).
 	void commit_pointer_use_press(const Ref<InputEvent> &p_source_event, KeshInputConsumer *p_target_widget);
 	void commit_pointer_use_retire(const Ref<InputEvent> &p_source_event, KeshInputConsumer *p_target_widget, bool p_cancelled);
 
-	// Routing (S7c, engine-internal): R4 Resolution against this Player's
+	// Routing (engine-internal): Resolution against this Player's
 	// table. Activations are provisional in the pass transaction until the
 	// commit; deactivations apply immediately, always.
 	Vector<Ref<KeshActionEvent>> resolve_event(const Ref<InputEvent> &p_event, KeshActionStateTransaction &p_transaction);
@@ -141,17 +135,17 @@ public:
 	bool answers_value_domain(const StringName &p_action) const; // the Action's live asset is an Axis type: its states and edges read the fold
 	// The Player lane's membership question: does any live Binding in this Player's table carry the name
 	bool knows_action(const StringName &p_action) const;
-	// D4-minimal: does this Player's table answer this event with this Action
+	// Minimal mid-pass query: does this Player's table answer this event with this Action
 	bool resolves_event_to(const Ref<InputEvent> &p_event, const StringName &p_action) const;
 
-	// Frame Refresh pump (R19, engine-internal): appends one synthetic tick per
+	// Frame Refresh pump (engine-internal): appends one synthetic tick per
 	// physical pad Axis this Player's winning Bindings cover, still values
 	// stamped repeat. Delivery is scene-side - core/gameplay never includes
 	// scene - and SceneTree's once-per-frame pump pass does exactly that,
 	// pushing each tick at the central dispatcher, the null-window rule.
 	void collect_pump_ticks(Vector<Ref<InputEvent>> &r_ticks);
 
-	// The Player-targeted Injection door (R38, the remote/AI lane): duplicates,
+	// The Player-targeted Injection door (the remote/AI lane): duplicates,
 	// stamps and runs this Player's Resolution -> commit -> broadcast with no
 	// Viewport and no User required - device hearing is a routing law, and here
 	// the target IS the authority. Device-level events only: Action Events and
@@ -162,7 +156,7 @@ protected:
 	static void _bind_methods();
 
 private:
-	// What a Binding is answering right now (R8): the exact chord that established
+	// What a Binding is answering right now: the exact chord that established
 	// it and the row that won. Release is membership-driven - releasing ANY member
 	// of an established chord retires that contribution - so the ledger, not the
 	// release event's own (mutable) chord, decides what deactivates.
@@ -176,23 +170,23 @@ private:
 	int player_index = 0;
 	Ref<KeshUser> user;
 	Callable user_device_changed_callable; // the live subscription to the seated User (empty = none)
-	Viewport *viewport = nullptr; // the Director-managed view slot (R54): optional pairing, read by no law
+	Viewport *viewport = nullptr; // the Director-managed view slot: optional pairing, read by no law
 	Viewport *pending_viewport = nullptr;
 	bool viewport_pending = false;
 	int pending_player_index = 0;
 	bool index_pending = false;
-	bool game_input_disabled = false;       // R61: read only by the broadcast leg
+	bool game_input_disabled = false;       // read only by the broadcast leg
 	bool pending_game_input_disabled = false; // the queued value, applied at the drain
 	bool game_input_disable_pending = false;
 	KeshInputStack stack;
 	KeshBindingResolutionTable binding_table;
 	HashMap<StringName, KeshActionState> action_states;
 	HashSet<StringName> fresh_press_actions;                 // won or lost a chord last rebuild
-	HashMap<KeshInputChord, EstablishedContribution> contributions; // the held-answer ledger (R8)
-	HashMap<KeshInputSource, float> last_pump_values;        // last pumped value per covered Axis: identical = still = repeat (R19)
+	HashMap<KeshInputChord, EstablishedContribution> contributions; // the held-answer ledger
+	HashMap<KeshInputSource, float> last_pump_values;        // last pumped value per covered Axis: identical = still = repeat
 	int pump_device_id = -1;                                 // the pad those observations belong to; a swap re-observes every Axis
 	KeshInputBindingHolder notify_consumers; // game broadcast seat; retired Players lose these
-	HashMap<StringName, Ref<KeshActionContext>> held_activations; // the Consumer ledger (R1): born at the press broadcast, erased by the retirement that drains it
+	HashMap<StringName, Ref<KeshActionContext>> held_activations; // the Consumer ledger: born at the press broadcast, erased by the retirement that drains it
 	bool input_dirty = true;                 // fresh players reconcile on the first drain
 	KeshGame *game = nullptr;                // null = detached ghost: inert, never drains
 
@@ -201,13 +195,13 @@ private:
 	friend class KeshActionStateTransaction; // commit-side state writes
 
 	Ref<KeshInputRegistration> script_add_game_notify_consumer(Object *p_object, int p_priority); // the script door: resolves via KeshInputConsumer::resolve, refuses null with a warning naming the class
-	Ref<KeshActionContext> find_or_open_activation(const StringName &p_action); // repeats find, never reopen (R1)
+	Ref<KeshActionContext> find_or_open_activation(const StringName &p_action); // repeats find, never reopen
 	bool retire_activation(const StringName &p_action, const Ref<InputEvent> &p_source_event, bool p_cancelled); // builds the retirement notice and drains it through the choke; false when not held
-	void retire_all_activations(); // detach drain (R4c): every still-held record goes out CANCELLED
+	void retire_all_activations(); // detach drain: every still-held record goes out CANCELLED
 	void apply_committed_activation(const StringName &p_action, uint64_t p_frame);
 	void attach_to_game(KeshGame *p_game);
 	void detach_from_game(); // retirement: states and links go, the person (User) does not
-	void release_all_actions(); // focus-out law (R11): every held contribution retires now, and the Fresh Press wait arms for their return
+	void release_all_actions(); // focus-out law: every held contribution retires now, and the Fresh Press wait arms for their return
 	bool is_ui_list(const Ref<KeshActionList> &p_list) const;
 	void reconcile();
 	// The last-contribution question: does any live ledger entry still answer this Action?
@@ -223,7 +217,7 @@ private:
 	double polled_action_value(const StringName &p_action, const KeshActionStateTransaction *p_pass) const;
 	Vector2 polled_action_vector(const StringName &p_action, const KeshActionStateTransaction *p_pass) const;
 	double polled_action_axis_value(const StringName &p_action, int p_axis, const KeshActionStateTransaction *p_pass) const;
-	bool index_law_conflict(int p_player_index, bool p_self_seated) const; // R55: one Index among the Game's seated Players, no Window or device qualifier
+	bool index_law_conflict(int p_player_index, bool p_self_seated) const; // one Index among the Game's seated Players, no Window or device qualifier
 	// Seat-subscription handler: the seated User's device changes wake this
 	// Player's Reconciliation and speak on the seat's forwarded signal.
 	void on_user_device_changed(const Ref<KeshDeviceInstance> &p_device);

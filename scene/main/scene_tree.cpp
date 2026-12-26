@@ -691,9 +691,9 @@ void SceneTree::iteration_end() {
 }
 
 bool SceneTree::process(double p_time) {
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: the Frame Refresh pump (R19) runs once per frame - each seated Player's covered pad Axes answer with a synthetic tick (a still value repeat-marked) pushed through the Player's seat, the normal consume path (the mutation drain is NOT here: its one home is the consume-pass head); the same tick rolls the Reconnect waits (R57: a lapse announces once)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: the Frame Refresh pump runs once per frame - each seated Player's covered pad Axes answer with a synthetic tick (a still value repeat-marked) pushed through the Player's seat, the normal consume path (the mutation drain is NOT here: its one home is the consume-pass head); the same tick rolls the Reconnect waits (a lapse announces once)
 	if (current_game.is_valid()) {
-		current_game->advance_device_reconnection_waits(); // the input-process tick's visibility duty (R57)
+		current_game->advance_device_reconnection_waits(); // the input-process tick's visibility duty
 		const TypedArray<KeshPlayer> players = current_game->get_players();
 		for (int i = 0; i < players.size(); i++) {
 			Ref<KeshPlayer> player = players[i];
@@ -703,7 +703,7 @@ bool SceneTree::process(double p_time) {
 			Vector<Ref<InputEvent>> ticks;
 			player->collect_pump_ticks(ticks);
 			for (const Ref<InputEvent> &tick : ticks) {
-				Input::get_singleton()->dispatch_routing_pass(tick, nullptr); // ticks are synthetic input: the null-window rule runs their door, hooks and sweep, and the focus path is skipped (R53)
+				Input::get_singleton()->dispatch_routing_pass(tick, nullptr); // ticks are synthetic input: the null-window rule runs their door, hooks and sweep, and the focus path is skipped
 			}
 		}
 	}
@@ -965,7 +965,7 @@ void SceneTree::_notification(int p_notification) {
 				Input::get_singleton()->release_pressed_events();
 			}
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: the new pipeline releases its held input on focus-out too (R11)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: the new pipeline releases its held input on focus-out too
 			if (game_tree && p_notification == NOTIFICATION_APPLICATION_FOCUS_OUT && current_game.is_valid()) {
 				current_game->release_all_actions(); // held contributions retire, notices speak, Fresh Press arms for the return
 			}
@@ -1971,7 +1971,7 @@ void SceneTree::set_current_game(const Ref<KeshGame> &p_game) {
 			input->connect(KeshInputSignal::device_disconnected(), loss_handler); // the Game is the one door from Input's news to the Users
 		}
 		if (!input->is_connected(KeshInputSignal::device_connected(), arrival_handler)) {
-			input->connect(KeshInputSignal::device_connected(), arrival_handler); // the Reconnect lane answers arrival the same one-door way (R56)
+			input->connect(KeshInputSignal::device_connected(), arrival_handler); // the Reconnect lane answers arrival the same one-door way
 		}
 	} else {
 		if (input->is_connected(KeshInputSignal::input_bindings_changed(), handler)) {
@@ -2006,7 +2006,7 @@ void SceneTree::on_input_device_lost(const Ref<KeshDeviceInstance> &p_device) {
 
 void SceneTree::on_input_device_connected(const Ref<KeshDeviceInstance> &p_device) {
 	if (current_game.is_valid()) {
-		current_game->device_reconnection_step(p_device); // the Reconnect lane (R56): every Director - the waiting seat re-pairs AT CONNECT, before any press
+		current_game->device_reconnection_step(p_device); // the Reconnect lane: every Director - the waiting seat re-pairs AT CONNECT, before any press
 	}
 }
 

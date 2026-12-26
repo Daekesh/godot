@@ -51,7 +51,7 @@ public:
 	void set_input_pass_through(bool p_input_pass_through);
 	bool is_input_pass_through() const;
 
-	// The ui-focus hand-off is now the Consumer verb (#ConsumerLedger, R8): the parent
+	// The ui-focus hand-off is now the Consumer verb: the parent
 	// Focus Path hands the raw event to the held Viewport's own focus path (its
 	// UIInputMode gates inside). True = the held chain consumed, or this widget is a
 	// boundary and what it held refused (input_pass_through false); refusal with the
@@ -64,7 +64,7 @@ public:
 	virtual void sync_held_size();
 };
 
-// The world-view widget (round #7, R53): fresh over Control, NOT over
+// The world-view widget: fresh over Control, NOT over
 // SubViewportContainer - the upstream container stays untouched as the legacy
 // sibling. It answers its held SubViewport: size in step, texture drawn.
 class KeshViewWidget : public KeshViewportWidget {

@@ -233,7 +233,7 @@ TEST_CASE("[Kesh][User] the script surface carries the verbs, the signal, and th
 	CHECK(ClassDB::has_method("KeshUser", "deactivate"));
 	CHECK(ClassDB::has_method("KeshUser", "is_active"));
 	CHECK(ClassDB::has_method("KeshUser", "get_last_used_device_identity"));
-	CHECK(ClassDB::has_method("KeshUser", "get_deactivation_reason")); // R57 visibility
+	CHECK(ClassDB::has_method("KeshUser", "get_deactivation_reason")); // the visibility surface
 	CHECK(ClassDB::has_method("KeshUser", "is_waiting_for_device_reconnection"));
 	CHECK(ClassDB::has_method("KeshUser", "clear_last_used_device"));
 	CHECK(ClassDB::has_property("KeshUser", "input_device")); // read-only: the three verbs are the only doors

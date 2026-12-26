@@ -21,10 +21,10 @@ TEST_FORCE_LINK(test_kesh_pointer_ownership)
 
 namespace TestKeshPointerOwnership {
 
-// The ownership law (owner ruling 2026-12-23, MR15): the lane delivers, the class decides. Owners answer
+// The ownership law: the lane delivers, the class decides. Owners answer
 // inside their rect and decide outside it (Popup closes, a dialog holds, the base declines); passive
 // overlays hold nothing at all; wheel and motion stop at the tip; releases follow the pairing anywhere.
-// An exclusive tower stops everything (owner ruling 2026-12-24): its decline ends the walk position-free,
+// An exclusive tower stops everything: its decline ends the walk position-free,
 // no hover lives behind it, and its arrival cancels what lives below - hover, pairing holds (class
 // reaction, no activation), dwell timers, and popup panels retired by their own law (popup_hide fires).
 
@@ -118,13 +118,13 @@ TEST_CASE("[Kesh][SceneTree][PointerOwnership] the frontmost owner answers insid
 	inner->set_size(Vector2(100, 50));
 	front->add_child(inner);
 	MessageQueue::get_singleton()->flush();
-	root->push_input(mouse_motion(Point2(40, 40)), true); // hover the inner: the walk hops the hover into the popup's tower (MR15's owners take hover)
+	root->push_input(mouse_motion(Point2(40, 40)), true); // hover the inner: the walk hops the hover into the popup's tower (owners take hover)
 
 	// The click closes the embedded-tower gap: the popup's own tower answers it, base's walk never runs.
 	CHECK(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(40, 40), true), root));
 	CHECK(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(40, 40), false), root)); // the release follows the pairing into the popup's tower
 	CHECK(inner->presses == 1);
-	CHECK(base->presses == 0); // the base behind the owner stays silent (MR15)
+	CHECK(base->presses == 0); // the base behind the owner stays silent
 
 	memdelete(front); // frees inner too
 	memdelete(base);
@@ -234,7 +234,7 @@ TEST_CASE("[Kesh][SceneTree][PointerOwnership] Escape no longer dies in a toolti
 	CHECK(root->gui_get_tooltip_control() != nullptr);
 
 	Input::get_singleton()->dispatch_routing_pass(key(Key::ESCAPE), root); // an unanswered resolved ui_cancel leaks the pass: the witness is the tooltip's survival
-	CHECK(root->gui_get_tooltip_control() != nullptr); // a passive overlay blocks nothing for keys (owner ruling 2026-12-23)
+	CHECK(root->gui_get_tooltip_control() != nullptr); // a passive overlay blocks nothing for keys
 
 	root->cancel_tooltip();
 	MessageQueue::get_singleton()->flush();

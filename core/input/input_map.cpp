@@ -378,11 +378,11 @@ struct _BuiltinActionDisplayName {
 
 static const _BuiltinActionDisplayName _builtin_action_display_names[] = {
 	/* clang-format off */
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: upstream ui_accept retires into the Use/Commit verb pair (spec input-mouse MR20, owner ruling 2026-12-22)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: upstream ui_accept retires into the Use/Commit verb pair
 	{ "ui_use",                                        TTRC("Use") },
 	{ "ui_commit",                                     TTRC("Commit") },
 // @KESH_CHANGE - END
-	// CODE REMOVED: ui_select display name - the routed select verb retires; selection is the widget's internal meaning of Use (owner ruling 2026-12-22)
+	// CODE REMOVED: ui_select display name - the routed select verb retires; selection is the widget's internal meaning of Use
 	{ "ui_cancel",                                     TTRC("Cancel") },
 	{ "ui_close_dialog",                               TTRC("Close Dialog") },
 	{ "ui_focus_next",                                 TTRC("Focus Next") },
@@ -474,7 +474,7 @@ const HashMap<String, List<Ref<InputEvent>>> &InputMap::get_builtins() {
 	}
 
 	List<Ref<InputEvent>> inputs;
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: ui_accept's bundle splits into ui_use (press/activate, Space + pad-A) and ui_commit (submit, Enter + kp-Enter); pad-A joins the UI verbs for the first time (spec input-mouse MR20)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: ui_accept's bundle splits into ui_use (press/activate, Space + pad-A) and ui_commit (submit, Enter + kp-Enter); pad-A joins the UI verbs for the first time
 	inputs.push_back(InputEventKey::create_reference(Key::SPACE));
 	inputs.push_back(InputEventJoypadButton::create_reference(JoyButton::A));
 	default_builtin_cache.insert("ui_use", inputs);
@@ -485,7 +485,7 @@ const HashMap<String, List<Ref<InputEvent>>> &InputMap::get_builtins() {
 	default_builtin_cache.insert("ui_commit", inputs);
 // @KESH_CHANGE - END
 
-	// CODE REMOVED: ui_select built-in (pad-Y + Space) - the pad-A half joins ui_use's modality, the Space half double-bound it; its widget slots answer Use now (owner ruling 2026-12-22)
+	// CODE REMOVED: ui_select built-in (pad-Y + Space) - the pad-A half joins ui_use's modality, the Space half double-bound it; its widget slots answer Use now
 
 	inputs = List<Ref<InputEvent>>();
 	inputs.push_back(InputEventKey::create_reference(Key::ESCAPE));

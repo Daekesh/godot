@@ -178,7 +178,7 @@ protected:
 public:
 	LineEdit *get_line_edit();
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the mouse families answer through the responder silos, the answer being the consumption; the door is gone because the spin box speaks no key or joypad at it (keys belong to the inner LineEdit) (Phase C, spec input-mouse MR8)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the mouse families answer through the responder silos, the answer being the consumption; the door is gone because the spin box speaks no key or joypad at it (keys belong to the inner LineEdit)
 	virtual bool on_event(const Ref<InputEventMouseButton> &p_event) override;
 	virtual bool on_motion(const Ref<InputEventMouseMotion> &p_motion) override;
 	virtual void cancel_hold() override;

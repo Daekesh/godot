@@ -337,7 +337,7 @@ private:
 	void _update_scroll_offset();
 	void _scrollbar_moved(double);
 	virtual void gui_input(const Ref<InputEvent> &p_ev) override;
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the graph answers raw mouse through the responders; its node-drag/box-selection holds answer the exclusive-arrival cancel (Phase C, spec input-mouse MR8)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the graph answers raw mouse through the responders; its node-drag/box-selection holds answer the exclusive-arrival cancel
 	virtual bool on_event(const Ref<InputEventMouseButton> &p_event) override;
 	virtual bool on_motion(const Ref<InputEventMouseMotion> &p_motion) override;
 	void cancel_hold() override;

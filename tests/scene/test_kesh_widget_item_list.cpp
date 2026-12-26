@@ -15,7 +15,7 @@ TEST_FORCE_LINK(test_kesh_widget_item_list)
 
 namespace TestKeshWidgetItemList {
 
-// Phase C widget loop, ItemList (owner ruling 2026-12-24): selection clicks and the wheel answer through the
+// Widget loop, ItemList: selection clicks and the wheel answer through the
 // responders (the answer is the consumption), the nav/Use/cancel verbs answer at the door (accept marks it),
 // hover and the empty click walk on, and the deferred single-select hold answers the exclusive-arrival cancel.
 
@@ -100,7 +100,7 @@ TEST_CASE("[Kesh][SceneTree][WidgetItemList] the list keeps clicks on its face a
 	CHECK_FALSE(l->get_selected_items().has(0));
 	Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::RIGHT, c0, false), root);
 
-	// Below the last row the list answers nothing: the walk continues behind (MR15).
+	// Below the last row the list answers nothing: the walk continues behind.
 	const Point2 empty = Point2(l->get_position()) + Point2(10, l->get_size().height - 2);
 	SIGNAL_WATCH(l, "empty_clicked");
 	CHECK_FALSE(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, empty, true), root));
@@ -214,7 +214,7 @@ TEST_CASE("[Kesh][SceneTree][WidgetItemList] Use and the menu verb answer at the
 	SIGNAL_WATCH(l, "item_clicked");
 
 	Input *in = Input::get_singleton();
-	CHECK(in->dispatch_routing_pass(key(Key::ENTER, true), root)); // ui_commit (Enter) activates the current item: the door answered and marked it (MR14)
+	CHECK(in->dispatch_routing_pass(key(Key::ENTER, true), root)); // ui_commit (Enter) activates the current item: the door answered and marked it
 	SIGNAL_CHECK("item_activated", { { 0 } });
 	in->dispatch_routing_pass(key(Key::ENTER, false), root);
 
@@ -224,7 +224,7 @@ TEST_CASE("[Kesh][SceneTree][WidgetItemList] Use and the menu verb answer at the
 	CHECK(SignalWatcher::get_singleton()->check("item_clicked", menu));
 	in->dispatch_routing_pass(key(Key::MENU, false), root);
 
-	CHECK_FALSE(in->dispatch_routing_pass(key(Key::ESCAPE, true), root)); // nothing answered the Cancel: with no typed search to retire it walks on (MR14/MR15)
+	CHECK_FALSE(in->dispatch_routing_pass(key(Key::ESCAPE, true), root)); // nothing answered the Cancel: with no typed search to retire it walks on
 	in->dispatch_routing_pass(key(Key::ESCAPE, false), root);
 
 	SIGNAL_UNWATCH(l, "item_activated");

@@ -92,7 +92,7 @@ static Ref<SeatProbe> make_seat_probe(int p_id, Vector<String> *p_log) {
 }
 
 TEST_CASE("[SceneTree][KeshGame] one event one pass: the stamped object rings the seats exactly once") {
-	// R49: every door funnels into ONE pass per event object, and the head stamp
+	// every door funnels into ONE pass per event object, and the head stamp
 	// makes a second arrival of the same object answer nothing at its own carrier.
 	SceneTree *tree = SceneTree::get_singleton();
 	Window *root = tree->get_root().ptr();
@@ -128,7 +128,7 @@ TEST_CASE("[SceneTree][KeshGame] one event one pass: the stamped object rings th
 	player->set_viewport(root);
 	game->drain_pending_player_mutations();
 
-	root->push_input(key_event(41, false), true); // the warm-up release: spends the Fresh Press wait (R19)
+	root->push_input(key_event(41, false), true); // the warm-up release: spends the Fresh Press wait
 	log.clear(); // the warm-up's own rings are not part of the count
 
 	const Ref<InputEventKey> press = key_event(41, true);
@@ -137,7 +137,7 @@ TEST_CASE("[SceneTree][KeshGame] one event one pass: the stamped object rings th
 	CHECK(player->is_state_pressed("pass_song"));
 	CHECK(root->is_input_handled()); // the resolved game leg consumes at the tower
 
-	root->push_input(press, true); // identity law: this object already ran its one pass (R49)
+	root->push_input(press, true); // identity law: this object already ran its one pass
 	CHECK(log.size() == 3); // the stamped arrival at the carrier itself answers nothing - no second ring anywhere
 	CHECK_FALSE(root->is_input_handled()); // and it is not even marked: silent drop
 	CHECK(player->is_state_pressed("pass_song")); // the first pass's commit stands, un-double-processed
@@ -155,7 +155,7 @@ TEST_CASE("[SceneTree][KeshGame] one event one pass: the stamped object rings th
 }
 
 TEST_CASE("[SceneTree][KeshGame] a Player with no Viewport is swept, commits and broadcasts like every seat") {
-	// R50/R54: the sweep knows one thing - seated Players and their devices. The
+	// the sweep knows one thing - seated Players and their devices. The
 	// Viewport slot is a free pairing the game legs never consult, and a Player
 	// that never paired one is still visited exactly once per event.
 	SceneTree *tree = SceneTree::get_singleton();
@@ -167,7 +167,7 @@ TEST_CASE("[SceneTree][KeshGame] a Player with no Viewport is swept, commits and
 	KeshInputBindings bindings;
 	bindings.set_registry(&registry);
 	String error;
-	Ref<KeshActionList> list; // the sheet the R61 suite uses: one Action, one row per seated Index
+	Ref<KeshActionList> list; // the sheet the game-mute suite uses: one Action, one row per seated Index
 	list.instantiate();
 	Array rows;
 	rows.push_back(KeshInputBindings::config_to_dict(make_config(41, 0)));
@@ -193,7 +193,7 @@ TEST_CASE("[SceneTree][KeshGame] a Player with no Viewport is swept, commits and
 	first->add_action_list(list, 0);
 	second->add_action_list(list, 0);
 	game->drain_pending_player_mutations();
-	CHECK(first->get_viewport() == nullptr); // never paired: no slot was ever set (R54)
+	CHECK(first->get_viewport() == nullptr); // never paired: no slot was ever set
 	CHECK(second->get_viewport() == nullptr);
 
 	Vector<String> log;
@@ -221,7 +221,7 @@ TEST_CASE("[SceneTree][KeshGame] a Player with no Viewport is swept, commits and
 }
 
 TEST_CASE("[SceneTree][KeshGame] the null window opens a pass that never touches the focus path") {
-	// R52: a null carrier skips ONLY the focus path. Door, hooks, sweep, commit
+	// a null carrier skips ONLY the focus path. Door, hooks, sweep, commit
 	// and broadcast all run; what the provided Window's chain would have typed
 	// stays untyped - and the pass still stamps the event it ran.
 	SceneTree *tree = SceneTree::get_singleton();
@@ -229,7 +229,7 @@ TEST_CASE("[SceneTree][KeshGame] the null window opens a pass that never touches
 	tree->set_is_game_tree(true);
 
 	KeshActionRegistry registry;
-	registry.register_action(make_action("type_song"), "test"); // BOTH: with a carrier this key would type instead of pressing (R2)
+	registry.register_action(make_action("type_song"), "test"); // BOTH: with a carrier this key would type instead of pressing
 	KeshInputBindings bindings;
 	bindings.set_registry(&registry);
 	String error;
@@ -280,7 +280,7 @@ TEST_CASE("[SceneTree][KeshGame] the null window opens a pass that never touches
 }
 
 TEST_CASE("[SceneTree][KeshGame] a stamped arrival answers only the receiving tower's focus path") {
-	// R52/R49: a fresh event opens the pass on its own Window and no other
+	// a fresh event opens the pass on its own Window and no other
 	// tower's chain hears it; that same stamped object arriving at a sibling
 	// Window is the chain-fed law answering - its focus path responds, and no
 	// second pass runs anywhere.
@@ -326,7 +326,7 @@ TEST_CASE("[SceneTree][KeshGame] a stamped arrival answers only the receiving to
 	root->add_child(tower);
 	LineEdit *inner = memnew(LineEdit);
 	tower->add_child(inner);
-	inner->grab_focus(); // the sibling's own focus owner - one per Viewport (R52)
+	inner->grab_focus(); // the sibling's own focus owner - one per Viewport
 
 	root->push_input(key_event(65, false), true); // the warm-up release
 	log.clear(); // the warm-up's own ring is not part of the count
@@ -335,7 +335,7 @@ TEST_CASE("[SceneTree][KeshGame] a stamped arrival answers only the receiving to
 	press->set_unicode('a');
 	root->push_input(press, true);
 	CHECK(player->is_state_pressed("hear_song")); // root's pass ran the game legs
-	CHECK(inner->get_text() == String()); // the sibling Window's chain was NOT heard: ui input rides the provided Window only (R52)
+	CHECK(inner->get_text() == String()); // the sibling Window's chain was NOT heard: ui input rides the provided Window only
 	CHECK(log.size() == 1);
 
 	tower->push_input(press, true); // the same stamped object arriving at the sibling tower
@@ -358,7 +358,7 @@ TEST_CASE("[SceneTree][KeshGame] a stamped arrival answers only the receiving to
 }
 
 TEST_CASE("[SceneTree][KeshGame] the Input door seats hooks on the center's own tables") {
-	// R51 script surface: the doors are the script face of the central binding
+	// The script surface: the doors are the script face of the central binding
 	// layer. A Game with no bindings seam consults exactly the tables they seat -
 	// and the handle law unseats with the handle, not with a verb.
 	SceneTree *tree = SceneTree::get_singleton();
@@ -399,7 +399,7 @@ TEST_CASE("[SceneTree][KeshGame] the Input door seats hooks on the center's own 
 	Ref<SeatProbe> hook = make_seat_probe(1, &log);
 	Ref<KeshInputRegistration> handle = Input::get_singleton()->add_pre_ui_hook(hook.ptr(), 0);
 
-	root->push_input(key_event(8801, false), true); // the warm-up release (R19)
+	root->push_input(key_event(8801, false), true); // the warm-up release
 	log.clear(); // the warm-up's own ring is not part of the count
 
 	root->push_input(key_event(8801, true), true);

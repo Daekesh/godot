@@ -41,7 +41,7 @@ protected:
 	static void _bind_methods();
 
 public:
-	// The focus path's finder (R53): the dispatcher locates the widget holding the
+	// The focus path's finder: the dispatcher locates the widget holding the
 	// provided Window by a linear scan of the Window's direct children - the
 	// Window Widget is the rendering side's root, and the widget count is never
 	// large; a map would be slower. Null = no widget seated yet: the Window's

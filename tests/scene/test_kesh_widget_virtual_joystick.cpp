@@ -14,7 +14,7 @@ TEST_FORCE_LINK(test_kesh_widget_virtual_joystick)
 
 namespace TestKeshWidgetVirtualJoystick {
 
-// Phase C widget loop (VirtualJoystick, owner ruling 2026-12-24): the mouse legs answer through the silos —
+// Widget loop (VirtualJoystick): the mouse legs answer through the silos —
 // the arm at the press (base-rect law decides), the tracking on the capture stream, the release as gesture
 // tail; touch keeps its own door branch. An arm outside the base rect in FIXED mode is a refusal, not a
 // claim, and a canceled hold ends with the released notice but never with a tap or a flick.
@@ -84,7 +84,7 @@ TEST_CASE("[Kesh][SceneTree][WidgetVirtualJoystick] a fixed-pad press outside th
 
 	SIGNAL_WATCH(vj, "pressed");
 
-	CHECK_FALSE(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(505, 25), true), root)); // inside the control, outside the base rect (MR15)
+	CHECK_FALSE(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(505, 25), true), root)); // inside the control, outside the base rect
 	SIGNAL_CHECK_FALSE("pressed");
 	Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(505, 25), false), root);
 

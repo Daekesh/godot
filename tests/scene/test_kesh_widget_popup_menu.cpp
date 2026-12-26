@@ -14,7 +14,7 @@ TEST_FORCE_LINK(test_kesh_widget_popup_menu)
 
 namespace TestKeshWidgetPopupMenu {
 
-// Phase C widget loop, PopupMenu (owner ruling 2026-12-24): the popup tower's class door carries the item law
+// Widget loop, PopupMenu: the popup tower's class door carries the item law
 // (activation on the release, hover tracking on motion, the face keeping the rest of the clicks inside the
 // open menu). The Escape law of popups already has its witness in the keyboard-ownership tests.
 
@@ -97,7 +97,7 @@ TEST_CASE("[Kesh][SceneTree][WidgetPopupMenu] hover tracks motion without consum
 	PopupMenu *menu = make_menu(root, 3);
 
 	const Point2 at = item_aim(menu, false);
-	CHECK_FALSE(Input::get_singleton()->dispatch_routing_pass(mouse_motion(at), root)); // hover is not consumption (MR15)
+	CHECK_FALSE(Input::get_singleton()->dispatch_routing_pass(mouse_motion(at), root)); // hover is not consumption
 	CHECK(menu->get_focused_item() == 2); // the class door's hover law followed the motion to the last row (this fork's hover eye)
 
 	menu->hide();
@@ -126,7 +126,7 @@ TEST_CASE("[Kesh][SceneTree][WidgetPopupMenu] a wheel turn with nothing to scrol
 	PopupMenu *menu = make_menu(root, 2); // the items fit: no bar lives, so the turn has nowhere to move
 
 	Input *in = Input::get_singleton();
-	CHECK_FALSE(in->dispatch_routing_pass(mouse_button(MouseButton::WHEEL_DOWN, item_aim(menu, true), true), root)); // dead-end turn (MR15)
+	CHECK_FALSE(in->dispatch_routing_pass(mouse_button(MouseButton::WHEEL_DOWN, item_aim(menu, true), true), root)); // dead-end turn
 	in->dispatch_routing_pass(mouse_button(MouseButton::WHEEL_DOWN, item_aim(menu, true), false), root);
 
 	menu->hide();

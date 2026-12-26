@@ -267,7 +267,7 @@ TEST_CASE("[Kesh][SceneTree][Game] Join asks once per device until a seat or a l
 	const Dictionary row = join_row(KeshDeviceType::GAMEPAD, kesh_encode_source_code(KeshInputDeviceSet::BUTTON, 0));
 	Array rows;
 	rows.push_back(row);
-	game->get_director()->set_multi_local(true); // Join is a multi-local lane (R58): the opt-in opens it, and Auto-Switch dies here
+	game->get_director()->set_multi_local(true); // Join is a multi-local lane: the opt-in opens it, and Auto-Switch dies here
 	game->get_director()->set_join_codes(rows);
 
 	Ref<KeshUser> user = Engine::get_singleton()->create_user();
@@ -316,7 +316,7 @@ TEST_CASE("[Kesh][SceneTree][Game] Restore carries the returning device's User h
 
 	Ref<KeshGame> game;
 	game.instantiate();
-	game->get_director()->set_multi_local(true); // Restore is a multi-local lane (R58)
+	game->get_director()->set_multi_local(true); // Restore is a multi-local lane
 
 	// A record is planted by losing the device, and needs no seat to be found.
 	Ref<KeshUser> away = Engine::get_singleton()->create_user();
@@ -354,7 +354,7 @@ TEST_CASE("[Kesh][SceneTree][Game] Restore carries the returning device's User h
 
 	// The multi-local tenure: Restore skips the active rememberer, Join has no
 	// row, and Auto-Switch is DEAD under this opt-in even with exactly one
-	// person seated (R58: the gate is the opt-in, not the headcount -
+	// person seated (the gate is the opt-in, not the headcount -
 	// switching where others may join is theft). The press dies at the doorstep.
 	game->device_claim_step(pad_press(14));
 	CHECK(seated->is_active());
@@ -395,7 +395,7 @@ TEST_CASE("[Kesh][SceneTree][Game] losing a device deactivates every holder with
 	CHECK_FALSE(two->is_active());
 	CHECK(one->get_last_used_device_identity() == guid); // both may carry the pad's identity home
 	CHECK(two->get_last_used_device_identity() == guid);
-	CHECK(one->get_deactivation_reason() == KeshUserDeactivationReason::DEVICE_LOST); // the news persists (R57)
+	CHECK(one->get_deactivation_reason() == KeshUserDeactivationReason::DEVICE_LOST); // the news persists
 	CHECK(untouched->get_input_device() == composite); // other devices' seats are unaffected
 
 	// Sign out the records for the suites that follow: deactivate's door only
@@ -454,7 +454,7 @@ TEST_CASE("[Kesh][SceneTree][Game] the Reconnect lane re-pairs its waiter at con
 	REQUIRE(connect_pad(12, guid).is_valid());
 
 	Ref<KeshGame> game;
-	game.instantiate(); // the default Director is single-local - the Reconnect lane rides it all the same (R56)
+	game.instantiate(); // the default Director is single-local - the Reconnect lane rides it all the same
 
 	Ref<KeshUser> away = Engine::get_singleton()->create_user();
 	away->activate(live_pad(12));
@@ -465,12 +465,12 @@ TEST_CASE("[Kesh][SceneTree][Game] the Reconnect lane re-pairs its waiter at con
 
 	REQUIRE(connect_pad(12, guid).is_valid()); // the replug: same identity, genuinely new instance
 	game->device_reconnection_step(live_pad(12)); // device_connected news - NO press anywhere in this case
-	CHECK(away->is_active()); // re-paired AT CONNECT, before any press exists (R56)
+	CHECK(away->is_active()); // re-paired AT CONNECT, before any press exists
 	CHECK(away->get_input_device() == live_pad(12));
 	CHECK(away->get_last_used_device_identity() == ""); // seating ends the wait: the record retires with the pairing
 
 	// The same scene under a multi-local tenure: the lane is not opt-in gated
-	// - EVERY Director rides it (R56).
+	// - EVERY Director rides it.
 	game->get_director()->set_multi_local(true);
 	const Ref<KeshDeviceInstance> departed_m = registry().disconnect_device(12);
 	game->handle_device_lost(departed_m); // the loss empties the seat and records the news
@@ -514,7 +514,7 @@ TEST_CASE("[Kesh][SceneTree][Game] Deactivation news: the reason, the wait, and 
 
 	SIGNAL_WATCH(game.ptr(), String(KeshGameSignal::user_deactivated()));
 	const Ref<KeshDeviceInstance> departed = registry().disconnect_device(12);
-	game->handle_device_lost(departed); // the news rides every Deactivation, reason included (R57)
+	game->handle_device_lost(departed); // the news rides every Deactivation, reason included
 	Array fires;
 	fires.push_back(fire_user_reason(user, KeshUserDeactivationReason::DEVICE_LOST));
 	SIGNAL_CHECK(String(KeshGameSignal::user_deactivated()), fires);

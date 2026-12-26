@@ -1340,7 +1340,7 @@ Ref<Material> CanvasItem::get_material() const {
 	return material;
 }
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: position-space contract legs (spec input-mouse MR25) - viewport<->local rides get_global_transform_with_canvas(), the event-position convention the lane and picking share; screen<->local composes through the tower, because CanvasItem::get_screen_transform()'s base is the popup-placement convention (identity on embedding windows), not the display screen
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: position-space contract legs - viewport<->local rides get_global_transform_with_canvas(), the event-position convention the lane and picking share; screen<->local composes through the tower, because CanvasItem::get_screen_transform()'s base is the popup-placement convention (identity on embedding windows), not the display screen
 Vector2 CanvasItem::xform_position_viewport_to_local(const Vector2 &p_viewport_position) const {
 	ERR_READ_THREAD_GUARD_V(Vector2());
 	ERR_FAIL_COND_V(!is_inside_tree(), p_viewport_position);
@@ -1566,7 +1566,7 @@ void CanvasItem::_bind_methods() {
 
 	ClassDB::bind_method(D_METHOD("force_update_transform"), &CanvasItem::force_update_transform);
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: script legs of the position-space contract (spec input-mouse MR25)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: script legs of the position-space contract
 	ClassDB::bind_method(D_METHOD("xform_position_viewport_to_local", "viewport_position"), &CanvasItem::xform_position_viewport_to_local);
 	ClassDB::bind_method(D_METHOD("xform_position_local_to_viewport", "local_position"), &CanvasItem::xform_position_local_to_viewport);
 	ClassDB::bind_method(D_METHOD("xform_position_screen_to_local", "screen_position"), &CanvasItem::xform_position_screen_to_local);

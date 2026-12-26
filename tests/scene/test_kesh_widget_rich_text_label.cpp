@@ -17,7 +17,7 @@ TEST_FORCE_LINK(test_kesh_widget_rich_text_label)
 
 namespace TestKeshWidgetRichTextLabel {
 
-// Phase C widget loop (RichTextLabel, owner ruling 2026-12-24): the selection press, the meta click and the
+// Widget loop (RichTextLabel): the selection press, the meta click and the
 // context menu answer through the silos (the answer is the consumption); the meta hover rides motion but
 // claims nothing; the wheel scrolls only when its own content overflows, else it walks behind; keys stay
 // at the door. The meta data is pushed programmatically so the signal witness is exact.
@@ -120,7 +120,7 @@ TEST_CASE("[Kesh][SceneTree][WidgetRichTextLabel] the meta hover starts and ends
 	// by the test mock, so the mock's simulate_event must seat the mouse (it also delivers through the Input
 	// chain: hover hop + tower, exactly as product OS events do). The claim dispatch is idempotent.
 	_SEND_DISPLAYSERVER_EVENT(mouse_motion(Point2(504, 244))); // the cursor arrives: the mock records the mouse position and delivers through the lane
-	CHECK_FALSE(Input::get_singleton()->dispatch_routing_pass(mouse_motion(Point2(504, 244)), root)); // hover answers but claims nothing (MR15)
+	CHECK_FALSE(Input::get_singleton()->dispatch_routing_pass(mouse_motion(Point2(504, 244)), root)); // hover answers but claims nothing
 	Array hover_begins;
 	hover_begins.push_back(Array({ Variant(9) }));
 	SIGNAL_CHECK("meta_hover_started", hover_begins);
@@ -158,7 +158,7 @@ TEST_CASE("[Kesh][SceneTree][WidgetRichTextLabel] the wheel scrolls only its ove
 	Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::WHEEL_DOWN, Point2(520, 260), false), root);
 	memdelete(rtl);
 
-	// Not scrollable: the turn is not the label's (MR15) - the walk continues behind.
+	// Not scrollable: the turn is not the label's - the walk continues behind.
 	RichTextLabel *shorty = make_rtl(root, false);
 	shorty->set_text("one line");
 	MessageQueue::get_singleton()->flush();

@@ -32,7 +32,7 @@
 
 TEST_FORCE_LINK(test_control)
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the Find next/prev case seats the keyboard (spec input-mouse MR14/MR23)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the Find next/prev case seats the keyboard
 #include "core/config/engine.h"
 #include "core/gameplay/kesh_game.h"
 #include "core/gameplay/kesh_player.h"
@@ -215,7 +215,7 @@ TEST_CASE("[SceneTree][Control] Find next/prev valid focus") {
 	intermediate->add_child(ctrl);
 	SceneTree::get_singleton()->get_root()->add_child(intermediate);
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: focus navigation is an Action of a seated Player (MR14/MR23), so seat the composite keyboard.
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: focus navigation is an Action of a seated Player, so seat the composite keyboard.
 	Ref<KeshGame> game;
 	game.instantiate();
 	SceneTree::get_singleton()->set_current_game(game);

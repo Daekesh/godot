@@ -236,7 +236,7 @@ private:
 protected:
 	virtual void gui_input(const Ref<InputEvent> &p_event) override;
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the bar answers tab clicks and wheel scrolls through the responders (Phase C, spec input-mouse MR8)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the bar answers tab clicks and wheel scrolls through the responders
 	virtual bool on_event(const Ref<InputEventMouseButton> &p_event) override;
 	virtual bool on_motion(const Ref<InputEventMouseMotion> &p_motion) override;
 // @KESH_CHANGE - END
@@ -303,7 +303,7 @@ public:
 
 	int get_tab_idx_at_point(const Point2 &p_point) const;
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the bar's icon holds answer the exclusive-arrival cancel (Phase C, spec input-mouse MR8)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the bar's icon holds answer the exclusive-arrival cancel
 	void cancel_hold() override;
 // @KESH_CHANGE - END
 	int get_closest_tab_idx_to_point(const Point2 &p_point) const;

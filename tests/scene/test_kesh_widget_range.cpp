@@ -16,7 +16,7 @@ TEST_FORCE_LINK(test_kesh_widget_range)
 
 namespace TestKeshWidgetRange {
 
-// Phase C widget loop, first trio (Range/Slider/ScrollBar, owner ruling 2026-12-24): the class answers
+// Widget loop, first trio (Range/Slider/ScrollBar): the class answers
 // mouse families through the responders (the answer is the consumption), keys through the door (accept
 // marks it), the grab rides the capture stream past the rect, hover truth comes from the lane, and a
 // canceled hold dies silently without activation.
@@ -89,7 +89,7 @@ TEST_CASE("[Kesh][SceneTree][WidgetRange] a click into the slider moves the grab
 	CHECK(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(230, 30), true), root));
 	SIGNAL_CHECK("drag_started", { {} });
 	CHECK(s->get_value() > 0.0); // the click positioned the grabber
-	CHECK(s->has_focus());       // the click-focus law seats the widget (MR12)
+	CHECK(s->has_focus());       // the click-focus law seats the widget
 
 	CHECK(Input::get_singleton()->dispatch_routing_pass(mouse_motion(Point2(280, 30)), root)); // the capture stream rides the pairing
 	CHECK(s->get_value() > 0.0);
@@ -124,7 +124,7 @@ TEST_CASE("[Kesh][SceneTree][WidgetRange] the wheel steps a scrollable slider; a
 	HSlider *plain = make_slider(root, Point2(200, 90));
 	plain->set_scrollable(false);
 	plain->set_value(5);
-	CHECK_FALSE(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::WHEEL_UP, Point2(250, 100), true), root)); // not the slider's: the walk continues behind (MR15)
+	CHECK_FALSE(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::WHEEL_UP, Point2(250, 100), true), root)); // not the slider's: the walk continues behind
 	CHECK(Math::is_equal_approx(plain->get_value(), 5));
 	Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::WHEEL_UP, Point2(250, 100), false), root);
 	memdelete(plain);
@@ -137,7 +137,7 @@ TEST_CASE("[Kesh][SceneTree][WidgetRange] arrows step the focused slider at its 
 	s->set_value(5);
 
 	Input *in = Input::get_singleton();
-	CHECK(in->dispatch_routing_pass(key(Key::LEFT, true), root)); // the door answered and marked it: the pass consumed (MR14)
+	CHECK(in->dispatch_routing_pass(key(Key::LEFT, true), root)); // the door answered and marked it: the pass consumed
 	CHECK(Math::is_equal_approx(s->get_value(), 4));
 	in->dispatch_routing_pass(key(Key::LEFT, false), root);
 

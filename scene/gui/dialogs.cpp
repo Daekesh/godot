@@ -43,7 +43,7 @@
 void AcceptDialog::_input_from_window(const Ref<InputEvent> &p_event) {
 	if (close_on_escape && p_event->is_action_pressed(SNAME("ui_close_dialog"), false, true)) {
 		_cancel_pressed();
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the answer marks the consumption the embedded tower's action leg reads - the native door needed no mark, the keyboard chain does (owner ruling 2026-12-23, spec input-mouse MR15)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the answer marks the consumption the embedded tower's action leg reads - the native door needed no mark, the keyboard chain does
 		set_input_as_handled();
 // @KESH_CHANGE - END
 	}
@@ -56,7 +56,7 @@ void AcceptDialog::_parent_focused() {
 	}
 }
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the held dialog ignores background clicks (spec input-mouse MR15)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the held dialog ignores background clicks
 bool AcceptDialog::on_click_outside(const Ref<InputEventMouseButton> &p_click) {
 	return true; // a held dialog does not flinch: the background click is swallowed, the dialog stays
 }

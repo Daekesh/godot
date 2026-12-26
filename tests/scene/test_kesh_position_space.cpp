@@ -15,7 +15,7 @@ TEST_FORCE_LINK(test_kesh_position_space)
 
 namespace TestKeshPositionSpace {
 
-// MR25's contract: three axes (screen / viewport / local), mirrored legs, viewport space per
+// The position contract: three axes (screen / viewport / local), mirrored legs, viewport space per
 // tower. The witnesses make the chains non-identity - embed offset, container shrink - so a
 // retired or reordered leg shows up as a failed round-trip, not a tautology.
 

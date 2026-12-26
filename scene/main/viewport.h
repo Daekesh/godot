@@ -226,7 +226,7 @@ public:
 		SDF_SCALE_MAX
 	};
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the input-mode gate of the new consume path (round #7 R61: GameInputMode retired - game-input disabling is a KeshPlayer property)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the input-mode gate of the new consume path (GameInputMode retired - game-input disabling is a KeshPlayer property)
 	// UIInputMode gates this Viewport's own UI lanes: Enabled || PassThrough
 	// gates descent into child chains, PassThrough sleeps the Viewport's own
 	// lanes, Disabled severs. The central pass's UI notification loop rides
@@ -310,7 +310,7 @@ private:
 	bool propagate_shortcuts_to_parent = false;
 	bool shortcut_use_focus_owner = true;
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: per-Viewport input-mode gates (round #7 R51: the Routing Sequence's seat table retired - hooks live on the current Game's KeshInputBindings; R61: the game mode retired to the Player's mute)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: per-Viewport input-mode gates (the Routing Sequence's seat table retired - hooks live on the current Game's KeshInputBindings; the game mode retired to the Player's mute)
 	UIInputMode ui_input_mode = UI_INPUT_MODE_ENABLED;
 // @KESH_CHANGE - END
 
@@ -416,13 +416,13 @@ private:
 		String tooltip_text;
 		Point2 tooltip_pos;
 		Point2 last_mouse_pos;
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: pick cache (spec input-mouse MR2) - one pick per event, shared by the hover pass and the mouse lane; position-keyed, dangling-safe
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: pick cache - one pick per event, shared by the hover pass and the mouse lane; position-keyed, dangling-safe
 		ObjectID pick_under;
 		Point2 pick_pos;
 		bool pick_valid = false;
 		uint64_t pick_count = 0;
 // @KESH_CHANGE - END
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: action leg stick edge (spec input-mouse MR23) - last-frame post-deadzone strength per nav action: the sweep that commits just-pressed state sits below the leg
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: action leg stick edge - last-frame post-deadzone strength per nav action: the sweep that commits just-pressed state sits below the leg
 		HashMap<StringName, real_t> motion_nav_strength;
 // @KESH_CHANGE - END
 		Point2 drag_accum;
@@ -467,20 +467,20 @@ private:
 	bool disable_input = false;
 	bool disable_input_override = false;
 
-	// CODE REMOVED: _gui_call_input/_gui_call_notification declarations - GUI delivery doors retire to the lane rebuild (owner ruling 2026-12-22).
+	// CODE REMOVED: _gui_call_input/_gui_call_notification declarations - GUI delivery doors retire to the lane rebuild.
 
 	void _gui_sort_roots();
 	Control *_gui_find_control_at_pos(CanvasItem *p_node, const Point2 &p_global, const Transform2D &p_xform);
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: mouse lane declarations (spec input-mouse MR1/MR2/MR5/MR9/MR12/MR22)
-	Control *_gui_pick(const Point2 &p_pos); // engine-internal: the cached pick (MR2) - hits while the position is unchanged; structural change and hover recomputation invalidate
-	void _gui_collect_mouse_candidates(CanvasItem *p_node, const Point2 &p_global, const Transform2D &p_xform, LocalVector<Control *> &r_candidates); // engine-internal: the covering-set walk in z-order (MR5); the filter is the lane's question, not the collection's
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: mouse lane declarations
+	Control *_gui_pick(const Point2 &p_pos); // engine-internal: the cached pick - hits while the position is unchanged; structural change and hover recomputation invalidate
+	void _gui_collect_mouse_candidates(CanvasItem *p_node, const Point2 &p_global, const Transform2D &p_xform, LocalVector<Control *> &r_candidates); // engine-internal: the covering-set walk in z-order; the filter is the lane's question, not the collection's
 	void _gui_mouse_candidates(const Point2 &p_pos, LocalVector<Control *> &r_candidates); // engine-internal: roots-side entry of the candidate collection
-	void _gui_focus_owner_climb(Control *p_from); // engine-internal: the click-focus law (MR12) - first focusable wins, STOP/top-level are boundaries
+	void _gui_focus_owner_climb(Control *p_from); // engine-internal: the click-focus law - first focusable wins, STOP/top-level are boundaries
 	bool _gui_mouse_deliver(Control *p_candidate, const Ref<InputEvent> &p_event, const Point2 &p_mpos); // engine-internal: ask one candidate - localized copy, door then on_* responders; the answer is the consumption; true = consumed
-	bool _focus_path_mouse_lane(const Ref<InputEvent> &p_event); // engine-internal: the focus path's mouse lane - press pairing + the candidate walk; the pairing holder is addressed with motion and release (spec input-mouse MR1/MR5/MR9/MR22)
-	bool _focus_path_action_leg(const Ref<InputEvent> &p_event); // engine-internal: the focus path's action leg - the focus owner's door answers keys unseated, and every standard-key law runs for a heard seat (spec input-mouse MR13/MR14/MR23)
+	bool _focus_path_mouse_lane(const Ref<InputEvent> &p_event); // engine-internal: the focus path's mouse lane - press pairing + the candidate walk; the pairing holder is addressed with motion and release
+	bool _focus_path_action_leg(const Ref<InputEvent> &p_event); // engine-internal: the focus path's action leg - the focus owner's door answers keys unseated, and every standard-key law runs for a heard seat
 // @KESH_CHANGE - END
-// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: the Use-commit door: the lane's producer of the pairing's Use edges (MR22/OQ6)
+// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: the Use-commit door: the lane's producer of the pairing's Use edges
 	// Engine-internal: the activation at pairing, the retirement at completion. No holder, no Game, or
 	// no pointer seat commits nothing, silently (the unseated pointer is the editor role).
 	void _mouse_lane_use_commit(Control *p_holder, const Ref<InputEvent> &p_event, bool p_press, bool p_cancelled);
@@ -489,7 +489,7 @@ private:
 	Ref<KeshPlayer> _mouse_lane_seat(); // the lane's seated Player: null with no tree, no Game or no seat
 	bool _mouse_lane_use_held();        // true while the lane's ui_use span holds a record
 // @KESH_CHANGE - END
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the ownership-chain collector both lanes share (lane-convergence ruling, spec input-mouse MR15) - one traversal records the chain, the per-family consumers decide
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the ownership-chain collector both lanes share - one traversal records the chain, the per-family consumers decide
 	struct OwnershipTower {
 		Window *window = nullptr;
 		Point2 pos;         // the event position hopped into this tower's space; keyboard scans ignore it
@@ -504,15 +504,15 @@ private:
 	bool _pointer_tower_ask(const OwnershipTower &p_tower, const Ref<InputEvent> &p_event); // engine-internal: one tower's pointer answer - tip rules, outside click, click-focus grab, then the tower's lane
 	bool _pointer_offer(const Ref<InputEvent> &p_event, const Point2 &p_pos); // engine-internal: the pointer chain scan over the collected chain - overlays notified and skipped, non-exclusive owners PASS, exclusive owners STOP; a decline at every tower cascades to the base tower, which answers at the caller
 // @KESH_CHANGE - END
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: keyboard-ownership declarations (spec input-mouse MR15)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: keyboard-ownership declarations
 	bool _action_leg_tower(const Ref<InputEvent> &p_event); // engine-internal: one tower's own keyboard answer - class door, DnD cancel, focus hygiene, focus door, standard-key laws
 	bool _action_offer(const Ref<InputEvent> &p_event, bool &r_halt); // engine-internal: the keyboard chain scan over the collected chain - overlays IGNORE, non-exclusive owners PASS, exclusive owners STOP (the halt: the base never hears, the pass leaks)
 // @KESH_CHANGE - END
 
-	// CODE REMOVED: _gui_input_event and _gui_cleanup_internal_state declarations - the monolith retires to the three-lane rebuild (owner ruling 2026-12-22).
+	// CODE REMOVED: _gui_input_event and _gui_cleanup_internal_state declarations - replaced by the routed lanes.
 	void _perform_drop(Control *p_control = nullptr);
 
-	// CODE REMOVED: _push_shortcut_input_internal/_push_unhandled_input_internal declarations - legacy unhandled/shortcut dispatch retires (owner ruling 2026-12-22).
+	// CODE REMOVED: _push_shortcut_input_internal/_push_unhandled_input_internal declarations - legacy unhandled/shortcut dispatch retires.
 
 	Ref<InputEvent> _make_input_local(const Ref<InputEvent> &ev);
 
@@ -524,7 +524,7 @@ private:
 
 	String _gui_get_tooltip(Control *p_control, const Vector2 &p_pos, Control **r_tooltip_owner = nullptr);
 	void _gui_cancel_tooltip();
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: tooltip dwell producer (spec input-mouse MR4)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: tooltip dwell producer
 	void _gui_update_tooltip_dwell(Control *p_over); // engine-internal: keys the dwell timer on the tooltip owner's identity, not the hover leaf
 	void _update_mouse_cursor_shape(Control *p_over); // engine-internal: resolves the cursor shape from the hover chain and hands it to the DisplayServer
 // @KESH_CHANGE - END
@@ -570,11 +570,11 @@ private:
 	void _sub_window_remove(Window *p_window);
 	int _sub_window_find(Window *p_window) const;
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the exclusive-arrival sweep - hover, pairing holds, dwell timers and popup panels die behind an exclusive boundary (owner ruling 2026-12-24, spec input-mouse MR15)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the exclusive-arrival sweep - hover, pairing holds, dwell timers and popup panels die behind an exclusive boundary
 	void _exclusive_opened(Window *p_above);
 	void _cancel_behind_boundary();
 // @KESH_CHANGE - END
-	// CODE REMOVED: _sub_windows_forward_input declaration - embedded forwarding retires with the monolith (owner ruling 2026-12-22).
+	// CODE REMOVED: _sub_windows_forward_input declaration - embedded forwarding retires with the routed lanes.
 	SubWindowResize _sub_window_get_resize_margin(Window *p_subwindow, const Point2 &p_point);
 
 	void _update_mouse_over(const Ref<InputEventMouse> &p_mm);
@@ -721,7 +721,7 @@ public:
 	Point2 wrap_mouse_in_rect(const Vector2 &p_relative, const Rect2 &p_rect);
 	virtual void update_mouse_cursor_state();
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: position-space contract, the tower's screen legs (spec input-mouse MR25) - the per-tower chain is the sole authority (Window: embed + position, SubViewport: container + shrink); the absolute position is law, so a root Window carries its own on-screen placement
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: position-space contract, the tower's screen legs - the per-tower chain is the sole authority (Window: embed + position, SubViewport: container + shrink); the absolute position is law, so a root Window carries its own on-screen placement
 	Vector2 xform_position_viewport_to_screen(const Vector2 &p_viewport_position) const; // viewport space -> display screen
 	Vector2 xform_position_screen_to_viewport(const Vector2 &p_screen_position) const;   // display screen -> viewport space; a non-invertible chain (a minimized Window) passes the point through
 // @KESH_CHANGE - END
@@ -769,12 +769,12 @@ public:
 	void set_handle_input_locally(bool p_enable);
 	bool is_handling_input_locally() const;
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: game-role routing surface: role and mode (round #7: Viewports are Player-ignorant, R53 - links, rosters, queries and per-Viewport seats are all retired; hooks are the current Game's global table; R61: GameInputMode retired, the game-loop mute is the Player's)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: game-role routing surface: role and mode (Viewports are Player-ignorant - links, rosters, queries and per-Viewport seats are all retired; hooks are the current Game's global table; GameInputMode retired, the game-loop mute is the Player's)
 	UIInputMode get_ui_input_mode() const;
 	void set_ui_input_mode(UIInputMode p_ui_input_mode);
 
 	bool is_game_viewport() const; // derived from the tree's game-role flag; only these Viewports take the new consume path
-	bool routing_focus_path(const Ref<InputEvent> &p_event); // engine-internal: the focus-path callee the central pass calls on the provided Window - the widget hand-off and the focus owner's typing lane (round #7, R52/R53)
+	bool routing_focus_path(const Ref<InputEvent> &p_event); // engine-internal: the focus-path callee the central pass calls on the provided Window - the widget hand-off and the focus owner's typing lane
 	bool _is_routing_game_input() const; // engine-internal: the compound game-role predicate shared by the consume gate and the deprecated push_unhandled_input bypass
 // @KESH_CHANGE - END
 
@@ -787,11 +787,11 @@ public:
 	void gui_perform_drop_at(const Point2 &p_pos, Control *p_control = nullptr);
 
 	Control *gui_find_control(const Point2 &p_global);
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: pick-cache instrumentation (spec input-mouse MR2)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: pick-cache instrumentation
 	uint64_t gui_get_pick_count() const; // engine-internal: counts picks actually run (cache misses)
 	void gui_invalidate_pick_cache(); // engine-internal: drops the cached pick - a rect commit moved the geometry it answered from
 // @KESH_CHANGE - END
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: tooltip dwell instrumentation (spec input-mouse MR4)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: tooltip dwell instrumentation
 	Ref<SceneTreeTimer> gui_get_tooltip_timer() const; // engine-internal: the live dwell timer; identity is the observable
 	Control *gui_get_tooltip_control() const; // engine-internal: the owner the dwell is keyed on
 	bool gui_is_focus_hidden() const; // engine-internal: the ring state the click-focus laws engage
@@ -1075,6 +1075,6 @@ VARIANT_ENUM_CAST(Viewport::RenderInfoType);
 VARIANT_ENUM_CAST(Viewport::DefaultCanvasItemTextureFilter);
 VARIANT_ENUM_CAST(Viewport::DefaultCanvasItemTextureRepeat);
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the input-mode enum joins the Variant casts (round #7 R61: GameInputMode retired with the Player mute)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the input-mode enum joins the Variant casts (GameInputMode retired with the Player mute)
 VARIANT_ENUM_CAST(Viewport::UIInputMode);
 // @KESH_CHANGE - END

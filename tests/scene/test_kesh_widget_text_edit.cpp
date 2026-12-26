@@ -17,7 +17,7 @@ TEST_FORCE_LINK(test_kesh_widget_text_edit)
 
 namespace TestKeshWidgetTextEdit {
 
-// Phase C widget loop (TextEdit, owner ruling 2026-12-24): the caret click owns both edges, the selection drag
+// Widget loop (TextEdit): the caret click owns both edges, the selection drag
 // claims its motion stream while hover claims nothing, the right button's caret jump and menu are the edit's
 // own answers, the wheel scrolls only its overflowing content else it walks behind, keys keep answering at
 // the door, and cancel_hold ends the selection drag without completing it.
@@ -95,7 +95,7 @@ TEST_CASE("[Kesh][SceneTree][WidgetTextEdit] the selection drag claims its motio
 
 	const MouseButtonMask held = MouseButtonMask::LEFT;
 
-	CHECK_FALSE(Input::get_singleton()->dispatch_routing_pass(mouse_motion(Point2(530, 248)), root)); // bare hover claims nothing (MR15)
+	CHECK_FALSE(Input::get_singleton()->dispatch_routing_pass(mouse_motion(Point2(530, 248)), root)); // bare hover claims nothing
 
 	CHECK(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(520, 248), true), root));
 
@@ -130,7 +130,7 @@ TEST_CASE("[Kesh][SceneTree][WidgetTextEdit] the wheel scrolls only its overflow
 	memdelete(te);
 
 	TextEdit *shorty = make_edit(root, "one line");
-	CHECK_FALSE(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::WHEEL_UP, Point2(540, 280), true), root)); // no overflow: the turn is not the edit's (MR15)
+	CHECK_FALSE(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::WHEEL_UP, Point2(540, 280), true), root)); // no overflow: the turn is not the edit's
 	memdelete(shorty);
 }
 

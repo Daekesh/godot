@@ -35,7 +35,7 @@ TEST_CASE("[Kesh][AxisFold] same-signed contributions never add: each sign's ext
 TEST_CASE("[Kesh][AxisFold] opposite extremes sum") {
 	const Vector<KeshAxisContribution> opposed { contribution(-1.0), contribution(1.0), contribution(0.5) }; // A, D, and a stick riding along
 	const Vector2 composed = kesh_fold_axis_values(opposed);
-	CHECK(composed.x == doctest::Approx(0.0)); // -1 + 1: a zero composition is inactive on signed Axes (R23)
+	CHECK(composed.x == doctest::Approx(0.0)); // -1 + 1: a zero composition is inactive on signed Axes
 }
 
 TEST_CASE("[Kesh][AxisFold] a value of exactly zero is never live whatever the deadzone") {
@@ -68,7 +68,7 @@ TEST_CASE("[Kesh][AxisFold] the Multiplier aims each component") {
 	CHECK(up_composed.x == doctest::Approx(0.0));
 	CHECK(up_composed.y == doctest::Approx(1.0));
 
-	const Vector<KeshAxisContribution> diagonal { contribution(1.0, 0.0, Vector2(1.0, 1.0)) }; // R24: diagonals at full magnitude
+	const Vector<KeshAxisContribution> diagonal { contribution(1.0, 0.0, Vector2(1.0, 1.0)) }; // diagonals at full magnitude
 	const Vector2 diagonal_composed = kesh_fold_axis_values(diagonal);
 	CHECK(diagonal_composed.x == doctest::Approx(1.0));
 	CHECK(diagonal_composed.y == doctest::Approx(1.0));

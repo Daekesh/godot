@@ -16,7 +16,7 @@ TEST_FORCE_LINK(test_kesh_widget_subviewport_container)
 
 namespace TestKeshWidgetSVC {
 
-// Phase C widget loop (SubViewportContainer, owner ruling 2026-12-24): the container is a forwarder, not a
+// Widget loop (SubViewportContainer): the container is a forwarder, not a
 // consumer - position-carrying pointer events it is offered go to the inner SubViewport (4.8 forwarding law),
 // hover truth descends through it, and a forwarding that the inside consumed is the container's to claim.
 

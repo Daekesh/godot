@@ -1,4 +1,4 @@
-﻿// Copyright Matthew Chapman (Daekesh). All Rights Reserved.
+// Copyright Matthew Chapman (Daekesh). All Rights Reserved.
 
 #include "core/input/kesh_action_list.h"
 

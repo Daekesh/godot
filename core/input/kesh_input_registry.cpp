@@ -11,7 +11,7 @@ Ref<KeshInputRegistration> KeshInputBindingHolder::register_consumer(KeshInputCo
 	ERR_FAIL_NULL_V_MSG(p_consumer, Ref<KeshInputRegistration>(), "KeshInputBindingHolder: registration refused: no Consumer given.");
 	ERR_FAIL_COND_V_MSG((int)p_seat < 0 || (int)p_seat >= kKeshInputSeatCount, Ref<KeshInputRegistration>(), "KeshInputBindingHolder: registration refused: unknown seat.");
 
-	// The gate is the Object law (R9): a Consumer that cannot name its Object has
+	// The gate is the Object law: a Consumer that cannot name its Object has
 	// no seat here - plain C++ classes included - because a seat that cannot
 	// observe liveness cannot be swept.
 	Object *object = p_consumer->get_object();
@@ -95,7 +95,7 @@ void KeshInputBindingHolder::compact(KeshInputSeat p_seat)
 	Vector<Entry> &live = seats_[(int)p_seat].live;
 	for (int i = live.size() - 1; i >= 0; i--) {
 		const KeshInputRegistration *registration = Object::cast_to<KeshInputRegistration>(ObjectDB::get_instance(live[i].registration_id));
-		// UE-delegate semantics: a dead Consumer takes the registration with it
+		// a dead Consumer takes its registration with it
 		const bool dead = (registration == nullptr) || registration->consumer.is_null();
 		if (dead) {
 			live.remove_at(i); // after-pass only: iteration order was already fixed at pass start
@@ -169,7 +169,7 @@ bool KeshInputBindingHolder::dispatch_retirement(KeshInputSeat p_seat, const Ref
 	pass_in_progress = true;
 	const Vector<Resolved> responders = collect(p_seat);
 	bool handled = false;
-	HashSet<ObjectID> spoken; // the union walk's dedupe law (R3): identity, once per walk
+	HashSet<ObjectID> spoken; // the union walk's dedupe law: identity, once per walk
 	for (const Resolved &responder : responders) {
 		KeshInputConsumer *consumer = responder.consumer; // conversion is the liveness check
 		if (consumer == nullptr) {

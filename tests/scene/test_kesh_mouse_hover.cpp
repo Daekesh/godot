@@ -14,7 +14,7 @@ TEST_FORCE_LINK(test_kesh_mouse_hover)
 
 namespace TestKeshMouseHover {
 
-// The enter/exit bridge is the hover_start/hover_end surface (Phase A): these counts are the hover law's observable intents.
+// The enter/exit bridge is the hover_start/hover_end surface: these counts are the hover law's observable intents.
 class Recorder : public Object {
 public:
 	int count = 0;
@@ -52,7 +52,7 @@ TEST_CASE("[Kesh][SceneTree][MouseHover] hover follows pick-path membership and 
 	root->add_child(button);
 
 	Label *label = memnew(Label);
-	label->set_mouse_filter(Control::MOUSE_FILTER_PASS); // the spec's MR26 witness: a PASS child over its parent
+	label->set_mouse_filter(Control::MOUSE_FILTER_PASS); // a PASS child over its parent
 	label->set_position(Vector2(20, 0));
 	label->set_size(Vector2(60, 40));
 	button->add_child(label);
@@ -68,7 +68,7 @@ TEST_CASE("[Kesh][SceneTree][MouseHover] hover follows pick-path membership and 
 	CHECK(button_in.count == 1);
 	CHECK(label_in.count == 0);
 
-	// Onto the child: chain grows to [Button, Label] - the common prefix sees no transition (MR26).
+	// Onto the child: chain grows to [Button, Label] - the common prefix sees no transition.
 	root->push_input(mouse_motion(Point2(50, 20)), true);
 	CHECK(label_in.count == 1);
 	CHECK(button_out.count == 0);

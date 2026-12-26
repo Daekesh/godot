@@ -468,7 +468,7 @@ public:
 	void set_multiplayer_poll_enabled(bool p_enabled);
 	bool is_multiplayer_poll_enabled() const;
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: game hosting surface: the current Game and its swap (the Player pairing retired to the Director's view slot, round #7 R54)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: game hosting surface: the current Game and its swap (the Player pairing retired to the Director's view slot)
 	Ref<KeshGame> get_current_game() const;
 	void set_current_game(const Ref<KeshGame> &p_game);
 	void ensure_current_game(); // used by Main::start, don't use otherwise
@@ -478,7 +478,7 @@ public:
 
 	// Input's device news listeners: Device-Loss Deactivation reaches Users
 	// only through the hosted Game, and this tree is the one wire - the
-	// Reconnect lane (R56) rides the connect half of that news.
+	// Reconnect lane rides the connect half of that news.
 	void on_input_device_lost(const Ref<KeshDeviceInstance> &p_device);
 	void on_input_device_connected(const Ref<KeshDeviceInstance> &p_device);
 // @KESH_CHANGE - END

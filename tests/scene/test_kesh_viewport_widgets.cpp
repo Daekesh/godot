@@ -34,14 +34,14 @@ static Ref<InputEventKey> key_event(int p_code, bool p_pressed) {
 }
 
 TEST_CASE("[KeshGame] the Viewport-Widget classes: shape, script surface, and the untouched legacy sibling") {
-	// R53: the widget family is fresh over Control. The upstream container that
+	// the widget family is fresh over Control. The upstream container that
 	// used to own world views stays registered and untouched as the legacy sibling.
 	CHECK(ClassDB::class_exists("KeshViewportWidget"));
 	CHECK(ClassDB::class_exists("KeshViewWidget"));
 	CHECK(ClassDB::class_exists("KeshWindowWidget"));
 
 	CHECK(ClassDB::is_parent_class("KeshViewportWidget", "Control"));
-	CHECK_FALSE(ClassDB::is_parent_class("KeshViewportWidget", "SubViewportContainer")); // NOT built on the legacy sibling (R53)
+	CHECK_FALSE(ClassDB::is_parent_class("KeshViewportWidget", "SubViewportContainer")); // NOT built on the legacy sibling
 	CHECK(ClassDB::is_parent_class("KeshViewWidget", "KeshViewportWidget"));
 	CHECK(ClassDB::is_parent_class("KeshWindowWidget", "KeshViewportWidget"));
 	CHECK_FALSE(ClassDB::is_parent_class("KeshViewWidget", "SubViewportContainer"));
@@ -86,7 +86,7 @@ TEST_CASE("[KeshGame] the base holds its Viewport weakly and its gate defaults o
 }
 
 TEST_CASE("[SceneTree][KeshGame] the Window Widget answers its own canvas and the finder scans direct children") {
-	// R53: the Window Widget is the rendering side's root - its held Viewport is
+	// the Window Widget is the rendering side's root - its held Viewport is
 	// its Window's canvas, and find_for is the dispatcher's linear scan of the
 	// Window's DIRECT children.
 	SceneTree *tree = SceneTree::get_singleton();
@@ -99,7 +99,7 @@ TEST_CASE("[SceneTree][KeshGame] the Window Widget answers its own canvas and th
 	KeshWindowWidget *on_root = memnew(KeshWindowWidget);
 	root->add_child(on_root);
 	on_root->set_held_viewport(root);
-	CHECK(on_root->get_held_viewport() == root); // the Window's canvas IS its Viewport-ness (R53)
+	CHECK(on_root->get_held_viewport() == root); // the Window's canvas IS its Viewport-ness
 	CHECK(KeshWindowWidget::find_for(root) == on_root);
 	CHECK(KeshWindowWidget::find_for(tower) == nullptr); // a Window with no widget seated: its canvas answers as the chain's root
 
@@ -130,7 +130,7 @@ TEST_CASE("[SceneTree][KeshGame] the Window Widget answers its own canvas and th
 }
 
 TEST_CASE("[SceneTree][KeshGame] the hand-off forwards the very event object down the chain") {
-	// R53 hand-off identity: the widget chain FORWARDS, it never copies - the
+	// Hand-off identity: the widget chain FORWARDS, it never copies - the
 	// deepest focus owner sees the pushed object itself (event-object identity).
 	// (The nested-focus reachability law is pinned beside this: one push, both proven.)
 	SceneTree *tree = SceneTree::get_singleton();
@@ -166,7 +166,7 @@ TEST_CASE("[SceneTree][KeshGame] the hand-off forwards the very event object dow
 	KeshViewWidget *view = memnew(KeshViewWidget);
 	root->add_child(view);
 	view->set_held_viewport(world);
-	view->grab_focus(); // the road into the child chain (R52)
+	view->grab_focus(); // the road into the child chain
 	probe->grab_focus(); // the world view holds its OWN focus owner
 	CHECK(world->gui_get_focus_owner() == probe);
 
@@ -186,7 +186,7 @@ TEST_CASE("[SceneTree][KeshGame] the hand-off forwards the very event object dow
 }
 
 TEST_CASE("[SceneTree][KeshGame] the Index law keeps no Window and no device qualifier: disjoint devices still strike") {
-	// R55: no two seated Players ever share a Player Index - whatever Windows
+	// no two seated Players ever share a Player Index - whatever Windows
 	// they view and whatever devices their Users hold. Disjoint hardware and
 	// separate towers change nothing: the law has no qualifier to hide behind.
 	SceneTree *tree = SceneTree::get_singleton();
@@ -198,13 +198,13 @@ TEST_CASE("[SceneTree][KeshGame] the Index law keeps no Window and no device qua
 	tree->set_current_game(game);
 
 	Ref<KeshPlayer> a = game->create_player(0);
-	Ref<KeshPlayer> b = game->create_player(0); // legal data until BOTH seat (R55)
+	Ref<KeshPlayer> b = game->create_player(0); // legal data until BOTH seat
 
 	Window *tower = memnew(Window);
 	tower->set_visible(true);
 	root->add_child(tower);
 	a->set_viewport(root);
-	b->set_viewport(tower); // separate Viewport-Widgets' towers: the pairing says nothing either way (R54)
+	b->set_viewport(tower); // separate Viewport-Widgets' towers: the pairing says nothing either way
 	game->drain_pending_player_mutations();
 	CHECK(a->get_viewport() == root);
 	CHECK(b->get_viewport() == tower);
@@ -218,7 +218,7 @@ TEST_CASE("[SceneTree][KeshGame] the Index law keeps no Window and no device qua
 	CHECK(a->get_user() == user_a);
 
 	Ref<KeshUser> user_b = Engine::get_singleton()->create_user();
-	user_b->activate(pad); // a wholly different device: no qualifier on the Index law (R55)
+	user_b->activate(pad); // a wholly different device: no qualifier on the Index law
 	b->set_user(user_b); // refused: two seated Players cannot share Player Index 0
 	CHECK(b->get_user().is_null());
 

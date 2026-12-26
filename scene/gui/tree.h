@@ -523,7 +523,7 @@ private:
 	Vector2 range_drag_capture_pos;
 
 	bool propagate_mouse_activated = false;
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the selection law speaks: a press that selected, deselected, activated or folded is the tree's own MR15 answer (plain text-cell selection set no upstream witness). Removed on engine upstreaming of the lane.
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the selection law speaks: a press that selected, deselected, activated or folded is the tree's own answer (plain text-cell selection set no upstream witness). Removed on engine upstreaming of the lane.
 	bool mouse_selection_spoke = false;
 // @KESH_CHANGE - END
 	float content_scale_factor = 0.0;
@@ -869,7 +869,7 @@ public:
 	virtual void set_self_modulate(const Color &p_self_modulate) override;
 
 	virtual void gui_input(const Ref<InputEvent> &p_event) override;
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the tree answers raw mouse through the responders; its range-drag hold answers the exclusive-arrival cancel (Phase C, spec input-mouse MR8)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the tree answers raw mouse through the responders; its range-drag hold answers the exclusive-arrival cancel
 	virtual bool on_event(const Ref<InputEventMouseButton> &p_event) override;
 	virtual bool on_motion(const Ref<InputEventMouseMotion> &p_motion) override;
 	void cancel_hold() override;

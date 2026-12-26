@@ -2964,7 +2964,7 @@ Control::CursorShape RichTextLabel::get_cursor_shape(const Point2 &p_pos) const 
 	return get_default_cursor_shape();
 }
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the responder silos (Phase C, spec input-mouse MR8/MR15): the selection press, the meta click and the context menu answer through on_event, the selection drag claims its motion stream through on_motion, and the exclusive arrival ends the hold via cancel_hold; a refusal walks behind
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the responder silos: the selection press, the meta click and the context menu answer through on_event, the selection drag claims its motion stream through on_motion, and the exclusive arrival ends the hold via cancel_hold; a refusal walks behind
 bool RichTextLabel::on_event(const Ref<InputEventMouseButton> &p_event) {
 	bool answered = false;
 
@@ -3222,7 +3222,7 @@ bool RichTextLabel::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
 		}
 	}
 
-	return is_selecting_text; // the selection drag follows the pointer through the capture stream; a bare hover claims nothing (MR15)
+	return is_selecting_text; // the selection drag follows the pointer through the capture stream; a bare hover claims nothing
 }
 
 void RichTextLabel::cancel_hold() {

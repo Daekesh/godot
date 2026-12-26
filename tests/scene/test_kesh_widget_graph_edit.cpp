@@ -16,9 +16,9 @@ TEST_FORCE_LINK(test_kesh_widget_graph_edit)
 
 namespace TestKeshWidgetGraphEdit {
 
-// Phase C widget loop (GraphEdit, owner ruling 2026-12-24): the node click selects and owns both edges, the empty
+// Widget loop (GraphEdit): the node click selects and owns both edges, the empty
 // press arms the box selection and the graph owns that stream, the right button speaks its own popup_request,
-// the node drag claims its motion stream, keys keep answering at the door, and hover claims nothing (MR15).
+// the node drag claims its motion stream, keys keep answering at the door, and hover claims nothing.
 
 static Ref<InputEventMouseButton> mouse_button(MouseButton p_button, const Point2 &p_at, bool p_pressed) {
 	Ref<InputEventMouseButton> ev;
@@ -74,7 +74,7 @@ TEST_CASE("[Kesh][SceneTree][WidgetGraphEdit] a click on a node selects it and o
 
 	const Point2 at = node->get_global_position() + Vector2(60, 10);
 
-	CHECK_FALSE(Input::get_singleton()->dispatch_routing_pass(mouse_motion(at), root)); // hover answers nothing and claims nothing (MR15)
+	CHECK_FALSE(Input::get_singleton()->dispatch_routing_pass(mouse_motion(at), root)); // hover answers nothing and claims nothing
 
 	CHECK(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, at, true), root)); // seating the selection is the graph's own answer
 	CHECK(node->is_selected());
@@ -107,7 +107,7 @@ TEST_CASE("[Kesh][SceneTree][WidgetGraphEdit] the right button speaks the graph'
 	SIGNAL_WATCH(graph, "popup_request");
 
 	const Point2 at(520, 260);
-	CHECK(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::RIGHT, at, true), root)); // the graph speaks its own popup_request: MR15 answer
+	CHECK(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::RIGHT, at, true), root)); // the graph speaks its own popup_request: that is its answer
 
 	Array popups;
 	popups.push_back(Array({ Variant(Vector2(20, 20)) })); // the lane delivers the event control-local: the signal speaks local coordinates

@@ -13,11 +13,11 @@ enum class KeshInputActivityType : uint8_t
 	// deadzone) and returning to it deactivates
 	ACTIVATE_BY_VALUE,
 	// Stateful with no rest: no value can end it - releases come only from Reconciliation or required-modifier
-	// release (spec:351-353). No member yet: the mouse round brings its screenspace-position code into the
-	// KEYBOARD_MOUSE code space (owner steer 2026-12-16) and the table takes it here
+	// release. No member yet: the planned mouse screenspace-position code joins the KEYBOARD_MOUSE code space and
+	// the table takes it here
 	ALWAYS_ACTIVE,
 	// The wheel (MB indices 4-7): nothing is retained, each tick is an activation pulse carrying its value,
-	// and polling such an Action is an error (R20, mirror lands S8d)
+	// and polling such an Action is an error
 	INSTANTANEOUS,
 };
 

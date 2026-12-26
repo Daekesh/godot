@@ -8,12 +8,10 @@
 #include "core/object/ref_counted.h"
 
 /**
- * The refcounted lifetime base for script-side and plain C++ Consumers: it exists
- * only as convenience (owner ruling 2026-12-25) - the routing system never
- * references this class, its seats and records speak the bare interface through
- * KeshWeakConsumer. Inheriting announces this family's resolver at class init,
- * so resolve() finds the interface side of anything built on it, and the
- * GDVIRTUALs below let scripts answer the verbs.
+ * The refcounted lifetime base for script-side and plain C++ Consumers: it exists only as convenience - the routing
+ * system never references this class, its seats and records speak the bare interface through KeshWeakConsumer.
+ * Inheriting announces this family's resolver at class init, so resolve() finds the interface side of anything built on
+ * it, and the GDVIRTUALs below let scripts answer the verbs.
  */
 class KeshRefCountedConsumer : public RefCounted, public KeshInputConsumer
 {

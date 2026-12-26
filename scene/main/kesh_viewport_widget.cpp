@@ -35,7 +35,7 @@
 #include "scene/main/viewport.h"
 
 KeshViewportWidget::KeshViewportWidget() {
-	set_focus_mode(FOCUS_ALL); // the Focus Path descends through the focused widget: a world-view container is focusable by law (R52)
+	set_focus_mode(FOCUS_ALL); // the Focus Path descends through the focused widget: a world-view container is focusable by law
 }
 
 void KeshViewportWidget::set_held_viewport(Viewport *p_viewport) {

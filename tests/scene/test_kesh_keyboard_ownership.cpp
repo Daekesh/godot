@@ -20,14 +20,14 @@ TEST_FORCE_LINK(test_kesh_keyboard_ownership)
 
 namespace TestKeshKeyboardOwnership {
 
-// The keyboard law (owner rulings 2026-12-23, MR15 via MR13): the keyboard obeys the ownership chain like
+// The keyboard law: the keyboard obeys the ownership chain like
 // the pointer. Overlays (is_popup()) are invisible to keys; non-exclusive owner towers PASS (declines
 // continue behind them); an exclusive window is the boundary - nothing behind it hears a key. At the owning
 // tower the class answers before its widgets, in the native door's order: Popup's ui_cancel and the
 // dialog's ui_close_dialog live on the classes and mark their own answer (the AcceptDialog family stamps
 // itself exclusive at construction, so dialogs are the boundary by default). ui_input_mode gates a tower's
 // own answer: PASSTHROUGH sleeps the tower and keeps its subtree live; DISABLED severs. An EXCLUSIVE tower
-// stops everything whatever its mode (owner ruling 2026-12-24): hover, click, keyboard, position-free.
+// stops everything whatever its mode: hover, click, keyboard, position-free.
 
 static Ref<InputEventKey> key(Key p_key, char32_t p_unicode = 0) {
 	Ref<InputEventKey> ev;
@@ -116,8 +116,8 @@ TEST_CASE("[Kesh][SceneTree][KeyboardOwnership] typing reaches the LineEdit insi
 	MessageQueue::get_singleton()->flush();
 	edit->grab_focus(); // the popup tower seats its own focus owner
 
-	CHECK(Input::get_singleton()->dispatch_routing_pass(key(Key::A, U'a'), root)); // the door answers keys unseated (MR23)
-	CHECK(edit->get_text() == "a"); // dead before MR15: the key never reached an embedded tower
+	CHECK(Input::get_singleton()->dispatch_routing_pass(key(Key::A, U'a'), root)); // the door answers keys unseated
+	CHECK(edit->get_text() == "a"); // the key reaches the embedded tower
 
 	memdelete(front); // frees edit too
 }
@@ -175,7 +175,7 @@ TEST_CASE("[Kesh][SceneTree][KeyboardOwnership] the popup answers Escape at its 
 
 	Popup *front = open_popup(root, Point2i(30, 30), Size2i(100, 50));
 
-	CHECK_UNARY_FALSE(Input::get_singleton()->dispatch_routing_pass(key(Key::ESCAPE), root)); // MR13 preserved: an unseated device never triggers the class door
+	CHECK_UNARY_FALSE(Input::get_singleton()->dispatch_routing_pass(key(Key::ESCAPE), root)); // an unseated device never triggers the class door
 	CHECK(front->is_visible());
 
 	{
@@ -206,7 +206,7 @@ TEST_CASE("[Kesh][SceneTree][KeyboardOwnership] a tooltip in front never eats Es
 	CHECK(root->gui_get_tooltip_control() != nullptr);
 
 	CHECK(Input::get_singleton()->dispatch_routing_pass(key(Key::ESCAPE), root)); // overlays are invisible to keys: the popup answers
-	CHECK(root->gui_get_tooltip_control() != nullptr); // the keyboard tells the tooltip nothing (owner ruling 2026-12-23)
+	CHECK(root->gui_get_tooltip_control() != nullptr); // the keyboard tells the tooltip nothing
 
 	MessageQueue::get_singleton()->flush();
 	CHECK_UNARY_FALSE(front->is_visible());
@@ -300,7 +300,7 @@ TEST_CASE("[Kesh][SceneTree][KeyboardOwnership] a DISABLED exclusive tower preve
 	dialog->popup();
 	dialog->set_position(Vector2i(30, 30));
 	MessageQueue::get_singleton()->flush();
-	dialog->set_ui_input_mode(Viewport::UI_INPUT_MODE_DISABLED); // the uncancellable modal: the tower is voiced off, the boundary stands (owner ruling 2026-12-24)
+	dialog->set_ui_input_mode(Viewport::UI_INPUT_MODE_DISABLED); // the uncancellable modal: the tower is voiced off, the boundary stands
 	MessageQueue::get_singleton()->flush();
 
 	CHECK_UNARY_FALSE(Input::get_singleton()->dispatch_routing_pass(key(Key::A, U'a'), root)); // keyboard: halted at the boundary, the pass leaks

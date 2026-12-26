@@ -14,7 +14,7 @@ TEST_FORCE_LINK(test_kesh_widget_tab_bar)
 
 namespace TestKeshWidgetTabBar {
 
-// Phase C widget loop, TabBar (owner ruling 2026-12-24): the tab face answers clicks through the responder
+// Widget loop, TabBar: the tab face answers clicks through the responder
 // (the answer is the consumption), the nav verbs answer at the door (accept marks them), hover motion
 // repaints without consuming, and the empty bar face plus a dead-end wheel turn walk on.
 
@@ -104,7 +104,7 @@ TEST_CASE("[Kesh][SceneTree][WidgetTabBar] a disabled tab is the bar's refusal a
 	CHECK(bar->get_current_tab() == before);
 	Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, tab_center(bar, 2), false), root);
 
-	// Past the last tab there is nothing to answer for: the walk continues behind (MR15).
+	// Past the last tab there is nothing to answer for: the walk continues behind.
 	const Point2 empty = bar->get_position() + Point2(bar->get_size().width - 5, bar->get_size().height * 0.5);
 	CHECK_FALSE(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, empty, true), root));
 	Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, empty, false), root);
@@ -118,7 +118,7 @@ TEST_CASE("[Kesh][SceneTree][WidgetTabBar] a wheel turn with nowhere to scroll w
 	TabBar *bar = make_tabs(root, 3); // the tabs fit: the scroll chrome never showed, so the offset has nowhere to move
 
 	Input *in = Input::get_singleton();
-	CHECK_FALSE(in->dispatch_routing_pass(mouse_button(MouseButton::WHEEL_DOWN, tab_center(bar, 0), true), root)); // dead-end turn (MR15)
+	CHECK_FALSE(in->dispatch_routing_pass(mouse_button(MouseButton::WHEEL_DOWN, tab_center(bar, 0), true), root)); // dead-end turn
 	in->dispatch_routing_pass(mouse_button(MouseButton::WHEEL_DOWN, tab_center(bar, 0), false), root);
 
 	memdelete(bar);
@@ -135,7 +135,7 @@ TEST_CASE("[Kesh][SceneTree][WidgetTabBar] nav keys move the selection at the do
 	SIGNAL_WATCH(bar, "tab_button_pressed");
 
 	Input *in = Input::get_singleton();
-	CHECK(in->dispatch_routing_pass(key(Key::RIGHT, true), root)); // the door answered and marked it (MR14)
+	CHECK(in->dispatch_routing_pass(key(Key::RIGHT, true), root)); // the door answered and marked it
 	CHECK(bar->get_current_tab() == 1);
 	in->dispatch_routing_pass(key(Key::RIGHT, false), root);
 

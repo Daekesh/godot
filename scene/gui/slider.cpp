@@ -47,8 +47,8 @@ Size2 Slider::get_minimum_size() const {
 	}
 }
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the raw-mouse reactions moved to the on_event/on_motion silos; the door keeps only the key/joypad verbs, where the action leg offers them (Phase C, owner ruling 2026-12-24)
-// CODE REMOVED: the left-button press/release and wheel bodies from gui_input - they answer through Slider::on_event now, the answer being the consumption (spec input-mouse MR5/MR15 via MR8).
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the raw-mouse reactions moved to the on_event/on_motion silos; the door keeps only the key/joypad verbs, where the action leg offers them
+// CODE REMOVED: the left-button press/release and wheel bodies from gui_input - they answer through Slider::on_event now, the answer being the consumption.
 void Slider::gui_input(const Ref<InputEvent> &p_event) {
 	ERR_FAIL_COND(p_event.is_null());
 
@@ -137,7 +137,7 @@ void Slider::gui_input(const Ref<InputEvent> &p_event) {
 }
 // @KESH_CHANGE - END
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: responder silos holding the moved mouse reactions (Phase C, spec input-mouse MR8): the left button and the wheel answer here, the answer being the consumption; the grab rides the capture stream, and a canceled hold dies silently like BaseButton's
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: responder silos holding the moved mouse reactions: the left button and the wheel answer here, the answer being the consumption; the grab rides the capture stream, and a canceled hold dies silently like BaseButton's
 bool Slider::on_event(const Ref<InputEventMouseButton> &p_event) {
 	if (!editable) {
 		return false;

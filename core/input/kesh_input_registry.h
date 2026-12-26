@@ -12,10 +12,8 @@ class KeshActionContext;
 // dropped handle or a dead Consumer retires a registration without any state
 // ever changing. Registrations made mid-pass join at the next apply_pending();
 // dead entries are skipped during a pass and compacted only after it.
-// The holder never owns a Consumer: seats speak KeshWeakConsumer, so liveness
-// is re-checked at every delivery (owner ruling 2026-12-25). Players own one
-// holder (the game broadcast seat); the central dispatcher owns the hook seats
-// (round #7); a Viewport owns its focus chain's.
+// The holder never owns a Consumer: seats speak KeshWeakConsumer, so liveness is re-checked at every delivery. Players
+// own one holder (the game broadcast seat); the central dispatcher owns the hook seats.
 class KeshInputBindingHolder
 {
 public:
@@ -37,7 +35,7 @@ public:
 	bool dispatch_action(KeshInputSeat p_seat, const Ref<KeshActionEvent> &p_action_event, const Ref<KeshActionContext> &p_context);
 	bool dispatch_state(KeshInputSeat p_seat, const Ref<InputEvent> &p_event);
 
-	// The retirement drain (R3): seat responders in Priority order first, then the
+	// The retirement drain: seat responders in Priority order first, then the
 	// record's entries not already spoken to (dedupe by identity). NEVER halts on a
 	// true answer: every live responder hears the retirement. Answers true when
 	// any of them did.

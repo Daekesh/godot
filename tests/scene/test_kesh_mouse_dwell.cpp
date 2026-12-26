@@ -75,7 +75,7 @@ TEST_CASE("[Kesh][SceneTree][MouseDwell] dwell keys on the tooltip owner, not th
 	root->push_input(mouse_motion(Point2(10, 12)), true);
 	CHECK(root->gui_get_tooltip_timer() == dwell);
 
-	// Onto the PASS child: hover re-fires (MR26), dwell holds (MR4 core).
+	// Onto the PASS child: hover re-fires, dwell holds.
 	root->push_input(mouse_motion(Point2(50, 20)), true);
 	CHECK(root->gui_get_tooltip_timer() == dwell);
 	CHECK(root->gui_get_tooltip_control() == owner_button);

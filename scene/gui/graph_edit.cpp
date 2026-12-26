@@ -1980,7 +1980,7 @@ void GraphEdit::set_selected(Node *p_child) {
 	}
 }
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the responder silos (Phase C, spec input-mouse MR8/MR15): the element click, the box arm and the right-button answers speak through on_event, the node-drag and box-selection streams answer through on_motion, and the exclusive arrival ends the drag via cancel_hold; the panner leg (middle pan, wheel zoom) answers at the door with its own accepts
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the responder silos: the element click, the box arm and the right-button answers speak through on_event, the node-drag and box-selection streams answer through on_motion, and the exclusive arrival ends the drag via cancel_hold; the panner leg (middle pan, wheel zoom) answers at the door with its own accepts
 bool GraphEdit::on_event(const Ref<InputEventMouseButton> &p_event) {
 	bool answered = false;
 
@@ -2006,7 +2006,7 @@ bool GraphEdit::on_event(const Ref<InputEventMouseButton> &p_event) {
 					answered = true; // the right button ended the graph's own connection drag
 				} else {
 					emit_signal(SNAME("popup_request"), mb->get_position());
-					answered = true; // the graph speaks its own popup_request: MR15 answer
+					answered = true; // the graph speaks its own popup_request: that is its answer
 				}
 			}
 		}
@@ -2300,7 +2300,7 @@ bool GraphEdit::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
 		minimap->queue_redraw();
 	}
 
-	return dragging || box_selecting; // the node-drag stream and the box-selection stream claim themselves; a bare hover claims nothing (MR15)
+	return dragging || box_selecting; // the node-drag stream and the box-selection stream claim themselves; a bare hover claims nothing
 }
 
 

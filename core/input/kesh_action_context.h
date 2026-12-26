@@ -11,11 +11,11 @@ class KeshPlayer;
 
 /**
  * One held span of one Action on one Player: the activation ledger's record and the
- * context the verbs carry, the same object (R2). Born at the post-commit press
+ * context the verbs carry, the same object. Born at the post-commit press
  * broadcast, gone when the retirement walk drains it: registrations made here
- * live exactly as long as the span and hear the retirement beside the seats (R3).
+ * live exactly as long as the span and hear the retirement beside the seats.
  * The record freezes at retirement - the frozen record is a rollback notice's
- * envelope, never a registration door again (R2).
+ * envelope, never a registration door again.
  */
 class KeshActionContext : public RefCounted
 {
@@ -32,7 +32,7 @@ public:
 	bool is_frozen() const { return frozen; }
 	void freeze() { frozen = true; } // at retirement: the drain walk still reads the entry list
 
-	// The gate is the law (R9): the Consumer must answer get_object() with a live
+	// The gate is the law: the Consumer must answer get_object() with a live
 	// Object or it is refused with a warning naming the failure; a frozen record
 	// refuses likewise. An Object already on the list answers true: dedupe by
 	// identity is the union walk's law, and the state the caller asked for holds.

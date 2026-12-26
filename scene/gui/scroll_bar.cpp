@@ -43,8 +43,8 @@ void ScrollBar::set_can_focus_by_default(bool p_can_focus) {
 	focus_by_default = p_can_focus;
 }
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the raw-mouse reactions moved to the on_event/on_motion silos; the door keeps the pan gesture (neither button nor motion) and the key verbs, where the action leg offers them (Phase C, owner ruling 2026-12-24)
-// CODE REMOVED: the button and motion bodies from gui_input - they answer through ScrollBar::on_event/on_motion now, the answer being the consumption (spec input-mouse MR5/MR15 via MR8).
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the raw-mouse reactions moved to the on_event/on_motion silos; the door keeps the pan gesture (neither button nor motion) and the key verbs, where the action leg offers them
+// CODE REMOVED: the button and motion bodies from gui_input - they answer through ScrollBar::on_event/on_motion now, the answer being the consumption.
 void ScrollBar::gui_input(const Ref<InputEvent> &p_event) {
 	ERR_FAIL_COND(p_event.is_null());
 
@@ -86,7 +86,7 @@ void ScrollBar::gui_input(const Ref<InputEvent> &p_event) {
 			}
 			play_theme_sound(Math::is_equal_approx(get_value(), get_min()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
 			scroll(-(custom_step >= 0 ? custom_step : get_step()));
-			accept_event(); // the answer is the consumption: the action leg's door reads this mark (MR14)
+			accept_event(); // the answer is the consumption: the action leg's door reads this mark
 		} else if (p_event->is_action("ui_right", true)) {
 			if (orientation != HORIZONTAL) {
 				return;
@@ -122,7 +122,7 @@ void ScrollBar::gui_input(const Ref<InputEvent> &p_event) {
 }
 // @KESH_CHANGE - END
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: responder silos holding the moved mouse reactions (Phase C, spec input-mouse MR8): wheel and left button answer here, the answer being the consumption; the grabber drag rides the capture stream, hover hilite walks on unanswered, and a canceled hold dies silently like BaseButton's
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: responder silos holding the moved mouse reactions: wheel and left button answer here, the answer being the consumption; the grabber drag rides the capture stream, hover hilite walks on unanswered, and a canceled hold dies silently like BaseButton's
 bool ScrollBar::on_event(const Ref<InputEventMouseButton> &p_event) {
 	if (p_event->get_button_index() == MouseButton::WHEEL_DOWN && p_event->is_pressed()) {
 		double change = ((get_page() != 0.0) ? get_page() / PAGE_DIVISOR : (get_max() - get_min()) / 16.0) * p_event->get_factor();

@@ -355,7 +355,7 @@ public:
 
 	bool is_popup() const;
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the pointer-outside notification verb (spec input-mouse MR15)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the pointer-outside notification verb
 	virtual bool on_click_outside(const Ref<InputEventMouseButton> &p_click); // a click outside this window's rect while it owns the pointer: true = handled (the click stops here), false = declined (the offer cascades)
 // @KESH_CHANGE - END
 
@@ -439,7 +439,7 @@ public:
 	Window *get_non_popup_window() const;
 	Viewport *get_parent_viewport() const;
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the script door onto Central Dispatch (the Fan-Out roster surface retired at round #7 T6)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the script door onto Central Dispatch (the Fan-Out roster surface retired)
 	bool dispatch_input(const Ref<InputEvent> &p_event); // forwards to the central pass on this Window and returns its answer
 // @KESH_CHANGE - END
 

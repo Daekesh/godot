@@ -14,7 +14,7 @@ TEST_FORCE_LINK(test_kesh_mouse_lane)
 
 namespace TestKeshMouseLane {
 
-// The lane's law (MR5 + owner ruling 2026-12-23): covering candidates are asked in z-order, the filter
+// The lane's law: covering candidates are asked in z-order, the filter
 // decides who else is asked, and the widget's answer is the consumption. Probes cover all three answers:
 // C++ probes override gui_input, never _gui_input: in 4.8 the underscore name is script-side only.
 
@@ -29,7 +29,7 @@ protected:
 	}
 };
 
-class DoorRefuser : public Control { // answers the walk but consumes nothing: the legacy Phase B shape
+class DoorRefuser : public Control { // answers the walk but consumes nothing: the legacy door shape
 public:
 	int door_hits = 0;
 
@@ -97,7 +97,7 @@ TEST_CASE("[Kesh][SceneTree][MouseLane] an accepting door consumes the click it 
 
 	const bool consumed = Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(10, 10), true), root);
 	CHECK(door->door_hits == 1);
-	CHECK(consumed); // the translator consumed (MR5)
+	CHECK(consumed); // the translator consumed
 
 	memdelete(door);
 }
@@ -177,7 +177,7 @@ TEST_CASE("[Kesh][SceneTree][MouseLane] a PASS refusal yields to the button behi
 	button->set_size(Vector2(100, 40));
 	root->add_child(button);
 
-	Label *label = memnew(Label); // the MR5 witness: a PASS child over its translator parent
+	Label *label = memnew(Label); // a PASS child over its translator parent
 	label->set_mouse_filter(Control::MOUSE_FILTER_PASS);
 	label->set_size(Vector2(100, 40));
 	button->add_child(label);
@@ -259,7 +259,7 @@ TEST_CASE("[Kesh][SceneTree][MouseLane] the focus climb takes a click through a 
 	const bool embed_was = root->is_embedding_subwindows();
 	root->set_embedding_subwindows(true); // the hover pass takes the embedder path in the mock server
 
-	Panel *container = memnew(Panel); // the MR12 witness: the focusable owner behind its PASS child
+	Panel *container = memnew(Panel); // the focusable owner behind its PASS child
 	container->set_focus_mode(Control::FOCUS_ALL);
 	container->set_size(Vector2(100, 40));
 	root->add_child(container);
@@ -271,7 +271,7 @@ TEST_CASE("[Kesh][SceneTree][MouseLane] the focus climb takes a click through a 
 
 	root->push_input(mouse_motion(Point2(50, 20)), true); // seat the hover chain: the climb grabs only hovered climbers
 
-	CHECK_FALSE(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(50, 20), true), root)); // Phase B: Panel answers void - refused
+	CHECK_FALSE(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(50, 20), true), root)); // Panel answers void - refused
 	CHECK(root->gui_get_focus_owner() == container); // the climb moved focus, refused delivery notwithstanding
 
 	container->grab_focus(); // keyboard-style grab: the ring shows again, so the miss below is its only writer
@@ -302,7 +302,7 @@ TEST_CASE("[Kesh][SceneTree][MouseLane] the pairing streams the release to the h
 	button->notification(Control::NOTIFICATION_MOUSE_ENTER);
 
 	CHECK(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(10, 10), true), root));
-	CHECK(root->gui_get_press_holder() == button); // the translator captured the press (MR9)
+	CHECK(root->gui_get_press_holder() == button); // the translator captured the press
 
 	// Drive a real drag-off through the push gate: it seats the viewport's pointer truth (BaseButton
 	// judges completion on the cursor, not on the event's coordinates) and the motion rides the
@@ -310,7 +310,7 @@ TEST_CASE("[Kesh][SceneTree][MouseLane] the pairing streams the release to the h
 	root->push_input(mouse_motion(Point2(400, 400)));
 
 	// The cursor has left: the release is still addressed to the holder, and outside the bounds it
-	// cancels rather than presses (MR22).
+	// cancels rather than presses.
 	const bool consumed = Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(400, 400), false), root);
 	CHECK(consumed);
 	CHECK(button->press_acks == 0);
@@ -349,7 +349,7 @@ TEST_CASE("[Kesh][SceneTree][MouseLane] a release with no pairing asks no door; 
 	root->add_child(door);
 
 	const bool leaked = Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(10, 10), false), root);
-	CHECK(door->door_hits == 0); // a release never acts as a fresh click (MR22)
+	CHECK(door->door_hits == 0); // a release never acts as a fresh click
 	CHECK_FALSE(leaked); // the sweep's legs still hear it
 
 	CHECK(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(10, 10), true), root));
@@ -373,7 +373,7 @@ TEST_CASE("[Kesh][SceneTree][MouseLane] an unresolved press pairs with the picke
 
 	const bool leaked = Input::get_singleton()->dispatch_routing_pass(mouse_motion(Point2(400, 400)), root);
 	CHECK(refuser->door_hits == 2); // streamed outside its bounds
-	CHECK_FALSE(leaked); // Phase B: a void answer keeps leaking to the sweep
+	CHECK_FALSE(leaked); // a void answer keeps leaking to the sweep
 
 	CHECK_FALSE(Input::get_singleton()->dispatch_routing_pass(mouse_button(MouseButton::LEFT, Point2(400, 400), false), root));
 	CHECK(refuser->door_hits == 3);
@@ -457,14 +457,14 @@ TEST_CASE("[Kesh][SceneTree][MouseLane] pick runs once per event; wheel and clic
 	const uint64_t base = root->gui_get_pick_count();
 
 	// Five motions at distinct positions, through the real door (push_input drives hover too):
-	// each event picks exactly once - the hover pass and the lane share the cache (MR2).
+	// each event picks exactly once - the hover pass and the lane share the cache.
 	const Vector<Point2> stops = { Point2(5, 5), Point2(15, 5), Point2(25, 5), Point2(35, 5), Point2(45, 5) };
 	for (const Point2 &stop : stops) {
 		root->push_input(mouse_motion(stop), true);
 	}
 	CHECK(root->gui_get_pick_count() - base == static_cast<uint64_t>(stops.size()));
 
-	// The parked cursor: a wheel and a click reuse the motion pick (MR2's reuse half).
+	// The parked cursor: a wheel and a click reuse the motion pick (pick reuse).
 	const Point2 parked = stops[stops.size() - 1];
 	root->push_input(mouse_button(MouseButton::WHEEL_UP, parked, true), true);
 	root->push_input(mouse_button(MouseButton::LEFT, parked, true), true);

@@ -1,10 +1,10 @@
 // Copyright Matthew Chapman (Daekesh). All Rights Reserved.
 
-// The Director's policy knobs (spec: Device Claiming, R57/R58): the defaults
+// The Director's policy knobs (the Device Claiming policy): the defaults
 // of a fresh tenure, and THE LANE GATE - multi_local decides which lanes
 // breathe, never the live headcount. The lane machinery itself lives in
 // test_kesh_claim_door.cpp; this file asks the opt-in question with the
-// seated count frozen at one, and pins the round #7 visibility surface.
+// seated count frozen at one, and pins the visibility surface.
 
 #include "tests/test_macros.h"
 
@@ -43,8 +43,8 @@ TEST_CASE("[Kesh][Game] the Director defaults to a single-local, sixty-second, p
 	director.instantiate();
 
 	CHECK_FALSE(director->is_multi_local()); // the resting tenure opens one local seat: Restore and Join sleep
-	CHECK_EQ(director->get_device_reconnect_window(), KeshGameDirector::DEFAULT_DEVICE_RECONNECT_WINDOW); // 60 s (R56)
-	CHECK(director->get_pause_on_device_lost()); // pause INTENT travels with the announcement (R58)
+	CHECK_EQ(director->get_device_reconnect_window(), KeshGameDirector::DEFAULT_DEVICE_RECONNECT_WINDOW); // 60 s
+	CHECK(director->get_pause_on_device_lost()); // pause INTENT travels with the announcement
 	CHECK(director->get_auto_switch_input_device());
 	CHECK(director->get_restore_last_used_devices());
 	CHECK(director->get_join_codes().is_empty());
@@ -56,7 +56,7 @@ TEST_CASE("[Kesh][Game] the Director defaults to a single-local, sixty-second, p
 	director->set_device_reconnect_window(0.0); // zero is legal: it times every wait out at once
 	CHECK_EQ(director->get_device_reconnect_window(), 0.0);
 
-	// The script surface: the three round #7 knobs, the two R57 announcements,
+	// The script surface: the three knobs, the two announcements,
 	// and the User's visibility getters.
 	CHECK(ClassDB::has_property("KeshGameDirector", "multi_local"));
 	CHECK(ClassDB::has_property("KeshGameDirector", "device_reconnect_window"));
@@ -87,7 +87,7 @@ TEST_CASE("[Kesh][SceneTree][Game] the lane gate is the Director's opt-in, never
 	// The SAME Game on a multi-local Director, the headcount frozen at one:
 	// Auto-Switch is dead under the opt-in (switching where others may join
 	// is theft), Restore has no record to answer, Join has no row - silence.
-	// The live headcount never picked a lane: the Director did (R58).
+	// The live headcount never picked a lane: the Director did.
 	game->get_director()->set_multi_local(true);
 	person->deactivate(); // back to an empty seat on the same occupied Player
 	REQUIRE_FALSE(person->is_active());

@@ -65,7 +65,7 @@ protected:
 
 	virtual void _parent_focused();
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: outside-click close is the _parent_focused law delivered by the lane (spec input-mouse MR15)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: outside-click close is the _parent_focused law delivered by the lane
 	virtual bool on_click_outside(const Ref<InputEventMouseButton> &p_click) override;
 // @KESH_CHANGE - END
 
@@ -74,7 +74,7 @@ protected:
 public:
 	HideReason get_hide_reason() const { return hide_reason; }
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: cancel-close verb for the focus path's action leg (spec input-mouse MR13), and the modal-boundary retire for the exclusive-arrival sweep (owner ruling 2026-12-24)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: cancel-close verb for the focus path's action leg, and the modal-boundary retire for the exclusive-arrival sweep
 	void close_from_cancel(); // closes with HIDE_REASON_CANCELED, the escape law that lives on the popup itself
 	void close_from_modal(); // an exclusive window arrived over this popup: menus, submenus and tooltips retire behind it, losing the floor as they would to focus
 // @KESH_CHANGE - END

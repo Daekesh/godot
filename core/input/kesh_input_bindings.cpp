@@ -1,4 +1,4 @@
-﻿// Copyright Matthew Chapman (Daekesh). All Rights Reserved.
+// Copyright Matthew Chapman (Daekesh). All Rights Reserved.
 
 #include "core/input/kesh_input_bindings.h"
 
@@ -43,7 +43,7 @@ String describe_chord(const KeshInputChord &p_chord) {
 	return text;
 }
 
-// R24 tail: a Multiplier that can drive an UNSIGNED Axis negative is refused at
+// A Multiplier that can drive an UNSIGNED Axis negative is refused at
 // every validation door (settings check, unvalidated add, config load, default
 // materialize). Source-form rows carry no Multiplier - a bipolar raw floors at the
 // Action's clamp - so nothing here ever refuses them.
@@ -66,10 +66,10 @@ String unsigned_axis_refusal(const Ref<KeshInputAction> &p_action, const KeshBin
 	return String();
 }
 
-// R18 shape law: the Input Source's shape must match the Action's registered type.
+// The shape law: the Input Source's shape must match the Action's registered type.
 // A Logical Axis row (Multiplier entries) answers only Axis-shaped Actions - on a
 // Bool or Stateless asset its entries could never be read, so authoring one is a
-// registration error refused at the same doors as the R24 range law. Source-form
+// registration error refused at the same doors as the range law. Source-form
 // rows answer every shape (a key is a lawful Virtual Contribution to an Axis).
 String axis_shape_refusal(const Ref<KeshInputAction> &p_action, const KeshBindingConfig &p_config) {
 	if (!p_action.is_valid() || !p_config.is_axis()) {
@@ -83,8 +83,8 @@ String axis_shape_refusal(const Ref<KeshInputAction> &p_action, const KeshBindin
 	return String();
 }
 
-// The combined authoring refusal every door speaks: the R24 range law first, then
-// the R18 shape law. Empty = the row is lawful.
+// The combined authoring refusal every door speaks: the range law first, then
+// the shape law. Empty = the row is lawful.
 String row_refusal(const Ref<KeshInputAction> &p_action, const KeshBindingConfig &p_config) {
 	const String range = unsigned_axis_refusal(p_action, p_config);
 	return range.is_empty() ? axis_shape_refusal(p_action, p_config) : range;
@@ -472,7 +472,7 @@ bool KeshInputBindings::check_binding_unique(const Ref<KeshActionList> &p_list, 
 	}
 	const String refusal = KeshInputBindingsPrivate::row_refusal(registry().find_action(p_action), p_config);
 	if (!refusal.is_empty()) {
-		r_error = refusal; // R24/R18: the rebind never passes this door
+		r_error = refusal; // the rebind never passes this door
 		return false;
 	}
 	const ListRows *rows = find_list_rows(p_list);

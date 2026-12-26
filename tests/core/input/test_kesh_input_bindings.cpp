@@ -132,7 +132,7 @@ TEST_CASE("[Kesh][InputBindings] removing to nothing stays unbound; only restore
 TEST_CASE("[Kesh][InputBindings] Binding Uniqueness: one chord, one action, per (list, index)") {
 	KeshActionRegistry registry;
 	Ref<KeshInputAction> asset_a = make_action("kesh_ib_a");
-	asset_a->set_type(KeshInputAction::Type::AXIS_1D); // R18 shape law (S8e door): the case's axis row at line below needs an Axis-shaped asset
+	asset_a->set_type(KeshInputAction::Type::AXIS_1D); // shape law: the case's axis row at line below needs an Axis-shaped asset
 	REQUIRE(registry.register_action(asset_a, "test") == KeshActionRegistry::RegisterResult::REGISTERED);
 	REQUIRE(registry.register_action(make_action("kesh_ib_b"), "test") == KeshActionRegistry::RegisterResult::REGISTERED);
 	Ref<KeshActionList> first = make_list("kesh_ib_a");

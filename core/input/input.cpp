@@ -40,16 +40,16 @@
 #include "core/object/callable_mp.h"
 // @KESH_CHANGE - END
 #include "core/os/os.h"
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the script poll mirrors call the Player and the pass transaction (value layer S8d)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the script poll mirrors call the Player and the pass transaction
 #include "core/gameplay/kesh_game.h"
 #include "core/gameplay/kesh_player.h"
 #include "core/input/kesh_action_context.h"
 #include "core/input/kesh_action_state_transaction.h"
 #include "core/user/kesh_user.h"
 // @KESH_CHANGE - END
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Central Dispatch resolves the current Game and names its carrier window (round #7)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Central Dispatch resolves the current Game and names its carrier window
 #include "scene/main/scene_tree.h"
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the focus path's Window Widget finder (round #7, R53)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the focus path's Window Widget finder
 #include "scene/main/kesh_window_widget.h"
 // @KESH_CHANGE - END
 #include "scene/main/window.h"
@@ -283,7 +283,7 @@ void Input::_bind_methods() {
 	ADD_SIGNAL(MethodInfo(KeshInputSignal::input_bindings_changed()));
 // @KESH_CHANGE - END
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #ConsumerLedger - BEGIN: global hook doors binds (round #7, R51); script eyes ride the resolver doors (#ConsumerLedger)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #ConsumerLedger - BEGIN: global hook doors binds; script eyes ride the resolver doors
 	ClassDB::bind_method(D_METHOD("add_pre_ui_hook", "consumer", "priority"), &Input::script_add_pre_ui_hook);
 	ClassDB::bind_method(D_METHOD("add_post_ui_hook", "consumer", "priority"), &Input::script_add_post_ui_hook);
 	ClassDB::bind_method(D_METHOD("add_post_game_hook", "consumer", "priority"), &Input::script_add_post_game_hook);
@@ -436,7 +436,7 @@ bool Input::is_joy_button_pressed(int p_device, JoyButton p_button) const {
 	return joy_buttons_pressed.has(_combine_device(p_button, p_device));
 }
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #D4 - BEGIN: the D4 lane - while a consume pass is open the pass Player's Action State answers the legacy singleton queries; reading the global map mid-pass is the split-brain this system exists to kill
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #D4 - BEGIN: the mid-pass query lane - while a consume pass is open the pass Player's Action State answers the legacy singleton queries; reading the global map mid-pass is the split-brain this system exists to kill
 static bool lane_active(KeshPlayer *p_player, const KeshActionStateTransaction *p_pass, const StringName &p_action) {
 	if (p_pass != nullptr && p_pass->queries_activation(p_player, p_action)) {
 		return true; // provisional union: an activation committing later this pass reads pressed now
@@ -470,7 +470,7 @@ static double lane_strength(KeshPlayer *p_player, const KeshActionStateTransacti
 	const Ref<KeshInputAction> asset = Input::get_singleton()->get_action_registry().find_action(p_action);
 	const KeshInputAction::Type type = asset.is_valid() ? asset->get_type() : KeshInputAction::Type::BOOL;
 	if (type == KeshInputAction::Type::AXIS_1D) {
-		return Math::abs(state->value.x); // RAW per R23: normalization is the consumer's; strength and raw share this answer - Kesh composes once
+		return Math::abs(state->value.x); // RAW: normalization is the consumer's; strength and raw share this answer - Kesh composes once
 	}
 	if (type == KeshInputAction::Type::AXIS_2D) {
 		return state->value.length();
@@ -644,7 +644,7 @@ bool Input::is_action_just_released_by_event(const StringName &p_action, Require
 }
 
 float Input::get_action_strength(const StringName &p_action, bool p_exact) const {
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #D4 - BEGIN: mid-pass the pass Player's raw composed magnitude answers (strength is the active-state value; RAW per R23)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #D4 - BEGIN: mid-pass the pass Player's raw composed magnitude answers (strength is the active-state value, read raw)
 	if (KeshPlayer *ctx = query_player) {
 		return !disable_input ? (float)lane_strength(ctx, query_transaction, p_action) : 0.0f;
 	}
@@ -1039,9 +1039,9 @@ void Input::restore_action_list_defaults(const Ref<KeshActionList> &p_list) {
 }
 // @KESH_CHANGE - END
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #ConsumerLedger - BEGIN: global hook doors (round #7, R51) - the binding layer holds the one home of the hook seats; these doors only forward to it. The C++ doors take the bare interface; script eyes pass any Object through the resolver (#ConsumerLedger)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #ConsumerLedger - BEGIN: global hook doors - the binding layer holds the one home of the hook seats; these doors only forward to it. The C++ doors take the bare interface; script eyes pass any Object through the resolver
 namespace KeshInputHookDoorPrivate {
-// The script hook-door gate (written once, law C16): resolve or refuse naming what was found.
+// The script hook-door gate, written once: resolve or refuse naming what was found.
 KeshInputConsumer *resolve(Object *p_object, const char *p_method) {
 	if (p_object == nullptr) {
 		WARN_PRINT(vformat("Input.%s() refused: no Consumer given.", p_method));
@@ -1083,7 +1083,7 @@ Ref<KeshInputRegistration> Input::script_add_post_game_hook(Object *p_object, in
 }
 // @KESH_CHANGE - END
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: script poll mirrors and the D4 query context (value layer S8d)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: script poll mirrors and the mid-pass query context
 void Input::set_query_context(KeshPlayer *p_player, KeshActionStateTransaction *p_transaction) {
 	// All-or-nothing: the value lanes deref the transaction whenever a Player is
 	// pinned, so a half-set context is refused here rather than read downstream.
@@ -1126,11 +1126,11 @@ double Input::get_action_axis_value(const StringName &p_action, int p_axis) cons
 }
 // @KESH_CHANGE - END
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Central Dispatch - the Routing Sequence's one home: drain, door, global hooks, focus path, sweep, legs, barrier, Commit and broadcast run here as the pass's single body (round #7, R49-R53)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: Central Dispatch - the Routing Sequence's one home: drain, door, global hooks, focus path, sweep, legs, barrier, Commit and broadcast run here as the pass's single body
 bool Input::dispatch_routing_pass(const Ref<InputEvent> &p_event, Window *p_window) {
 	ERR_FAIL_COND_V_MSG(p_event.is_null(), false, "Central Dispatch needs a real event to open a pass.");
 	if (p_event->is_pass_head_run()) {
-		return false; // event-object identity (R49): one central pass per event. A stamped re-entry is
+		return false; // event-object identity: one central pass per event. A stamped re-entry is
 					  // a chain-fed arrival answered by the receiving tower's focus path, not a second pass.
 	}
 	p_event->set_pass_head_run(true);
@@ -1146,13 +1146,13 @@ bool Input::dispatch_routing_pass(const Ref<InputEvent> &p_event, Window *p_wind
 	const Ref<KeshGame> game = tree->get_current_game();
 	KeshInputBindingHolder *hooks = nullptr;
 	if (game.is_valid()) {
-		game->drain_pending_player_mutations(); // the drain's one home (R10: start of the next pass): stacks, default edits, InputBindings edits, seat changes
-		game->device_claim_step(p_event);  // the door's one home (R49): once per event, before any hearing
+		game->drain_pending_player_mutations(); // the drain's one home (start of the next pass): stacks, default edits, InputBindings edits, seat changes
+		game->device_claim_step(p_event);  // the door's one home: once per event, before any hearing
 
 		KeshInputBindings *const bindings = game->get_input_bindings();
 		if (bindings != nullptr) {
-			hooks = &bindings->get_input_registrations(); // the GLOBAL hook seats (R51)
-			hooks->apply_pending();                        // registrations made mid-last-pass join the seats at the pass head (R10)
+			hooks = &bindings->get_input_registrations(); // the GLOBAL hook seats
+			hooks->apply_pending();                        // registrations made mid-last-pass join the seats at the pass head
 		}
 	}
 
@@ -1160,10 +1160,9 @@ bool Input::dispatch_routing_pass(const Ref<InputEvent> &p_event, Window *p_wind
 	KeshPassSweep *const sweep = memnew(KeshPassSweep);
 	pass_sweep = sweep;
 
-	// The global sweep (round #7, R50): the seated Players are visited EXACTLY
-	// ONCE, whatever links or Windows exist - the device filter replaces every
-	// hearing gate. Releases retire at once (nothing can swallow them); presses
-	// provision the shared transaction until the Commit or the discard (D7, R18).
+	// The global sweep: the seated Players are visited EXACTLY ONCE, whatever links or Windows exist - the device
+	// filter replaces every hearing gate. Releases retire at once (nothing can swallow them); presses provision the
+	// shared transaction until the Commit or the discard.
 	const auto sweep_seats = [&]() {
 		if (!game.is_valid()) {
 			return;
@@ -1179,7 +1178,7 @@ bool Input::dispatch_routing_pass(const Ref<InputEvent> &p_event, Window *p_wind
 				continue; // the device filter: this seat does not answer to the arriving Index
 			}
 			p_event->set_routing_player(player.ptr());
-			set_query_context(player.ptr(), &sweep->transaction); // the D4 query context rides the sweep (S8d)
+			set_query_context(player.ptr(), &sweep->transaction); // the mid-pass query context rides the sweep
 			for (const Ref<KeshActionEvent> &action_event : player->resolve_event(p_event, sweep->transaction)) {
 				sweep->action_events.push_back(action_event);
 			}
@@ -1196,19 +1195,17 @@ bool Input::dispatch_routing_pass(const Ref<InputEvent> &p_event, Window *p_wind
 
 	bool consumed = false;
 	if (hooks != nullptr && hooks->dispatch_raw(KeshInputSeat::PRE_UI_HOOK, p_event, p_window)) {
-		consumed = true; // a pre hook halted the event (R51)
+		consumed = true; // a pre hook halted the event
 	}
 	if (!consumed && p_window != nullptr) {
-		// The focus path rides the provided Window only; a null carrier skips
-		// exactly this step - synthetic input still runs door, hooks and sweep
-		// (R53). The Window Widget holding the window takes the input when one
-		// is seated (R53's finder); with none, the Window's canvas - its
-		// Viewport-ness - is the chain's root, which is the same chain.
+		// The focus path rides the provided Window only; a null carrier skips exactly this step - synthetic input still
+		// runs door, hooks and sweep. The Window Widget holding the window takes the input when one is seated; with
+		// none, the Window's canvas - its Viewport-ness - is the chain's root, which is the same chain.
 		KeshWindowWidget *widget = KeshWindowWidget::find_for(p_window);
-		consumed = (widget != nullptr) ? widget->propagate_input(p_event) : p_window->routing_focus_path(p_event); // the hand-off is the Consumer verb (#ConsumerLedger)
+		consumed = (widget != nullptr) ? widget->propagate_input(p_event) : p_window->routing_focus_path(p_event); // the hand-off is the Consumer verb
 	}
 	if (!consumed && hooks != nullptr && hooks->dispatch_raw(KeshInputSeat::POST_UI_HOOK, p_event, p_window)) {
-		consumed = true; // a post hook halted the event (R51)
+		consumed = true; // a post hook halted the event
 	}
 	if (!consumed && !release_lane) {
 		sweep_seats(); // the press lane resolves below the raw steps, where a halt provisions nothing
@@ -1216,11 +1213,11 @@ bool Input::dispatch_routing_pass(const Ref<InputEvent> &p_event, Window *p_wind
 
 	if (!consumed) {
 		// The UI notification loop: each UI|Both event is offered the hook
-		// seats' consume_action verb until one halts (R51: the seats are the
+		// seats' consume_action verb until one halts (the seats are the
 		// loop's only Consumers) - an answered event is marked processed, so
 		// the game loop skips it. The loop rides the provided Window's UI lane:
-		// no Window, no UI (R53); ui_* stays the index-0 row set the sweep
-		// resolved (R55).
+		// no Window, no UI; ui_* stays the index-0 row set the sweep
+		// resolved.
 		const bool ui_enabled = (p_window != nullptr) && (p_window->get_ui_input_mode() == Viewport::UI_INPUT_MODE_ENABLED);
 		bool ui_responded = false;
 		if (ui_enabled) {
@@ -1239,10 +1236,9 @@ bool Input::dispatch_routing_pass(const Ref<InputEvent> &p_event, Window *p_wind
 					// several swept Players leave the last one pinned: re-pin so polls answer from this event's Player
 					set_query_context(owner.ptr(), &sweep->transaction);
 				}
-				// The window's Action leg is the GLOBAL hook seats: the
-				// per-Viewport focus-chain seat retired with R51 - the widget
-				// chain answers raw input at the focus path, not Action Events.
-				const bool hook_answer = hooks->dispatch_action(KeshInputSeat::PRE_UI_HOOK, action_event, Ref<KeshActionContext>()); // the UI loop speaks no activation record (#ConsumerLedger)
+				// The window's Action leg is the GLOBAL hook seats: there is no per-Viewport focus-chain seat - the
+				// widget chain answers raw input at the focus path, not Action Events.
+				const bool hook_answer = hooks->dispatch_action(KeshInputSeat::PRE_UI_HOOK, action_event, Ref<KeshActionContext>()); // the UI loop speaks no activation record
 				const bool post_answer = hook_answer ? false : hooks->dispatch_action(KeshInputSeat::POST_UI_HOOK, action_event, Ref<KeshActionContext>());
 				if (hook_answer || post_answer) {
 					ui_responded = true;
@@ -1261,10 +1257,10 @@ bool Input::dispatch_routing_pass(const Ref<InputEvent> &p_event, Window *p_wind
 		}
 
 		if (!consumed) {
-			sweep->commit(Engine::get_singleton()->get_frames_drawn()); // D7: the one boundary, unconditional, all-or-nothing
+			sweep->commit(Engine::get_singleton()->get_frames_drawn()); // the one boundary, unconditional, all-or-nothing
 
 			// The game notification broadcast: each Game|Both event reaches its
-			// own Player's seats. A DISABLED seat's leg is skipped (R61): its
+			// own Player's seats. A DISABLED seat's leg is skipped: its
 			// events committed like everyone else's and nothing notifies it -
 			// game-input disabling is the Player's own property, no Viewport
 			// is consulted.
@@ -1290,7 +1286,7 @@ bool Input::dispatch_routing_pass(const Ref<InputEvent> &p_event, Window *p_wind
 	}
 
 	p_event->set_routing_player(nullptr);
-	set_query_context(nullptr, nullptr); // the D4-minimal context lives exactly as long as the pass
+	set_query_context(nullptr, nullptr); // the query context lives exactly as long as the pass
 
 	return consumed || !sweep->action_events.is_empty(); // even a no-op Action Event consumes, per Window
 }
@@ -2144,7 +2140,7 @@ void Input::set_default_cursor_shape(CursorShape p_shape) {
 	}
 
 	default_shape = p_shape;
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the cited monolith was rip-removed; the comment names today's real setters (owner ruling 2026-12-22)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: upstream's comment named its removed dispatch monolith; this names today's real setters
 	// The hover state is kept by Viewport::_update_mouse_over; cursor-shape
 	// resolution returns with the mouse lane rebuild. To instantly see a
 	// change in the viewport, we trigger a mouse motion event.
@@ -3064,7 +3060,7 @@ Input::Input() {
 }
 
 Input::~Input() {
-	memdelete(pass_sweep); // the last event's central sweep (round #7): the center owns that pointer until the next head
+	memdelete(pass_sweep); // the last event's central sweep: the center owns that pointer until the next head
 	singleton = nullptr;
 }
 

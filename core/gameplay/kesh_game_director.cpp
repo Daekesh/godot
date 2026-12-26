@@ -7,7 +7,7 @@
 #include "core/input/kesh_input_value.h"
 #include "core/object/class_db.h"
 #include "core/variant/variant.h"
-#include "scene/main/viewport.h" // complete type for the view-slot bind's method traits (the T2 precedent: a core cpp may include for binding purposes)
+#include "scene/main/viewport.h" // complete type for the view-slot bind's method traits (a core cpp may include for binding purposes)
 
 void KeshGameDirector::set_multi_local(bool p_multi_local) {
 	multi_local = p_multi_local;

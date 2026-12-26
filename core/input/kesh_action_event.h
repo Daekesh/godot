@@ -12,7 +12,7 @@ class KeshPlayer;
 class Dictionary; // get_binding_dict's return: declared here, built in the source
 
 // The Use-family names the lanes commit. ui_use is the InputMap resident the widget doors already
-// answer (spec input-mouse: intents other than Use are neither InputMap residents nor Player-List
+// answer (intents other than Use are neither InputMap residents nor Player-List
 // bindings). The names live once, beside the carrier that rides them, so no call site ever spells
 // a literal. Cancellation is not a name: it travels as the retirement's CANCELLED flag.
 namespace KeshStandardAction {
@@ -35,7 +35,7 @@ VARIANT_BITFIELD_CAST(KeshActionFlags); // scripts speak the terminus as the nam
 // script. The processed flag records that some Consumer answered it; the
 // game notification loop skips answered events, and the UI answer locks out
 // the post-game hook for the source event. The repeat flag is the
-// delivery classification (R19): unchanged state redelivered, never fresh.
+// delivery classification: unchanged state redelivered, never fresh.
 // An Action Event carries the composed value its edge produced: Axis answers
 // ride the fold's raw composition, Bool answers carry the zero vector.
 class KeshActionEvent : public RefCounted
@@ -43,9 +43,9 @@ class KeshActionEvent : public RefCounted
 	GDCLASS(KeshActionEvent, RefCounted)
 
 public:
-	// Engine-internal sole creator: Resolution (S7c) and tests; no script
+	// Engine-internal sole creator: Resolution and tests; no script
 	// surface references it, so script ghosts stay empty and unrouted.
-	// The lane's Use commits carry the addressed widget (spec input-mouse MR22: the combo law keys
+	// The lane's Use commits carry the addressed widget (the combo law keys
 	// by target); resolution-born events leave it empty, so a non-empty target marks a lane commit.
 	static Ref<KeshActionEvent> create(const StringName &p_action_name, const Ref<KeshPlayer> &p_player, const Ref<InputEvent> &p_source_event,
 			const KeshBinding &p_binding, bool p_pressed = true, bool p_repeat = false, const Vector2 &p_value = Vector2(),
@@ -56,7 +56,7 @@ public:
 	Ref<InputEvent> get_source_event() const { return source_event; }
 	const KeshBinding &get_binding() const { return binding; } // the winning row: activation carries it, retirement answers to it
 	bool is_pressed() const { return pressed; } // false = the chord's retirement
-	bool is_repeat() const { return repeat; }   // R19: re-delivery of unchanged state (key echo, still-value tick)
+	bool is_repeat() const { return repeat; }   // re-delivery of unchanged state (key echo, still-value tick)
 	Vector2 get_value() const { return value; } // composed at edge time: raw, normalization is the consumer's
 	Object *get_target_widget() const; // the addressed Control, or null: weak, so a retired widget answers null rather than ghost
 	BitField<KeshActionFlags> get_flags() const { return flags; }
@@ -69,7 +69,7 @@ public:
 			flags.clear_flag(KeshActionFlags::CANCELLED);
 		}
 	}
-	// The driving Binding projected for script eyes (R31 probes and rebind UIs):
+	// The driving Binding projected for script eyes (for probes and rebind UIs):
 	// the winning row's action name, its Input Source, and its Player Index -
 	// the identity that names which List's row answered.
 	Dictionary get_binding_dict() const;

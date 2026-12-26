@@ -21,7 +21,7 @@ namespace KeshGameDoorPrivate {
 
 // What the door asks of an arriving event: whether it is a press (only presses
 // join), whether it triggers a switch (press, pad motion past the default
-// deadzone, or ANY mouse motion - the last by owner veto), and the (type, code)
+// deadzone, or ANY mouse motion, since a mouse carries no deadzone), and the (type, code)
 // pair join codes are matched against, in the chord's own source space: this
 // mapping mirrors chord_from_event in kesh_player.cpp exactly, so an authored
 // join code names the press a Player would also see.
@@ -210,13 +210,13 @@ void KeshGame::device_claim_step(const Ref<InputEvent> &p_event)
 		}
 	}
 	const String identity = instance->get_identity();
-	// Lane policy is the Director's opt-in (R58), never the live headcount:
+	// Lane policy is the Director's opt-in, never the live headcount:
 	// the same Game may ride a single-local Director on the menu and a
 	// multi-local one on the gameplay map. Reconnect is not here - it rides
-	// device_reconnection_step at device arrival, under every Director (R56).
+	// device_reconnection_step at device arrival, under every Director.
 	if (director->is_multi_local()) {
 		// Lane 1 - Restore: the arriving hardware names a departed person.
-		// Candidates are the window-bound waiters (R57: inactive, DEVICE_LOST,
+		// Candidates are the window-bound waiters (inactive, DEVICE_LOST,
 		// record inside device_reconnect_window), so a restore never hijacks an
 		// in-game seat nor answers stale history; latest record wins collisions.
 		if (director->get_restore_last_used_devices() && !identity.is_empty()) {
@@ -293,7 +293,7 @@ void KeshGame::device_reconnection_step(const Ref<KeshDeviceInstance> &p_instanc
 	if (director.is_null() || Engine::get_singleton() == nullptr || p_instance->get_identity().is_empty()) {
 		return; // no governance claims nothing (Reconnect included); identity-less hardware has no person to return to
 	}
-	// The Reconnect lane (R56): EVERY Director, single-local included - a
+	// The Reconnect lane: EVERY Director, single-local included - a
 	// waiter whose DEVICE_LOST news stands inside the window rides the arriving
 	// instance home AT CONNECT, before any press exists. The latest record wins
 	// collisions, as in Restore; with no waiter the connect stays silent and
@@ -322,7 +322,7 @@ void KeshGame::advance_device_reconnection_waits()
 	if (Engine::get_singleton() == nullptr || director.is_null()) {
 		return; // no governance: no window policy, so no wait ever lapses and nothing is announced
 	}
-	// The input-process tick (R57): a lapsed Reconnect wait says so exactly
+	// The input-process tick: a lapsed Reconnect wait says so exactly
 	// once - the prompt reverts from "Reconnect Device" to "Press Start".
 	for (const Ref<KeshUser> &user : Engine::get_singleton()->get_users()) {
 		if (user.is_valid() && user->take_device_reconnection_wait_lapse()) {
@@ -405,12 +405,12 @@ void KeshGame::_bind_methods()
 	ADD_SIGNAL(MethodInfo(KeshGameSignal::join_requested(),
 			PropertyInfo(Variant::OBJECT, "device", PROPERTY_HINT_RESOURCE_TYPE, "KeshDeviceInstance"),
 			PropertyInfo(Variant::DICTIONARY, "join_code")));
-	// Every Deactivation, announced with the reason that drove it (R57) - the
+	// Every Deactivation, announced with the reason that drove it - the
 	// prompt law's news, carried for every Game type and every Director.
 	ADD_SIGNAL(MethodInfo(KeshGameSignal::user_deactivated(),
 			PropertyInfo(Variant::OBJECT, "user", PROPERTY_HINT_RESOURCE_TYPE, "KeshUser"),
 			PropertyInfo(Variant::INT, "reason")));
-	// One waiter's Reconnect wait lapsed with the record still standing (R57):
+	// One waiter's Reconnect wait lapsed with the record still standing:
 	// fired once from the input-process tick as the window runs out.
 	ADD_SIGNAL(MethodInfo(KeshGameSignal::device_reconnection_wait_expired(),
 			PropertyInfo(Variant::OBJECT, "user", PROPERTY_HINT_RESOURCE_TYPE, "KeshUser")));

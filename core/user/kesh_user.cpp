@@ -6,12 +6,12 @@
 #include "core/gameplay/kesh_game.h"
 #include "core/object/class_db.h"
 #include "core/os/time.h"
-#include "scene/main/scene_tree.h" // the wait consults the hosted Game's Director (the T2 precedent, and Input's own dispatch reaches the tree the same way)
+#include "scene/main/scene_tree.h" // the wait consults the hosted Game's Director (Input's own dispatch reaches the tree the same way)
 
 namespace {
 
 // 0 stays reserved for "no record"; the stamp is the wall-clock msec tick so
-// the Reconnect window can age the record (R57), and "latest binding wins"
+// the Reconnect window can age the record, and "latest binding wins"
 // stays a plain numeric comparison.
 uint64_t kesh_now_msec() {
 	return Time::get_singleton() != nullptr ? Time::get_singleton()->get_ticks_msec() : 0;
@@ -46,7 +46,7 @@ void KeshUser::set_input_device(const Ref<KeshDeviceInstance> &p_device) {
 void KeshUser::deactivate(KeshUserDeactivationReason p_reason) {
 	ERR_FAIL_COND_MSG(input_device.is_null(),
 			"KeshUser: deactivate() acts on an ACTIVE User - an inactive one already hears nothing.");
-	// The reason persists (R57): prompts read the last news out, and the Reconnect
+	// The reason persists: prompts read the last news out, and the Reconnect
 	// wait is keyed to it. The history law lives here too, at the one door out.
 	deactivation_reason = p_reason;
 	if (p_reason == KeshUserDeactivationReason::DEVICE_LOST && !input_device->get_identity().is_empty()) {
@@ -57,8 +57,8 @@ void KeshUser::deactivate(KeshUserDeactivationReason p_reason) {
 		last_used_stamp = 0;
 	}
 	commit_device_swap(Ref<KeshDeviceInstance>());
-	// Every Deactivation announces itself on the current Game with its reason
-	// (R57): the prompt law's news - "Reconnect Device", not "Press Start".
+	// Every Deactivation announces itself on the current Game with its reason: the prompt law's news - "Reconnect
+	// Device", not "Press Start".
 	if (SceneTree::get_singleton() != nullptr) {
 		const Ref<KeshGame> game = SceneTree::get_singleton()->get_current_game();
 		if (game.is_valid()) {
@@ -141,7 +141,7 @@ void KeshUser::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("is_waiting_for_device_reconnection"), &KeshUser::is_waiting_for_device_reconnection);
 	ClassDB::bind_method(D_METHOD("clear_last_used_device"), &KeshUser::clear_last_used_device);
 	// The reason words script speaks with: the deactivate() default and the
-	// user_deactivated announcement both ride this enum (R57).
+	// user_deactivated announcement both ride this enum.
 	BIND_ENUM_CONSTANT_EXT(KeshUserDeactivationReason::LEFT_SESSION, LEFT_SESSION);
 	BIND_ENUM_CONSTANT_EXT(KeshUserDeactivationReason::DEVICE_LOST, DEVICE_LOST);
 	// Read-only: the three verbs are the only doors, and a property write would

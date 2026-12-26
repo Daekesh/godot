@@ -36,7 +36,7 @@
 class ButtonGroup;
 class Timer;
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: event-responder silos replace raw-mouse reaction in gui_input; the lane's Use handler calls these at rebuild (owner ruling 2026-12-22)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: event-responder silos replace raw-mouse reaction in gui_input; the lane's Use handler calls these at rebuild
 class InputEventMouseButton;
 class InputEventMouseMotion;
 // @KESH_CHANGE - END
@@ -97,7 +97,7 @@ protected:
 	virtual void toggled(bool p_pressed);
 	static void _bind_methods();
 	virtual void gui_input(const Ref<InputEvent> &p_event) override;
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: event-responder silos - on_* names the timing response, the lane's Use handler picks the verb (owner ruling 2026-12-22)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: event-responder silos - on_* names the timing response, the lane's Use handler picks the verb
 	bool on_event(const Ref<InputEventMouseButton> &p_event) override;
 	bool on_motion(const Ref<InputEventMouseMotion> &p_motion) override;
 	void cancel_hold() override; // the exclusive-boundary sweep ends the press pairing: no activation, the DRAG_BEGIN cancel idiom

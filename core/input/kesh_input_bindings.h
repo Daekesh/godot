@@ -94,7 +94,7 @@ public:
 	// config directory on first save. Mutators call it after each change.
 	void save(String &r_error);
 
-	// The central hook seats (round #7): the one home of the pre-UI, post-UI
+	// The central hook seats: the one home of the pre-UI, post-UI
 	// and post-game hook Consumers - the central dispatcher's own seats, one
 	// table for every Window. Registrations mint the same Consumer-owned
 	// handles; entries registered mid-pass join at the next pass head.
@@ -120,7 +120,7 @@ private:
 	StringName list_name_of(const Ref<KeshActionList> &p_list) const; // config name; empty = anonymous
 
 	KeshActionRegistry *registry_override = nullptr;
-	KeshInputBindingHolder hook_registrations; // the global hook seats (round #7): PRE_UI, POST_UI, POST_GAME
+	KeshInputBindingHolder hook_registrations; // the global hook seats: PRE_UI, POST_UI, POST_GAME
 	Ref<KeshActionList> ui_list;
 	Vector<ListRows> lists; // linear at both levels: these tables are small by construction
 

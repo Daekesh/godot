@@ -227,7 +227,7 @@ void TabBar::_update_scroll_button_highlight(const Point2 &p_pos) {
 	}
 }
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the raw-mouse reactions moved to the on_event/on_motion silos (the answer is the consumption, spec input-mouse MR5/MR15 via MR8); the door keeps the touch families and the nav verbs; TabBar never held a press across edges except its icon gestures, which answer the exclusive-arrival cancel through cancel_hold (Phase C, owner ruling 2026-12-24)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the raw-mouse reactions moved to the on_event/on_motion silos (the answer is the consumption); the door keeps the touch families and the nav verbs; TabBar never held a press across edges except its icon gestures, which answer the exclusive-arrival cancel through cancel_hold
 // CODE REMOVED: the hover-motion and the mouse-button blocks from gui_input - they answer through TabBar::on_motion/on_event now.
 void TabBar::gui_input(const Ref<InputEvent> &p_event) {
 	ERR_FAIL_COND(p_event.is_null());
@@ -441,7 +441,7 @@ void TabBar::gui_input(const Ref<InputEvent> &p_event) {
 }
 // @KESH_CHANGE - END
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: responder silos holding the moved mouse reactions (Phase C, spec input-mouse MR8): the bar answers its tab faces, its chrome icons, and any wheel turn that moves its offset; hover repaints without consuming
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: responder silos holding the moved mouse reactions: the bar answers its tab faces, its chrome icons, and any wheel turn that moves its offset; hover repaints without consuming
 bool TabBar::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
 	const Point2 pos = p_motion->get_position();
 
@@ -534,7 +534,7 @@ bool TabBar::on_event(const Ref<InputEventMouseButton> &p_event) {
 
 		if (tabs.is_empty()) {
 			// Return early if there are no actual tabs to handle input for.
-			return false; // and with no tab to answer for, the click walks behind the bar (MR15)
+			return false; // and with no tab to answer for, the click walks behind the bar
 		}
 
 		const int found = get_tab_idx_at_point(pos);
@@ -591,12 +591,12 @@ bool TabBar::on_event(const Ref<InputEventMouseButton> &p_event) {
 			}
 
 			const bool click_code = selecting || p_event->get_button_index() == MouseButton::RIGHT;
-			return click_code; // a click into the tab face belongs to the bar even when it changes nothing: a disabled tab is the bar's own refusal; a wheel turn that scrolled nothing is not a click and walks on (MR15)
+			return click_code; // a click into the tab face belongs to the bar even when it changes nothing: a disabled tab is the bar's own refusal; a wheel turn that scrolled nothing is not a click and walks on
 		}
 	}
 
 	// A release is the tail of the gesture the pairing brought here (BaseButton's both-edges law). Everything else -
-	// the empty bar face beside the tabs, a wheel turn with nowhere to scroll - walks on behind the bar (MR15).
+	// the empty bar face beside the tabs, a wheel turn with nowhere to scroll - walks on behind the bar.
 	return !p_event->is_pressed() && (p_event->get_button_index() == MouseButton::LEFT || p_event->get_button_index() == MouseButton::RIGHT);
 }
 

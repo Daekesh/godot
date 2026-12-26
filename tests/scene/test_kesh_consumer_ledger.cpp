@@ -1,6 +1,6 @@
 // Copyright Matthew Chapman (Daekesh). All Rights Reserved.
 
-// The Consumer ledger (spec consumer-ledger): per-activation Consumer registration,
+// The Consumer ledger: per-activation Consumer registration,
 // the single-choke Retirement drain, and the Control-side interface beneath them.
 
 #include "core/config/engine.h"
@@ -66,7 +66,7 @@ public:
 
 	Vector<Record> seen;
 	bool halt = false;
-	Ref<KeshRefCountedConsumer> auto_register; // when set, a press registration registers this Consumer onto the record (SC1 shape)
+	Ref<KeshRefCountedConsumer> auto_register; // when set, a press registration registers this Consumer onto the record
 
 	bool consume_action(const Ref<KeshActionEvent> &p_action_event, const Ref<KeshActionContext> &p_context) override {
 		Record record;
@@ -103,7 +103,7 @@ public:
 	}
 };
 
-// A Consumer that cannot name its Object: the gate must refuse it by law (R9).
+// A Consumer that cannot name its Object: the gate must refuse it by law.
 class ObjectlessConsumer : public KeshInputConsumer
 {
 public:
@@ -164,7 +164,7 @@ Ref<KeshActionEvent> release_event(const Ref<KeshPlayer> &p_player, const String
 	return KeshActionEvent::create(p_action, p_player, Ref<InputEvent>(), KeshBinding(), false);
 }
 
-// --- S1: the interface split -----------------------------------------------------
+// --- The interface split ----------------------------------------------------------
 
 TEST_CASE("[Kesh][SceneTree][ConsumerLedger] resolve finds widget and seat consumer") {
 	Button *button = memnew(Button);
@@ -172,7 +172,7 @@ TEST_CASE("[Kesh][SceneTree][ConsumerLedger] resolve finds widget and seat consu
 	probe.instantiate();
 	Object plain_object;
 
-	CHECK(KeshInputConsumer::resolve(button) == static_cast<KeshInputConsumer *>(button)); // announced Control family (R7)
+	CHECK(KeshInputConsumer::resolve(button) == static_cast<KeshInputConsumer *>(button)); // announced Control family
 	CHECK(KeshInputConsumer::resolve(probe.ptr()) == static_cast<KeshInputConsumer *>(probe.ptr())); // announced convenience family
 	CHECK(KeshInputConsumer::resolve(&plain_object) == nullptr); // a plain Object speaks no Consumer: null, never a guess
 	CHECK(KeshInputConsumer::resolve(nullptr) == nullptr);
@@ -181,7 +181,7 @@ TEST_CASE("[Kesh][SceneTree][ConsumerLedger] resolve finds widget and seat consu
 }
 
 TEST_CASE("[Kesh][SceneTree][ConsumerLedger] control is a consumer") {
-	// R7: the interface side of every widget, implementation beneath.
+	// the interface side of every widget, implementation beneath.
 	Button *button = memnew(Button);
 	KeshInputConsumer *iface = KeshInputConsumer::resolve(button);
 	REQUIRE(iface != nullptr);
@@ -204,7 +204,7 @@ TEST_CASE("[Kesh][SceneTree][ConsumerLedger] control is a consumer") {
 }
 
 TEST_CASE("[Kesh][ConsumerLedger] register gate refuses objectless consumer") {
-	// C18/C19 by law: refusal + a warning naming the failure, never a ghost seat.
+	// Refusal + a warning naming the failure, never a ghost seat.
 	Ref<KeshGame> game;
 	game.instantiate();
 	Ref<KeshPlayer> player = game->create_player(0);
@@ -218,26 +218,26 @@ TEST_CASE("[Kesh][ConsumerLedger] register gate refuses objectless consumer") {
 }
 
 TEST_CASE("[Kesh][SceneTree][ConsumerLedger] plain control propagation default") {
-	// SC10 first half: a plain Control answers the hand-off false and the walk proceeds.
+	// First half: a plain Control answers the hand-off false and the walk proceeds.
 	Control plain;
 	const Ref<InputEvent> event;
 	CHECK_FALSE(plain.propagate_input(event));
 
 	ConsumerProbeControl probe_control;
 	probe_control.answer_propagation = true;
-	CHECK(probe_control.propagate_input(event)); // the verb is the override point the Focus Path asks (S3 wires it)
+	CHECK(probe_control.propagate_input(event)); // the verb is the override point the Focus Path asks
 
 	Ref<InputEventKey> live_event; // concrete: InputEvent itself is abstract
 	live_event.instantiate();
 	KeshViewportWidget *widget = memnew(KeshViewportWidget);
-	CHECK_FALSE(widget->propagate_input(live_event)); // the widget's own law: holding nothing, it refuses and the event leaks (R8 renamed the verb, not the verdict)
+	CHECK_FALSE(widget->propagate_input(live_event)); // the widget's own law: holding nothing, it refuses and the event leaks
 	memdelete(widget);
 }
 
-// --- S2: the ledger ---------------------------------------------------------------
+// --- The ledger -------------------------------------------------------------------
 
 TEST_CASE("[Kesh][ConsumerLedger] register then release retires unflagged") {
-	// SC1: the span's whole life - open, register, retire exactly once, unflagged.
+	// the span's whole life - open, register, retire exactly once, unflagged.
 	Ref<KeshGame> game;
 	game.instantiate();
 	Ref<KeshPlayer> player = game->create_player(0);
@@ -251,13 +251,13 @@ TEST_CASE("[Kesh][ConsumerLedger] register then release retires unflagged") {
 
 	CHECK_FALSE(player->is_activation_held(action));
 	player->broadcast_notify(press_event(player, action));
-	CHECK(player->is_activation_held(action)); // the press broadcast opened the record (R1)
+	CHECK(player->is_activation_held(action)); // the press broadcast opened the record
 	REQUIRE(seat_consumer->press_count() == 1);
 	CHECK(seat_consumer->seen[0].has_context);
 
 	player->broadcast_notify(release_event(player, action));
 	CHECK_FALSE(player->is_activation_held(action)); // erase-then-dispatch consumed the map entry
-	CHECK(entry_consumer->retire_count() == 1); // the ledger entry heard its retirement (R3)
+	CHECK(entry_consumer->retire_count() == 1); // the ledger entry heard its retirement
 	REQUIRE(entry_consumer->seen.size() == 1); // index guard
 	CHECK_FALSE(entry_consumer->seen[0].cancelled); // a plain release completes unflagged
 	CHECK_FALSE(entry_consumer->seen[0].pressed);
@@ -265,7 +265,7 @@ TEST_CASE("[Kesh][ConsumerLedger] register then release retires unflagged") {
 }
 
 TEST_CASE("[Kesh][ConsumerLedger] repeats share one record") {
-	// SC4/R1: repeats find, never reopen; the same context travels the whole span.
+	// repeats find, never reopen; the same context travels the whole span.
 	Ref<KeshGame> game;
 	game.instantiate();
 	Ref<KeshPlayer> player = game->create_player(0);
@@ -280,7 +280,7 @@ TEST_CASE("[Kesh][ConsumerLedger] repeats share one record") {
 	REQUIRE(first.is_valid());
 	player->broadcast_notify(press_event(player, action));
 	REQUIRE(probe->seen.size() == 2);
-	CHECK(probe->seen[1].context == first); // identity across repeats (SC5's identity half)
+	CHECK(probe->seen[1].context == first); // identity across repeats
 	player->broadcast_notify(release_event(player, action));
 	REQUIRE(probe->seen.size() == 3); // index guard
 	CHECK(probe->seen[2].context == first); // the retirement answers to the same record
@@ -288,7 +288,7 @@ TEST_CASE("[Kesh][ConsumerLedger] repeats share one record") {
 }
 
 TEST_CASE("[Kesh][ConsumerLedger] dedupe and union") {
-	// SC2/R3: seat-first union, identity dedupe, and a true answer mid-walk never halts it.
+	// seat-first union, identity dedupe, and a true answer mid-walk never halts it.
 	Ref<KeshGame> game;
 	game.instantiate();
 	Ref<KeshPlayer> player = game->create_player(0);
@@ -303,7 +303,7 @@ TEST_CASE("[Kesh][ConsumerLedger] dedupe and union") {
 	Ref<KeshInputRegistration> hl = player->add_game_notify_consumer(late_seat.ptr(), 5);
 
 	const StringName action = SNAME("kesh_ledger_union");
-	player->broadcast_notify(press_event(player, action)); // the press leg opens the span (R1): registrations ride the delivered record
+	player->broadcast_notify(press_event(player, action)); // the press leg opens the span: registrations ride the delivered record
 	REQUIRE(dual->seen.size() >= 1); // index guard
 	const Ref<KeshActionContext> record = dual->seen[0].context;
 	REQUIRE(record.is_valid());
@@ -316,11 +316,11 @@ TEST_CASE("[Kesh][ConsumerLedger] dedupe and union") {
 
 	CHECK(dual->retire_count() == 1); // spoken once: the seat step spoke, the entry list skipped
 	CHECK(entry_only->retire_count() == 1); // the ledger side reached the non-seats
-	CHECK(late_seat->retire_count() == 1); // the halting true answer moved nobody (R3)
+	CHECK(late_seat->retire_count() == 1); // the halting true answer moved nobody
 }
 
 TEST_CASE("[Kesh][ConsumerLedger] dead entry skipped") {
-	// SC3: an entry whose Consumer dies mid-span is skipped by liveness, never reached.
+	// an entry whose Consumer dies mid-span is skipped by liveness, never reached.
 	Ref<KeshGame> game;
 	game.instantiate();
 	Ref<KeshPlayer> player = game->create_player(0);
@@ -344,7 +344,7 @@ TEST_CASE("[Kesh][ConsumerLedger] dead entry skipped") {
 }
 
 TEST_CASE("[Kesh][ConsumerLedger] frozen context refuses registration and keeps identity") {
-	// SC5/R2: the retirement's context is the span's own, frozen, and a cold door.
+	// the retirement's context is the span's own, frozen, and a cold door.
 	Ref<KeshGame> game;
 	game.instantiate();
 	Ref<KeshPlayer> player = game->create_player(0);
@@ -372,7 +372,7 @@ TEST_CASE("[Kesh][ConsumerLedger] frozen context refuses registration and keeps 
 }
 
 TEST_CASE("[Kesh][ConsumerLedger] cancel_action retires cancelled") {
-	// SC6/R5: the scripted terminus stamps CANCELLED and drains exactly once.
+	// the scripted terminus stamps CANCELLED and drains exactly once.
 	Ref<KeshGame> game;
 	game.instantiate();
 	Ref<KeshPlayer> player = game->create_player(0);
@@ -399,7 +399,7 @@ TEST_CASE("[Kesh][ConsumerLedger] cancel_action retires cancelled") {
 }
 
 TEST_CASE("[Kesh][ConsumerLedger] cancel_action refuses when not held") {
-	// SC6: not-held is a refusal that names itself, never a silent false.
+	// not-held is a refusal that names itself, never a silent false.
 	Ref<KeshGame> game;
 	game.instantiate();
 	Ref<KeshPlayer> player = game->create_player(0);
@@ -407,7 +407,7 @@ TEST_CASE("[Kesh][ConsumerLedger] cancel_action refuses when not held") {
 }
 
 TEST_CASE("[Kesh][ConsumerLedger] script consumer answers the widened verb") {
-	// SC9: a script-side Consumer sees the 2-arg _consume_action and rides the seats
+	// a script-side Consumer sees the 2-arg _consume_action and rides the seats
 	// through the resolver. Asserted via can_instantiate, per the load-error truth.
 	const StringName name = SNAME("kesh_ledger_script");
 	Ref<KeshGame> game;
@@ -445,10 +445,10 @@ TEST_CASE("[Kesh][ConsumerLedger] script consumer answers the widened verb") {
 	CHECK(instance.call("get", "saw_context").operator bool()); // the live record rides the press leg to scripts too
 }
 
-// --- S2: the lane rides the ledger ------------------------------------------------
+// --- The lane rides the ledger ----------------------------------------------------
 
 TEST_CASE("[Kesh][SceneTree][ConsumerLedger] lane press opens the record with the holder as first entry") {
-	// R6: the lane commit's target widget is the record's first entry; the verdict's
+	// the lane commit's target widget is the record's first entry; the verdict's
 	// release retires the span unflagged (the six UseIntent cases stay the verdict law).
 	clear_all_click_state();
 	LedgerSeat seat;
@@ -479,7 +479,7 @@ TEST_CASE("[Kesh][SceneTree][ConsumerLedger] lane press opens the record with th
 }
 
 TEST_CASE("[Kesh][SceneTree][ConsumerLedger] holder deleted retires cancelled") {
-	// SC7: removal abandons the pairing - the unsettled Use goes out CANCELLED, once.
+	// removal abandons the pairing - the unsettled Use goes out CANCELLED, once.
 	clear_all_click_state();
 	LedgerSeat seat;
 	seat.seat();
@@ -508,7 +508,7 @@ TEST_CASE("[Kesh][SceneTree][ConsumerLedger] holder deleted retires cancelled") 
 }
 
 TEST_CASE("[Kesh][SceneTree][ConsumerLedger] drag-begin retires cancelled") {
-	// SC7: drag-begin abandons the pairing - same CANCELLED terminus, before the clear.
+	// drag-begin abandons the pairing - same CANCELLED terminus, before the clear.
 	// The fork's lane carries no motion-threshold drag slice (gui.drag_accum has no
 	// consumer), so the drag begins through the engine's live begin path, Control::
 	// force_drag -> _gui_force_drag: the same door every real drag-begin walks.
@@ -530,9 +530,9 @@ TEST_CASE("[Kesh][SceneTree][ConsumerLedger] drag-begin retires cancelled") {
 	lane_click(Point2(5, 5)); // pairs on the dragger: the Use debt arms
 	REQUIRE(seat.player->is_activation_held(KeshStandardAction::use()));
 
-	dragger->force_drag(1, nullptr); // the drag begins: the abandon site retires the debt CANCELLED (R4c)
+	dragger->force_drag(1, nullptr); // the drag begins: the abandon site retires the debt CANCELLED
 
-	CHECK_FALSE(seat.player->is_activation_held(KeshStandardAction::use())); // drag-begin retired the debt CANCELLED (R4c)
+	CHECK_FALSE(seat.player->is_activation_held(KeshStandardAction::use())); // drag-begin retired the debt CANCELLED
 	REQUIRE(entry->retire_count() == 1);
 	REQUIRE(entry->seen.size() == 1); // index guard: a failed REQUIRE does not stop the pass
 	CHECK(entry->seen[0].cancelled);

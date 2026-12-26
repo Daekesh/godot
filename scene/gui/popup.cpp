@@ -45,14 +45,14 @@ void Popup::_input_from_window(const Ref<InputEvent> &p_event) {
 	if (get_flag(FLAG_POPUP) && p_event->is_action_pressed(SNAME("ui_cancel"), false, true)) {
 		hide_reason = HIDE_REASON_CANCELED; // ESC pressed, mark as canceled unconditionally.
 		_close_pressed();
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the answer marks the consumption the embedded tower's action leg reads - the native door needed no mark, the keyboard chain does (owner ruling 2026-12-23, spec input-mouse MR15)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the answer marks the consumption the embedded tower's action leg reads - the native door needed no mark, the keyboard chain does
 		set_input_as_handled();
 // @KESH_CHANGE - END
 	}
 	Window::_input_from_window(p_event);
 }
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: cancel-close verbs - escape law lives on the popup itself (spec input-mouse MR13), and the modal-boundary retire answers the exclusive-arrival sweep (owner ruling 2026-12-24)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: cancel-close verbs - escape law lives on the popup itself, and the modal-boundary retire answers the exclusive-arrival sweep
 void Popup::close_from_cancel() {
 	hide_reason = HIDE_REASON_CANCELED; // the canceled mark must predate the close: hide handlers read it
 	_close_pressed();
@@ -69,7 +69,7 @@ void Popup::close_from_modal() {
 }
 // @KESH_CHANGE - END
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: outside-click close is the _parent_focused law delivered by the lane (spec input-mouse MR15)
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: outside-click close is the _parent_focused law delivered by the lane
 bool Popup::on_click_outside(const Ref<InputEventMouseButton> &p_click) {
 	if (popped_up && get_flag(FLAG_POPUP)) {
 		if (hide_reason == HIDE_REASON_NONE) {

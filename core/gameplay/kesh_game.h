@@ -15,7 +15,7 @@ class KeshDeviceInstance;
 class KeshInputBindings;
 class KeshPlayer;
 
-// The door's and the Users' news, broadcast to the Game (R57): join_requested
+// The door's and the Users' news, broadcast to the Game: join_requested
 // once per device until a seat or a loss resolves it, user_deactivated on every
 // Deactivation with its reason, and device_reconnection_wait_expired once per waiter
 // when the window lapses. The names are defined once here, SNAME caching the
@@ -39,7 +39,7 @@ class KeshGame : public RefCounted
 	GDCLASS(KeshGame, RefCounted)
 
 public:
-	// Index duplicates across Players are legal data: the Index law (R55)
+	// Index duplicates across Players are legal data: the Index law
 	// strikes only when BOTH Players are seated (User-linked).
 	Ref<KeshPlayer> create_player(int p_player_index);
 	TypedArray<KeshPlayer> get_players() const;
@@ -54,22 +54,22 @@ public:
 
 	// Engine-internal wake-ups and hosting seams (not script-bound).
 	void mark_all_input_dirty(); // config edits and User reassignments: one algorithm wakes everyone
-	void drain_pending_player_mutations(); // SceneTree calls this at the head of each frame until S7 re-homes it
-	void release_all_actions(); // focus-out roll call (R11): every Player retires its held contributions
+	void drain_pending_player_mutations(); // the dispatcher calls this at the head of every pass
+	void release_all_actions(); // focus-out roll call: every Player retires its held contributions
 
 	// The claim door (spec: Device Claiming), called from central dispatch
-	// before the sweep: lane policy is the Director's opt-in (R58) - a
+	// before the sweep: lane policy is the Director's opt-in - a
 	// multi-local tenure runs Restore > Join on input, a single-local tenure
 	// runs Auto-Switch alone. A hand-off acts this very pass.
 	void device_claim_step(const Ref<InputEvent> &p_event);
 
-	// The Reconnect lane (R56): SceneTree forwards Input's device_connected
+	// The Reconnect lane: SceneTree forwards Input's device_connected
 	// here. Runs under EVERY Director, single-local included: a User whose
 	// DEVICE_LOST news stands inside device_reconnect_window re-activate()s
 	// onto the arriving instance AT CONNECT, before any press exists.
 	void device_reconnection_step(const Ref<KeshDeviceInstance> &p_instance);
 
-	// Engine-internal input-process tick (R57, SceneTree calls it once per
+	// Engine-internal input-process tick (SceneTree calls it once per
 	// frame): announces device_reconnection_wait_expired once per lapsed waiter.
 	void advance_device_reconnection_waits();
 
@@ -78,7 +78,7 @@ public:
 	// the DEVICE_LOST reason, and the device's Join Pending marker goes with it.
 	void handle_device_lost(const Ref<KeshDeviceInstance> &p_instance);
 
-	// The pointer's seat (spec input-mouse MR22): the seated Player whose active User holds the
+	// The pointer's seat: the seated Player whose active User holds the
 	// keyboard/mouse instance. Null when none claims it (an unseated pointer: the lane's Use
 	// commit skips silently); null after a warning when several do (never pick quietly).
 	Ref<KeshPlayer> seated_pointer_player() const;
