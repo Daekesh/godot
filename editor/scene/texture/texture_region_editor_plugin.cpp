@@ -1198,7 +1198,7 @@ void TextureRegionEditor::shortcut_input(const Ref<InputEvent> &p_event) {
 		}
 
 		if (handled) {
-			set_input_as_handled();
+			p_event->consume(this);
 		}
 	}
 }

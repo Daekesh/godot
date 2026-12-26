@@ -1503,8 +1503,8 @@ void SceneTree::_call_input_pause(const StringName &p_group, CallInputType p_cal
 	Vector<ObjectID> no_context_node_ids; // Nodes may be deleted due to this shortcut input.
 
 	for (int i = gr_node_count - 1; i >= 0; i--) {
-		if (p_viewport->is_input_handled()) {
-			break;
+		if (p_input->is_consumed()) {
+			break; // the walk ends where an answer lands on the event
 		}
 
 		Node *n = gr_nodes[i];
@@ -1516,6 +1516,7 @@ void SceneTree::_call_input_pause(const StringName &p_group, CallInputType p_cal
 			continue;
 		}
 
+		p_input->set_current_offer(n->get_instance_id()); // the walk names the node it is asking, so a parameterless answer there declares its acceptor
 		switch (p_call_type) {
 			case CALL_INPUT_TYPE_INPUT:
 				n->_call_input(p_input);
@@ -1546,11 +1547,12 @@ void SceneTree::_call_input_pause(const StringName &p_group, CallInputType p_cal
 	}
 
 	for (const ObjectID &id : no_context_node_ids) {
-		if (p_viewport->is_input_handled()) {
+		if (p_input->is_consumed()) {
 			break;
 		}
 		Node *n = ObjectDB::get_instance<Node>(id);
 		if (n) {
+			p_input->set_current_offer(n->get_instance_id());
 			n->_call_shortcut_input(p_input);
 		}
 	}

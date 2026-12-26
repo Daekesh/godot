@@ -76,7 +76,7 @@ void EditorExpressionEvaluator::_line_edit_gui_input(const Ref<InputEvent> &p_ev
 			expression_input->set_text(history_text);
 			expression_input->set_caret_column(history_text.size());
 		}
-		accept_event();
+		p_event->consume();
 	} else if (k->is_action_pressed("ui_down", true)) {
 		if (expression_index > 0) {
 			expression_index--;
@@ -88,7 +88,7 @@ void EditorExpressionEvaluator::_line_edit_gui_input(const Ref<InputEvent> &p_ev
 			expression_index = -1;
 			expression_input->clear();
 		}
-		accept_event();
+		p_event->consume();
 	}
 }
 

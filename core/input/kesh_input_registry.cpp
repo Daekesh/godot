@@ -114,6 +114,9 @@ bool KeshInputBindingHolder::dispatch_raw(KeshInputSeat p_seat, const Ref<InputE
 			continue;
 		}
 		if (consumer->consume_raw(p_event, p_window)) {
+			if (Object *owner = ObjectDB::get_instance(responder.consumer.id)) {
+				p_event->consume(owner); // the answer belongs to the Consumer that halted, not to the seat that asked
+			}
 			handled = true;
 			break;
 		}
@@ -155,6 +158,9 @@ bool KeshInputBindingHolder::dispatch_state(KeshInputSeat p_seat, const Ref<Inpu
 			continue;
 		}
 		if (consumer->consume_input(p_event)) {
+			if (Object *owner = ObjectDB::get_instance(responder.consumer.id)) {
+				p_event->consume(owner); // the answer belongs to the Consumer that halted, not to the seat that asked
+			}
 			handled = true;
 			break;
 		}

@@ -109,7 +109,7 @@ void AnimationNodeBlendSpace2DEditor::_blend_space_gui_input(const Ref<InputEven
 	if (k.is_valid() && k->is_pressed() && !k->is_echo()) {
 		if (k->get_keycode() == Key::ESCAPE && editing_point != -1) {
 			_cancel_inline_edit();
-			accept_event();
+			p_event->consume();
 			return;
 		}
 
@@ -118,7 +118,7 @@ void AnimationNodeBlendSpace2DEditor::_blend_space_gui_input(const Ref<InputEven
 				if (!read_only) {
 					_erase_selected();
 				}
-				accept_event();
+				p_event->consume();
 			}
 		}
 	}
@@ -385,7 +385,7 @@ void AnimationNodeBlendSpace2DEditor::_blend_space_gui_input(const Ref<InputEven
 				int new_index = hovered_point + direction;
 				_set_selected_point(hovered_point);
 				_edit_point_index(new_index);
-				accept_event();
+				p_event->consume();
 			}
 		}
 	}

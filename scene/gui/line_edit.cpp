@@ -458,7 +458,7 @@ void LineEdit::unhandled_key_input(const Ref<InputEvent> &p_event) {
 			if (text.length() != prev_len) {
 				_text_changed();
 			}
-			accept_event();
+			p_event->consume();
 		}
 	}
 }
@@ -713,7 +713,7 @@ void LineEdit::gui_input(const Ref<InputEvent> &p_event) {
 	if (editable && !editing && p_event->is_action_pressed("ui_text_submit", false)) {
 		edit();
 		emit_signal(SNAME("editing_toggled"), true);
-		accept_event();
+		p_event->consume();
 		return;
 	}
 
@@ -727,7 +727,7 @@ void LineEdit::gui_input(const Ref<InputEvent> &p_event) {
 			menu->popup();
 			menu->grab_focus();
 
-			accept_event();
+			p_event->consume();
 			return;
 		}
 	}
@@ -735,13 +735,13 @@ void LineEdit::gui_input(const Ref<InputEvent> &p_event) {
 	if (is_shortcut_keys_enabled()) {
 		if (p_event->is_action("ui_copy", true)) {
 			copy_text();
-			accept_event();
+			p_event->consume();
 			return;
 		}
 
 		if (p_event->is_action("ui_text_select_all", true)) {
 			select();
-			accept_event();
+			p_event->consume();
 			return;
 		}
 
@@ -751,7 +751,7 @@ void LineEdit::gui_input(const Ref<InputEvent> &p_event) {
 			} else {
 				copy_text();
 			}
-			accept_event();
+			p_event->consume();
 			return;
 		}
 	}
@@ -778,7 +778,7 @@ void LineEdit::gui_input(const Ref<InputEvent> &p_event) {
 		ime_selection = Vector2i(0, -1);
 		_shape();
 		queue_redraw();
-		accept_event();
+		p_event->consume();
 		return;
 	}
 
@@ -794,7 +794,7 @@ void LineEdit::gui_input(const Ref<InputEvent> &p_event) {
 		ime_selection = Vector2i(0, -1);
 		_shape();
 		queue_redraw();
-		accept_event();
+		p_event->consume();
 		return;
 	}
 
@@ -810,7 +810,7 @@ void LineEdit::gui_input(const Ref<InputEvent> &p_event) {
 		ime_selection = Vector2i(0, -1);
 		_shape();
 		queue_redraw();
-		accept_event();
+		p_event->consume();
 		return;
 	}
 
@@ -826,7 +826,7 @@ void LineEdit::gui_input(const Ref<InputEvent> &p_event) {
 		ime_selection = Vector2i(0, -1);
 		_shape();
 		queue_redraw();
-		accept_event();
+		p_event->consume();
 		return;
 	}
 
@@ -897,7 +897,7 @@ void LineEdit::gui_input(const Ref<InputEvent> &p_event) {
 		ime_selection = Vector2i(0, -1);
 		_shape();
 		queue_redraw();
-		accept_event();
+		p_event->consume();
 		return;
 	}
 
@@ -947,7 +947,7 @@ void LineEdit::gui_input(const Ref<InputEvent> &p_event) {
 			_shape();
 		}
 		queue_redraw();
-		accept_event();
+		p_event->consume();
 		return;
 	}
 
@@ -960,7 +960,7 @@ void LineEdit::gui_input(const Ref<InputEvent> &p_event) {
 		ime_selection = Vector2i();
 		_shape();
 		queue_redraw();
-		accept_event();
+		p_event->consume();
 		return;
 	}
 
@@ -985,7 +985,7 @@ void LineEdit::gui_input(const Ref<InputEvent> &p_event) {
 			}
 		}
 
-		accept_event();
+		p_event->consume();
 		return;
 	}
 
@@ -995,14 +995,14 @@ void LineEdit::gui_input(const Ref<InputEvent> &p_event) {
 			emit_signal(SNAME("editing_toggled"), false);
 		}
 
-		accept_event();
+		p_event->consume();
 		return;
 	}
 
 	if (is_shortcut_keys_enabled()) {
 		if (k->is_action("ui_paste", true)) {
 			paste_text();
-			accept_event();
+			p_event->consume();
 			return;
 		}
 
@@ -1012,7 +1012,7 @@ void LineEdit::gui_input(const Ref<InputEvent> &p_event) {
 				play_theme_sound(theme_cache.text_change_rejected_sound);
 			}
 			undo();
-			accept_event();
+			p_event->consume();
 			return;
 		}
 
@@ -1021,7 +1021,7 @@ void LineEdit::gui_input(const Ref<InputEvent> &p_event) {
 				play_theme_sound(theme_cache.text_change_rejected_sound);
 			}
 			redo();
-			accept_event();
+			p_event->consume();
 			return;
 		}
 	}
@@ -1029,34 +1029,34 @@ void LineEdit::gui_input(const Ref<InputEvent> &p_event) {
 	// BACKSPACE
 	if (k->is_action("ui_text_backspace_all_to_left", true)) {
 		_backspace(false, true);
-		accept_event();
+		p_event->consume();
 		return;
 	}
 	if (k->is_action("ui_text_backspace_word", true)) {
 		_backspace(true);
-		accept_event();
+		p_event->consume();
 		return;
 	}
 	if (k->is_action("ui_text_backspace", true)) {
 		_backspace();
-		accept_event();
+		p_event->consume();
 		return;
 	}
 
 	// DELETE
 	if (k->is_action("ui_text_delete_all_to_right", true)) {
 		_delete(false, true);
-		accept_event();
+		p_event->consume();
 		return;
 	}
 	if (k->is_action("ui_text_delete_word", true)) {
 		_delete(true);
-		accept_event();
+		p_event->consume();
 		return;
 	}
 	if (k->is_action("ui_text_delete", true)) {
 		_delete();
-		accept_event();
+		p_event->consume();
 		return;
 	}
 
@@ -1069,41 +1069,41 @@ void LineEdit::gui_input(const Ref<InputEvent> &p_event) {
 
 	if (k->is_action("ui_text_caret_word_left", true)) {
 		_move_caret_left(shift_pressed, true);
-		accept_event();
+		p_event->consume();
 		return;
 	}
 	if (k->is_action("ui_text_caret_left", true)) {
 		_move_caret_left(shift_pressed);
-		accept_event();
+		p_event->consume();
 		return;
 	}
 	if (k->is_action("ui_text_caret_word_right", true)) {
 		_move_caret_right(shift_pressed, true);
-		accept_event();
+		p_event->consume();
 		return;
 	}
 	if (k->is_action("ui_text_caret_right", true)) {
 		_move_caret_right(shift_pressed, false);
-		accept_event();
+		p_event->consume();
 		return;
 	}
 
 	// Up = Home, Down = End
 	if (k->is_action("ui_text_caret_up", true) || k->is_action("ui_text_caret_line_start", true) || k->is_action("ui_text_caret_page_up", true)) {
 		_move_caret_start(shift_pressed);
-		accept_event();
+		p_event->consume();
 		return;
 	}
 	if (k->is_action("ui_text_caret_down", true) || k->is_action("ui_text_caret_line_end", true) || k->is_action("ui_text_caret_page_down", true)) {
 		_move_caret_end(shift_pressed);
-		accept_event();
+		p_event->consume();
 		return;
 	}
 
 	// Misc
 	if (k->is_action("ui_swap_input_direction", true)) {
 		_swap_current_input_direction();
-		accept_event();
+		p_event->consume();
 		return;
 	}
 
@@ -1127,7 +1127,7 @@ void LineEdit::gui_input(const Ref<InputEvent> &p_event) {
 				text_changed_dirty = true;
 			}
 		}
-		accept_event();
+		p_event->consume();
 		return;
 	}
 }

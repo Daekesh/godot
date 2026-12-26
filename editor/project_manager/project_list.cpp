@@ -1303,18 +1303,18 @@ void ProjectList::_list_item_input(const Ref<InputEvent> &p_ev, Control *p_hb) {
 				if (!project_opening_initiated) {
 					emit_signal(SNAME(SIGNAL_PROJECT_ASK_OPEN));
 				}
-				accept_event();
+				p_ev->consume();
 			} break;
 			case Key::E: {
 				_on_explore_pressed(clicked_project.path);
-				accept_event();
+				p_ev->consume();
 			} break;
 			case Key::F: {
 				if (kev->is_command_or_control_pressed()) {
 					return; // Focus the search box by the ProjectManager.
 				}
 				_on_favorite_pressed(p_hb);
-				accept_event();
+				p_ev->consume();
 			} break;
 			default: {
 			} break;

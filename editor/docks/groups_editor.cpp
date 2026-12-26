@@ -863,7 +863,7 @@ void GroupsEditor::_groups_gui_input(Ref<InputEvent> p_event) {
 			return;
 		}
 
-		accept_event();
+		p_event->consume();
 	}
 }
 

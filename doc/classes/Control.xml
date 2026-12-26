@@ -10,7 +10,7 @@
 		[b]User Interface nodes and input[/b]
 		Godot propagates input events via viewports. Each [Viewport] is responsible for propagating [InputEvent]s to their child nodes. As the [member SceneTree.root] is a [Window], this already happens automatically for all UI elements in your game.
 		Input events are propagated through the [SceneTree] from the root node to all child nodes by calling [method Node._input]. For UI elements specifically, it makes more sense to override the virtual method [method _gui_input], which filters out unrelated input events, such as by checking z-order, [member mouse_filter], focus, or if the event was inside of the control's bounding box.
-		Call [method accept_event] so no other node receives the event. Once you accept an input, it becomes handled so [method Node._unhandled_input] will not process it.
+		Call [method InputEvent.consume] on the event so no other node receives it. Once an event is consumed, it stops propagating and [method Node._unhandled_input] will not process it.
 		[b]Consumer interface[/b]
 		Control implements the input Consumer interface: the virtual methods [code]_consume_raw[/code], [code]_consume_input[/code], [code]_consume_action[/code] and [code]_propagate_input[/code] (documented on [KeshRefCountedConsumer]) answer on Control-derived scripts too, and the Focus Path asks the internally focused Control's [method propagate_input] before the Viewport's own lanes hear.
 		Only one [Control] node can be in focus. Only the node in focus will receive events. To get the focus, call [method grab_focus]. [Control] nodes lose focus when another node grabs it, or if you hide the node in focus. Focus will not be represented visually if gained via mouse/touch input, only appearing with keyboard/gamepad input (for accessibility), or via [method grab_focus].
@@ -163,7 +163,7 @@
 			<return type="void" />
 			<param index="0" name="event" type="InputEvent" />
 			<description>
-				Virtual method to be implemented by the user. Override this method to handle and accept inputs on UI elements. See also [method accept_event].
+				Virtual method to be implemented by the user. Override this method to handle and accept inputs on UI elements. See also [method InputEvent.consume].
 				[b]Example:[/b] Click on the control to print a message:
 				[codeblocks]
 				[gdscript]
@@ -256,13 +256,6 @@
 			<description>
 				User defined BiDi algorithm override function.
 				Returns an [Array] of [Vector3i] text ranges and text base directions, in the left-to-right order. Ranges should cover full source [param text] without overlaps. BiDi algorithm will be used on each range separately.
-			</description>
-		</method>
-		<method name="accept_event">
-			<return type="void" />
-			<description>
-				Marks an input event as handled. Once you accept an input event, it stops propagating, even to nodes listening to [method Node._unhandled_input] or [method Node._unhandled_key_input].
-				[b]Note:[/b] This does not affect the methods in [Input], only the way events are propagated.
 			</description>
 		</method>
 		<method name="accessibility_drag">

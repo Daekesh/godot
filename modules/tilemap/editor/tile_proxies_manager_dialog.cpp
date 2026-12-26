@@ -301,7 +301,7 @@ void TileProxiesManagerDialog::_unhandled_key_input(Ref<InputEvent> p_event) {
 		}
 
 		if (popup_menu->activate_item_by_event(p_event, false)) {
-			set_input_as_handled();
+			p_event->consume(this);
 		}
 	}
 }

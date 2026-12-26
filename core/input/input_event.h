@@ -70,6 +70,10 @@ class InputEvent : public Resource {
 	bool pass_head_run = false;
 	ObjectID pass_carrier;
 // @KESH_CHANGE - END
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input answer] #InputAnswer - BEGIN: the Delivery Section - the consumption answer rides the event, never the tower. The Responder is the answering identity (FIRST-WINS, unanswered until stamped, and it outlives the responder: liveness is decided at inspection, not in storage); the current-offer stamp names the control the dispatcher is asking, so a parameterless answer declares its acceptor with no ambient lookup. Dispatcher-owned: cleared at every delivery head and shorn by copies
+	ObjectID answer_responder;
+	ObjectID answer_offer;
+// @KESH_CHANGE - END
 
 protected:
 	bool canceled = false;
@@ -106,6 +110,15 @@ public:
 	bool is_pass_head_run() const { return pass_head_run; }
 	void set_pass_carrier(ObjectID p_carrier) { pass_carrier = p_carrier; }
 	ObjectID get_pass_carrier() const { return pass_carrier; }
+// @KESH_CHANGE - END
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input answer] #InputAnswer - BEGIN: the answer doors - consume() is THE consumption answer: a null principal stamps the current offer (the acceptor hearing the offer), an explicit principal answers for a class, a law, or a proxy; FIRST-WINS, and the answer outlives its responder (get_responder resolves through ObjectDB and answers null once the responder is gone - is_consumed stays true). The offer stamp and the section clear are dispatcher doors
+	void consume(Object *p_responder = nullptr);
+	bool is_consumed() const { return answer_responder != ObjectID(); }
+	Object *get_responder() const;
+	ObjectID get_responder_id() const { return answer_responder; }
+	void set_current_offer(ObjectID p_offer) { answer_offer = p_offer; }
+	ObjectID get_current_offer() const { return answer_offer; }
+	void clear_delivery_section() { answer_responder = ObjectID(); answer_offer = ObjectID(); }
 // @KESH_CHANGE - END
 
 	bool is_action(const StringName &p_action, bool p_exact_match = false) const;

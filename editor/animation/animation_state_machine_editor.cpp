@@ -226,7 +226,7 @@ void AnimationNodeStateMachineEditor::_state_machine_gui_input(const Ref<InputEv
 			if (!read_only) {
 				_erase_selected();
 			}
-			accept_event();
+			p_event->consume();
 		}
 	}
 

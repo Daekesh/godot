@@ -1304,6 +1304,12 @@ bool Input::dispatch_routing_pass(const Ref<InputEvent> &p_event, Window *p_wind
 	set_query_context(nullptr, nullptr); // the query context lives exactly as long as the pass
 
 	const bool consumed_pass = consumed || !sweep->action_events.is_empty(); // even a no-op Action Event consumes, per Window
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: input answer] #InputAnswer - BEGIN: the pass owes an answer for every halt it reports - a hook or chain halt that named no acceptor (and the no-op consume of a resolved Action Event) is answered by the carrier tower; FIRST-WINS keeps any identity that already stamped
+	if (consumed_pass && !p_event->is_consumed() && p_window != nullptr) {
+		p_event->consume(p_window);
+	}
+// @KESH_CHANGE - END
 	if (nested) {
 		memdelete(pass_sweep); // this pass's ledger dies at its own tail (nothing below it reads it: the outer pass reads its own)
 		pass_sweep = enclosing_sweep; // the outer pass resumes with its ledger intact

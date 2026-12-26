@@ -44,7 +44,7 @@
 
 void TileAtlasView::gui_input(const Ref<InputEvent> &p_event) {
 	if (panner->gui_input(p_event, get_global_rect())) {
-		accept_event();
+		p_event->consume();
 	}
 }
 

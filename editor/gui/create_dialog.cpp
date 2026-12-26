@@ -618,7 +618,7 @@ void CreateDialog::_sbox_input(const Ref<InputEvent> &p_event) {
 			if (ti) {
 				ti->set_collapsed(!ti->is_collapsed());
 			}
-			search_box->accept_event();
+			p_event->consume(search_box);
 		}
 	}
 }

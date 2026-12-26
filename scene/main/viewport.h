@@ -306,7 +306,9 @@ private:
 #endif // !defined(PHYSICS_2D_DISABLED) || !defined(PHYSICS_3D_DISABLED)
 
 	bool handle_input_locally = true;
-	bool local_input_handled = false;
+// @KESH_CHANGE [DIVERGENCE] [Feature: input answer] #InputAnswer - BEGIN: the Last-Delivery Pointer - the tower's one piece of delivery state, and it stores no answers (the answer rides the event, InputEvent::consume): the handling door reads this delivery's event
+	Ref<InputEvent> last_delivery_event;
+// @KESH_CHANGE - END
 	bool propagate_shortcuts_to_parent = false;
 	bool shortcut_use_focus_owner = true;
 
@@ -555,7 +557,6 @@ private:
 	void _gui_control_grab_focus(Control *p_control, bool p_hide_focus = false);
 	void _gui_grab_click_focus(Control *p_control);
 	void _post_gui_grab_click_focus();
-	void _gui_accept_event();
 
 	bool _gui_drop(Control *p_at_control, Point2 p_at_pos, bool p_just_check);
 
@@ -771,11 +772,9 @@ public:
 	void set_snap_2d_vertices_to_pixel(bool p_enable);
 	bool is_snap_2d_vertices_to_pixel_enabled() const;
 
-	void set_input_as_handled();
+// @KESH_CHANGE [DIVERGENCE] [Feature: input answer] #InputAnswer - BEGIN: the ambient answer slot is retired - set_input_as_handled, reset_input_handled and the accept-event climb are gone, and an answer is stamped on the event itself (InputEvent::consume); the handling door survives as the rip suites' witness and answers from the Last-Delivery Pointer
 	bool is_input_handled() const;
-
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the scripted pulse's fresh handling context (see Control::use)
-	void reset_input_handled();
+	Ref<InputEvent> get_last_delivery_event() const { return last_delivery_event; }
 // @KESH_CHANGE - END
 
 	void set_handle_input_locally(bool p_enable);

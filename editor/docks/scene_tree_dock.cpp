@@ -276,7 +276,7 @@ void SceneTreeDock::shortcut_input(const Ref<InputEvent> &p_event) {
 #ifndef DISABLE_DEPRECATED
 			if (p_event->get_meta("_legacy_shortcut", false)) {
 				EditorContextMenuPluginManager::get_singleton()->invoke_callback(custom_callback, context_data["selected_nodes"]);
-				accept_event();
+				p_event->consume();
 				return;
 			}
 #endif
@@ -287,7 +287,7 @@ void SceneTreeDock::shortcut_input(const Ref<InputEvent> &p_event) {
 	}
 
 	// Tool selection was successful, accept the event to stop propagation.
-	accept_event();
+	p_event->consume();
 }
 
 void SceneTreeDock::_scene_tree_gui_input(Ref<InputEvent> p_event) {
@@ -300,10 +300,10 @@ void SceneTreeDock::_scene_tree_gui_input(Ref<InputEvent> p_event) {
 	if (ED_IS_SHORTCUT("editor/open_search", p_event)) {
 		filter->grab_focus();
 		filter->select_all();
-		accept_event();
+		p_event->consume();
 	} else if (ED_IS_SHORTCUT("scene_tree/open_scene_in_editor", p_event)) {
 		_tool_selected(TOOL_SCENE_OPEN);
-		accept_event();
+		p_event->consume();
 	}
 }
 
@@ -4495,7 +4495,7 @@ void SceneTreeDock::_filter_gui_input(const Ref<InputEvent> &p_event) {
 		filter_quick_menu->reset_size();
 		filter_quick_menu->popup();
 		filter_quick_menu->grab_focus();
-		accept_event();
+		p_event->consume();
 	}
 }
 

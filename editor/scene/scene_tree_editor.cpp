@@ -137,7 +137,7 @@ void SceneTreeEditor::_gui_input(const Ref<InputEvent> &p_event) {
 			}
 		} else if (mb->get_button_index() == MouseButton::RIGHT && visibility_drag_start_node.is_valid()) {
 			_reset_visibility_drag();
-			accept_event();
+			p_event->consume();
 		}
 
 		return;
@@ -173,7 +173,7 @@ void SceneTreeEditor::_gui_input(const Ref<InputEvent> &p_event) {
 	if (p_event->is_action_type()) {
 		if (p_event->is_action_pressed(SNAME("ui_cancel")) && visibility_drag_start_node.is_valid()) {
 			_reset_visibility_drag();
-			accept_event();
+			p_event->consume();
 		}
 	}
 }

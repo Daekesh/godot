@@ -51,7 +51,7 @@ void ScrollBar::gui_input(const Ref<InputEvent> &p_event) {
 	Ref<InputEventPanGesture> pg = p_event;
 
 	if (pg.is_valid()) {
-		accept_event();
+		p_event->consume();
 
 		if (orientation == HORIZONTAL) {
 			if (pg->get_delta().x != 0) {
@@ -86,14 +86,14 @@ void ScrollBar::gui_input(const Ref<InputEvent> &p_event) {
 			}
 			play_theme_sound(Math::is_equal_approx(get_value(), get_min()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
 			scroll(-(custom_step >= 0 ? custom_step : get_step()));
-			accept_event(); // the answer is the consumption: the action leg's door reads this mark
+			p_event->consume(); // the answer is the consumption: the action leg's door reads this mark
 		} else if (p_event->is_action("ui_right", true)) {
 			if (orientation != HORIZONTAL) {
 				return;
 			}
 			play_theme_sound(Math::is_equal_approx(get_value(), get_max()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
 			scroll(custom_step >= 0 ? custom_step : get_step());
-			accept_event();
+			p_event->consume();
 		} else if (p_event->is_action("ui_up", true)) {
 			if (orientation != VERTICAL) {
 				return;
@@ -101,22 +101,22 @@ void ScrollBar::gui_input(const Ref<InputEvent> &p_event) {
 
 			play_theme_sound(Math::is_equal_approx(get_value(), get_min()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
 			scroll(-(custom_step >= 0 ? custom_step : get_step()));
-			accept_event();
+			p_event->consume();
 		} else if (p_event->is_action("ui_down", true)) {
 			if (orientation != VERTICAL) {
 				return;
 			}
 			play_theme_sound(Math::is_equal_approx(get_value(), get_max()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
 			scroll(custom_step >= 0 ? custom_step : get_step());
-			accept_event();
+			p_event->consume();
 		} else if (p_event->is_action("ui_home", true)) {
 			play_theme_sound(Math::is_equal_approx(get_value(), get_min()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
 			scroll_to(get_min());
-			accept_event();
+			p_event->consume();
 		} else if (p_event->is_action("ui_end", true)) {
 			play_theme_sound(Math::is_equal_approx(get_value(), get_max()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
 			scroll_to(get_max());
-			accept_event();
+			p_event->consume();
 		}
 	}
 }

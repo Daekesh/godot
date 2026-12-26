@@ -22,7 +22,7 @@
 		func _input(event):
 			if save_shortcut.matches_event(event) and event.is_pressed() and not event.is_echo():
 				print("Save shortcut pressed!")
-				get_viewport().set_input_as_handled()
+				event.consume()
 		[/gdscript]
 		[csharp]
 		using Godot;

@@ -821,11 +821,11 @@ private:
 	int _count_selected_items(TreeItem *p_from) const;
 	bool _is_branch_selected(TreeItem *p_from) const;
 	bool _is_sibling_branch_selected(TreeItem *p_from) const;
-	void _go_left();
-	void _go_right();
-	void _go_down();
-	void _go_up();
-	void _shift_select_range(TreeItem *new_item);
+	void _go_left(const Ref<InputEvent> &p_event);
+	void _go_right(const Ref<InputEvent> &p_event);
+	void _go_down(const Ref<InputEvent> &p_event);
+	void _go_up(const Ref<InputEvent> &p_event);
+	void _shift_select_range(TreeItem *new_item, const Ref<InputEvent> &p_event);
 
 	bool _scroll(bool p_horizontal, float p_pages);
 

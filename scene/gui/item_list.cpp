@@ -758,7 +758,7 @@ void ItemList::gui_input(const Ref<InputEvent> &p_event) {
 
 				emit_signal(SNAME("item_clicked"), i, get_item_rect(i).position, MouseButton::RIGHT);
 
-				accept_event();
+				p_event->consume();
 				return;
 			}
 		}
@@ -766,7 +766,7 @@ void ItemList::gui_input(const Ref<InputEvent> &p_event) {
 		if (select_mode == SELECT_MULTI && p_event->is_action("ui_up", false) && ev_key.is_valid() && ev_key->is_shift_pressed()) {
 			int next = MAX(current - max_columns, 0);
 			_shift_range_select(current, next);
-			accept_event();
+			p_event->consume();
 		}
 
 		else if (p_event->is_action_just_pressed_or_echo("ui_up", true)) {
@@ -783,7 +783,7 @@ void ItemList::gui_input(const Ref<InputEvent> &p_event) {
 							if (select_mode == SELECT_SINGLE) {
 								emit_signal(SceneStringName(item_selected), current);
 							}
-							accept_event();
+							p_event->consume();
 							return;
 						}
 					}
@@ -797,7 +797,7 @@ void ItemList::gui_input(const Ref<InputEvent> &p_event) {
 					next = next - current_columns;
 				}
 				if (next < 0) {
-					accept_event();
+					p_event->consume();
 					return;
 				}
 				play_theme_sound(theme_cache.focus_sound);
@@ -806,7 +806,7 @@ void ItemList::gui_input(const Ref<InputEvent> &p_event) {
 				if (select_mode == SELECT_SINGLE) {
 					emit_signal(SceneStringName(item_selected), current);
 				}
-				accept_event();
+				p_event->consume();
 			}
 		}
 
@@ -814,7 +814,7 @@ void ItemList::gui_input(const Ref<InputEvent> &p_event) {
 		else if (select_mode == SELECT_MULTI && p_event->is_action("ui_down", false) && ev_key.is_valid() && ev_key->is_shift_pressed()) {
 			int next = MIN(current + max_columns, items.size() - 1);
 			_shift_range_select(current, next);
-			accept_event();
+			p_event->consume();
 		}
 
 		else if (p_event->is_action_just_pressed_or_echo("ui_down", true)) {
@@ -831,7 +831,7 @@ void ItemList::gui_input(const Ref<InputEvent> &p_event) {
 							if (select_mode == SELECT_SINGLE) {
 								emit_signal(SceneStringName(item_selected), current);
 							}
-							accept_event();
+							p_event->consume();
 							return;
 						}
 					}
@@ -845,7 +845,7 @@ void ItemList::gui_input(const Ref<InputEvent> &p_event) {
 					next = next + current_columns;
 				}
 				if (next >= items.size()) {
-					accept_event();
+					p_event->consume();
 					return;
 				}
 				play_theme_sound(theme_cache.focus_sound);
@@ -854,7 +854,7 @@ void ItemList::gui_input(const Ref<InputEvent> &p_event) {
 				if (select_mode == SELECT_SINGLE) {
 					emit_signal(SceneStringName(item_selected), current);
 				}
-				accept_event();
+				p_event->consume();
 			}
 		} else if (p_event->is_action("ui_page_up", true)) {
 			search_string = ""; //any mousepress cancels
@@ -867,7 +867,7 @@ void ItemList::gui_input(const Ref<InputEvent> &p_event) {
 					if (select_mode == SELECT_SINGLE) {
 						emit_signal(SceneStringName(item_selected), current);
 					}
-					accept_event();
+					p_event->consume();
 					break;
 				}
 			}
@@ -882,7 +882,7 @@ void ItemList::gui_input(const Ref<InputEvent> &p_event) {
 					if (select_mode == SELECT_SINGLE) {
 						emit_signal(SceneStringName(item_selected), current);
 					}
-					accept_event();
+					p_event->consume();
 
 					break;
 				}
@@ -893,7 +893,7 @@ void ItemList::gui_input(const Ref<InputEvent> &p_event) {
 		else if (select_mode == SELECT_MULTI && p_event->is_action("ui_left", false) && ev_key.is_valid() && ev_key->is_shift_pressed()) {
 			int next = MAX(current - 1, 0);
 			_shift_range_select(current, next);
-			accept_event();
+			p_event->consume();
 		}
 
 		else if (p_event->is_action_just_pressed_or_echo("ui_left", true)) {
@@ -906,7 +906,7 @@ void ItemList::gui_input(const Ref<InputEvent> &p_event) {
 					next = next - 1;
 				}
 				if (next < 0 || !IS_SAME_ROW(next, current_row)) {
-					accept_event();
+					p_event->consume();
 					return;
 				}
 				play_theme_sound(theme_cache.focus_sound);
@@ -915,7 +915,7 @@ void ItemList::gui_input(const Ref<InputEvent> &p_event) {
 				if (select_mode == SELECT_SINGLE) {
 					emit_signal(SceneStringName(item_selected), current);
 				}
-				accept_event();
+				p_event->consume();
 			}
 		}
 
@@ -923,7 +923,7 @@ void ItemList::gui_input(const Ref<InputEvent> &p_event) {
 		else if (select_mode == SELECT_MULTI && p_event->is_action("ui_right", false) && ev_key.is_valid() && ev_key->is_shift_pressed()) {
 			int next = MIN(current + 1, items.size() - 1);
 			_shift_range_select(current, next);
-			accept_event();
+			p_event->consume();
 		}
 
 		else if (p_event->is_action_just_pressed_or_echo("ui_right", true)) {
@@ -936,7 +936,7 @@ void ItemList::gui_input(const Ref<InputEvent> &p_event) {
 					next = next + 1;
 				}
 				if (items.size() <= next || !IS_SAME_ROW(next, current_row)) {
-					accept_event();
+					p_event->consume();
 					return;
 				}
 				play_theme_sound(theme_cache.focus_sound);
@@ -945,12 +945,12 @@ void ItemList::gui_input(const Ref<InputEvent> &p_event) {
 				if (select_mode == SELECT_SINGLE) {
 					emit_signal(SceneStringName(item_selected), current);
 				}
-				accept_event();
+				p_event->consume();
 			}
 		} else if (p_event->is_action("ui_cancel", true)) {
 			if (!search_string.is_empty()) {
 				search_string = ""; // the typed search dies here: the list answered, and the answer is the consumption
-				accept_event();
+				p_event->consume();
 			}
 		// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: ui_select retires - its slot is ItemList's own Use answer in multi/toggle modes (select-vs-activate law); edge policy unchanged
 		} else if (p_event->is_action("ui_use", true) && (select_mode == SELECT_MULTI || select_mode == SELECT_TOGGLE)) {
@@ -965,7 +965,7 @@ void ItemList::gui_input(const Ref<InputEvent> &p_event) {
 					play_theme_sound(items[current].disabled ? theme_cache.item_selected_disabled_sound : theme_cache.item_selected_sound);
 					emit_signal(SNAME("multi_selected"), current, false);
 				}
-				accept_event(); // the list owns Use in multi/toggle modes even when the current item declines: the answer is the consumption
+				p_event->consume(); // the list owns Use in multi/toggle modes even when the current item declines: the answer is the consumption
 			}
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: upstream ui_accept retires into the Use/Commit pair; edge policy unchanged
 		} else if (p_event->is_action("ui_use", true) || p_event->is_action("ui_commit", true)) {
@@ -975,7 +975,7 @@ void ItemList::gui_input(const Ref<InputEvent> &p_event) {
 			if (current >= 0 && current < items.size() && !items[current].disabled) {
 				play_theme_sound(items[current].disabled ? theme_cache.item_selected_disabled_sound : theme_cache.item_selected_sound);
 				emit_signal(SNAME("item_activated"), current);
-				accept_event(); // the list activated its current item: the answer is the consumption
+				p_event->consume(); // the list activated its current item: the answer is the consumption
 			}
 		} else {
 			Ref<InputEventKey> k = p_event;

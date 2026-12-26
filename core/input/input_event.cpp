@@ -180,6 +180,21 @@ bool InputEvent::is_echo() const {
 	return false;
 }
 
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input answer] #InputAnswer - BEGIN: the answer doors - an answer names its acceptor or the delivery names it; an answer with neither is a development error, stated, not a silent stamp. A copy hands its answer back to the source event by the propagation law at its offer site, so this stays the section's only write door
+void InputEvent::consume(Object *p_responder) {
+	const ObjectID answer = (p_responder != nullptr) ? p_responder->get_instance_id() : answer_offer;
+	ERR_FAIL_COND_MSG(answer.is_null(), "InputEvent::consume(): no principal passed and no live offer stamped - an answer must name the acceptor it answers for.");
+
+	if (answer_responder.is_null()) { // FIRST-WINS: the event keeps its first answer, whoever asks after
+		answer_responder = answer;
+	}
+}
+
+Object *InputEvent::get_responder() const {
+	return ObjectDB::get_instance(answer_responder);
+}
+// @KESH_CHANGE - END
+
 RequiredResult<InputEvent> InputEvent::xformed_by(const Transform2D &p_xform, const Vector2 &p_local_ofs) const {
 	return Ref<InputEvent>(const_cast<InputEvent *>(this));
 }
@@ -222,6 +237,13 @@ void InputEvent::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("is_action_type"), &InputEvent::is_action_type);
 
 	ClassDB::bind_method(D_METHOD("accumulate", "with_event"), &InputEvent::accumulate);
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input answer] #InputAnswer - BEGIN: the answer doors are script-visible - the acceptor answers the event it hears; a null principal means "me, the one you're asking"
+	ClassDB::bind_method(D_METHOD("consume", "responder"), &InputEvent::consume, DEFVAL((Object *)nullptr));
+	ClassDB::bind_method(D_METHOD("is_consumed"), &InputEvent::is_consumed);
+	ClassDB::bind_method(D_METHOD("get_responder"), &InputEvent::get_responder);
+	ClassDB::bind_method(D_METHOD("get_responder_id"), &InputEvent::get_responder_id);
+// @KESH_CHANGE - END
 
 	ClassDB::bind_method(D_METHOD("xformed_by", "xform", "local_ofs"), &InputEvent::xformed_by, DEFVAL(Vector2()));
 

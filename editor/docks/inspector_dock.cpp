@@ -728,18 +728,18 @@ void InspectorDock::shortcut_input(const Ref<InputEvent> &p_event) {
 	if (ED_IS_SHORTCUT("editor/open_search", p_event)) {
 		search->grab_focus();
 		search->select_all();
-		accept_event();
+		p_event->consume();
 		return;
 	}
 	// These items can be disabled if the menu is not yet prepared, so the events need to be handled separately.
 	if (ED_IS_SHORTCUT("property_editor/show_in_filesystem", p_event)) {
 		_menu_option(RESOURCE_SHOW_IN_FILESYSTEM);
-		accept_event();
+		p_event->consume();
 		return;
 	}
 	if (ED_IS_SHORTCUT("property_editor/paste_resource", p_event)) {
 		_menu_option(RESOURCE_EDIT_CLIPBOARD);
-		accept_event();
+		p_event->consume();
 		return;
 	}
 }

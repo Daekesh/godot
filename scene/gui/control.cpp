@@ -2635,15 +2635,15 @@ void Control::_call_gui_input(const Ref<InputEvent> &p_event) {
 	if (p_event->get_device() != InputEvent::DEVICE_ID_INTERNAL) {
 		emit_signal(SceneStringName(gui_input), p_event); // Signal should be first, so it's possible to override an event (and then accept it).
 	}
-	if (!is_inside_tree() || get_viewport()->is_input_handled()) {
-		return; // Input was handled, abort.
+	if (!is_inside_tree() || p_event->is_consumed()) {
+		return; // the event carries its own answer: whoever consumed it has ended this control's stages
 	}
 
 	if (p_event->get_device() != InputEvent::DEVICE_ID_INTERNAL) {
 		GDVIRTUAL_CALL(_gui_input, p_event);
 	}
-	if (!is_inside_tree() || get_viewport()->is_input_handled()) {
-		return; // Input was handled, abort.
+	if (!is_inside_tree() || p_event->is_consumed()) {
+		return; // the event carries its own answer
 	}
 	gui_input(p_event);
 }
@@ -2661,26 +2661,18 @@ bool Control::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
 }
 // @KESH_CHANGE - END
 
-void Control::accept_event() {
-	ERR_MAIN_THREAD_GUARD;
-	if (is_inside_tree()) {
-		get_viewport()->_gui_accept_event();
-	}
-}
+// CODE REMOVED: Control::accept_event - the parameterless ambient door retires with the cell; the acceptor answers the event it hears (InputEvent::consume).
 
-// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: scripted Use: the EMULATION stamp keeps the origin readable beside raw and routed events
+// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: scripted Use: the EMULATION stamp keeps the origin readable beside raw and routed events. The pulse rides fresh events, so it needs no ambient reset: each pulse carries its own empty Delivery Section, and this control is the named offer the answer defaults to
 void Control::use() {
 	ERR_MAIN_THREAD_GUARD;
-
-	if (Viewport *vp = get_viewport()) {
-		vp->reset_input_handled(); // the pulse is its own event: the door answers on fresh handling truth, not the last event's mark
-	}
 
 	Ref<InputEventAction> press;
 	press.instantiate();
 	press->set_action(KeshStandardAction::use());
 	press->set_device(InputEvent::DEVICE_ID_EMULATION);
 	press->set_pressed(true);
+	press->set_current_offer(get_instance_id());
 	_call_gui_input(press);
 
 	Ref<InputEventAction> release;
@@ -2688,6 +2680,7 @@ void Control::use() {
 	release->set_action(KeshStandardAction::use());
 	release->set_device(InputEvent::DEVICE_ID_EMULATION);
 	release->set_pressed(false);
+	release->set_current_offer(get_instance_id());
 	_call_gui_input(release); // the pair answers this control's own door only: no focus walk, no Use commit
 }
 // @KESH_CHANGE - END
@@ -5048,7 +5041,6 @@ bool Control::propagate_input(const Ref<InputEvent> &p_event)
 // @KESH_CHANGE - END
 
 void Control::_bind_methods() {
-	ClassDB::bind_method(D_METHOD("accept_event"), &Control::accept_event);
 	ClassDB::bind_method(D_METHOD("get_maximum_size"), &Control::get_maximum_size);
 	ClassDB::bind_method(D_METHOD("get_combined_maximum_size"), &Control::get_combined_maximum_size);
 	ClassDB::bind_method(D_METHOD("get_minimum_size"), &Control::get_minimum_size);

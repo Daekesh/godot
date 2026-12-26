@@ -750,7 +750,7 @@ public:
 	virtual bool on_event(const Ref<InputEventMouseButton> &p_event);
 	virtual bool on_motion(const Ref<InputEventMouseMotion> &p_motion);
 // @KESH_CHANGE - END
-	void accept_event();
+// CODE REMOVED: Control::accept_event - the parameterless ambient door retires with the cell; the acceptor answers the event it hears (InputEvent::consume).
 // @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: scripted Use: addresses this control's own door; focus and Use stay separate
 	void use();
 // @KESH_CHANGE - END

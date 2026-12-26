@@ -1066,7 +1066,7 @@ void DockShortcutHandler::shortcut_input(const Ref<InputEvent> &p_event) {
 			if (dock_container) {
 				dock_container->dock_focused(dock, was_visible);
 			}
-			get_viewport()->set_input_as_handled();
+			p_event->consume(get_viewport());
 			break;
 		}
 	}

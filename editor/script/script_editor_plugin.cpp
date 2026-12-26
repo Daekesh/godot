@@ -3313,11 +3313,11 @@ void DocumentEditorContainer::shortcut_input(const Ref<InputEvent> &p_event) {
 
 	if (ED_IS_SHORTCUT("script_editor/next_script", p_event)) {
 		document_list->goto_next_document();
-		accept_event();
+		p_event->consume();
 	}
 	if (ED_IS_SHORTCUT("script_editor/prev_script", p_event)) {
 		document_list->goto_next_document(true);
-		accept_event();
+		p_event->consume();
 	}
 
 	static const HashMap<String, int> shortcut_mappings = {
@@ -3335,7 +3335,7 @@ void DocumentEditorContainer::shortcut_input(const Ref<InputEvent> &p_event) {
 	for (const KeyValue<String, int> &E : shortcut_mappings) {
 		if (ED_IS_SHORTCUT(E.key, p_event)) {
 			_menu_option(E.value);
-			accept_event();
+			p_event->consume();
 			break;
 		}
 	}
@@ -3350,12 +3350,12 @@ void DocumentEditorContainer::shortcut_input(const Ref<InputEvent> &p_event) {
 #ifndef DISABLE_DEPRECATED
 		if (p_event->get_meta("_legacy_shortcut", false)) {
 			EditorContextMenuPluginManager::get_singleton()->invoke_callback(custom_callback, context_data["selected_resource"]);
-			accept_event();
+			p_event->consume();
 			return;
 		}
 #endif
 		EditorContextMenuPluginManager::get_singleton()->invoke_callback(custom_callback, context_data);
-		accept_event();
+		p_event->consume();
 	}
 }
 

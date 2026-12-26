@@ -945,17 +945,10 @@ void Viewport::_process_picking() {
 	}
 
 	while (physics_picking_events.size()) {
-		local_input_handled = false;
-		if (!handle_input_locally) {
-			Viewport *vp = this;
-			while (!Object::cast_to<Window>(vp) && vp->get_parent()) {
-				vp = vp->get_parent()->get_viewport();
-			}
-			vp->local_input_handled = false;
-		}
-
 		Ref<InputEvent> ev = physics_picking_events.front()->get();
 		physics_picking_events.pop_front();
+
+		ev->clear_delivery_section(); // the drain is a delivery head: the queue-capture answer ends where the picking walk begins, as the cell reset did
 
 		Vector2 pos;
 		bool is_mouse = false;
@@ -1040,7 +1033,7 @@ void Viewport::_process_picking() {
 					sorter.sort(res, rc);
 				}
 				for (int i = 0; i < rc; i++) {
-					if (is_input_handled()) {
+					if (ev->is_consumed()) {
 						break;
 					}
 					if (res[i].collider_id.is_valid()) {
@@ -1087,7 +1080,7 @@ void Viewport::_process_picking() {
 #endif // PHYSICS_2D_DISABLED
 
 #ifndef PHYSICS_3D_DISABLED
-		if (physics_object_picking_first_only && is_input_handled()) {
+		if (physics_object_picking_first_only && ev->is_consumed()) {
 			continue;
 		}
 
@@ -2624,12 +2617,6 @@ void Viewport::_gui_control_grab_focus(Control *p_control, bool p_hide_focus) {
 	}
 }
 
-void Viewport::_gui_accept_event() {
-	if (is_inside_tree()) {
-		set_input_as_handled();
-	}
-}
-
 void Viewport::_drop_mouse_focus() {
 	Control *c = gui.mouse_focus;
 	BitField<MouseButtonMask> mask = gui.mouse_focus_mask;
@@ -3164,24 +3151,17 @@ void Viewport::push_input(RequiredParam<InputEvent> p_event, bool p_local_coords
 		return;
 	}
 
-	local_input_handled = false;
-	if (!handle_input_locally) {
-		Viewport *vp = this;
-		while (true) {
-			if (Object::cast_to<Window>(vp) || !vp->get_parent()) {
-				break;
-			}
-			vp = vp->get_parent()->get_viewport();
-		}
-		vp->local_input_handled = false;
-	}
-
 	Ref<InputEvent> ev;
 	if (!p_local_coords) {
 		ev = _make_input_local(event);
 	} else {
 		ev = event;
 	}
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: input answer] #InputAnswer - BEGIN: the delivery head - the event enters this tower unanswered (a local-coords copy arrives wearing the source's section; the head shears it), and this push is the tower's last delivery, the one the handling door reads
+	ev->clear_delivery_section();
+	last_delivery_event = ev;
+// @KESH_CHANGE - END
 
 	Ref<InputEventMouse> me = ev;
 	if (me.is_valid()) {
@@ -3201,9 +3181,9 @@ void Viewport::push_input(RequiredParam<InputEvent> p_event, bool p_local_coords
 		if (Object::cast_to<Window>(this) == nullptr) {
 			event_count++;
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: a forwarded feed is the chain's hand-off generalized past the carrier widget - SubViewportContainer feeds its inner Viewport's tower directly (4.8 forwarding law), so a fed non-Window Viewport answers with the focus path's callee. It never opens a pass of its own.
-			if (routing_focus_path(ev)) {
-				set_input_as_handled();
-			}
+// @KESH_CHANGE [DIVERGENCE] [Feature: input answer] #InputAnswer - BEGIN: the fed feed answers through the event: the focus path's offers stamp their own acceptors, and a bare halt is the tower's own answer
+			routing_focus_path(ev);
+// @KESH_CHANGE - END
 // @KESH_CHANGE - END
 #if !defined(PHYSICS_2D_DISABLED) || !defined(PHYSICS_3D_DISABLED)
 // @KESH_CHANGE [IMPROVEMENT] [Feature: physics picking feed] #PhysicsPicking - BEGIN: the routed consume tail feeds picking what the lanes declined, as upstream's push tail did after the GUI
@@ -3213,11 +3193,9 @@ void Viewport::push_input(RequiredParam<InputEvent> p_event, bool p_local_coords
 			return;
 		}
 		if (!ev->is_pass_head_run()) {
-			if (Input::get_singleton()->dispatch_routing_pass(ev, get_window())) { // raw pushes are doors onto the central pass
-				set_input_as_handled();
-			}
-		} else if (get_instance_id() != ev->get_pass_carrier() && routing_focus_path(ev)) {
-			set_input_as_handled(); // the pass already ran: this Window was fed by another tower's chain, and its own focus path answers
+			Input::get_singleton()->dispatch_routing_pass(ev, get_window()); // raw pushes are doors onto the central pass; its answers ride the event
+		} else if (get_instance_id() != ev->get_pass_carrier()) {
+			routing_focus_path(ev); // the pass already ran: this Window was fed by another tower's chain, and its focus path stamps its own answer
 		}
 		event_count++;
 #if !defined(PHYSICS_2D_DISABLED) || !defined(PHYSICS_3D_DISABLED)
@@ -3229,7 +3207,7 @@ void Viewport::push_input(RequiredParam<InputEvent> p_event, bool p_local_coords
 	}
 // @KESH_CHANGE - END
 
-	if (!is_input_handled()) {
+	if (!ev->is_consumed()) {
 		ERR_FAIL_COND(!is_inside_tree());
 		get_tree()->_call_input_pause(input_group, SceneTree::CALL_INPUT_TYPE_INPUT, ev, this); //_input stays the raw door; the lanes below it were rip-removed (see CODE REMOVED)
 	}
@@ -3242,13 +3220,13 @@ void Viewport::push_input(RequiredParam<InputEvent> p_event, bool p_local_coords
 // @KESH_CHANGE [IMPROVEMENT] [Feature: physics picking feed] #PhysicsPicking - BEGIN: upstream's push-tail feed re-homed onto the routed consume tail: the captured refusal and the class set are upstream's
 #if !defined(PHYSICS_2D_DISABLED) || !defined(PHYSICS_3D_DISABLED)
 void Viewport::_feed_physics_picking(const Ref<InputEvent> &p_event) {
-	if (physics_object_picking && !is_input_handled()) {
+	if (physics_object_picking && !p_event->is_consumed()) {
 		if (Input::get_singleton()->get_mouse_mode() != Input::MouseMode::MOUSE_MODE_CAPTURED &&
 				(Object::cast_to<InputEventMouse>(*p_event) ||
 						Object::cast_to<InputEventScreenDrag>(*p_event) ||
 						Object::cast_to<InputEventScreenTouch>(*p_event))) {
 			physics_picking_events.push_back(p_event);
-			set_input_as_handled();
+			p_event->consume(this); // the queue captures the event until the frame-end drain: a tower-law answer, and the drain reopens the event as its own delivery
 		}
 	}
 }
@@ -3261,8 +3239,6 @@ void Viewport::push_unhandled_input(RequiredParam<InputEvent> p_event, bool p_lo
 	WARN_DEPRECATED_MSG(R"*(The "push_unhandled_input()" method is deprecated, use "push_input()" instead.)*");
 	ERR_FAIL_COND(!is_inside_tree());
 	EXTRACT_PARAM_OR_FAIL(event, p_event);
-
-	local_input_handled = false;
 
 	if (disable_input || disable_input_override || !_can_consume_input_events()) {
 		return;
@@ -3617,64 +3593,10 @@ void Viewport::gui_cancel_drag() {
 	}
 }
 
-void Viewport::set_input_as_handled() {
-	ERR_MAIN_THREAD_GUARD;
-	if (!handle_input_locally) {
-		ERR_FAIL_COND(!is_inside_tree());
-		Viewport *vp = this;
-		while (true) {
-			if (Object::cast_to<Window>(vp)) {
-				break;
-			}
-			if (!vp->get_parent()) {
-				break;
-			}
-			vp = vp->get_parent()->get_viewport();
-		}
-		if (vp != this) {
-			vp->set_input_as_handled();
-			return;
-		}
-	}
-
-	local_input_handled = true;
-}
-
+// @KESH_CHANGE [DIVERGENCE] [Feature: input answer] #InputAnswer - BEGIN: the handling door reads the Last-Delivery Pointer - the ambient cell, its climb and the reset door are retired: the answer lives on the event, and this door is the tower's eye onto it (the climb is gone because the answer travels with the event across towers, which the cell had to climb to imitate)
 bool Viewport::is_input_handled() const {
 	ERR_READ_THREAD_GUARD_V(false);
-	if (!handle_input_locally) {
-		ERR_FAIL_COND_V(!is_inside_tree(), false);
-		const Viewport *vp = this;
-		while (true) {
-			if (Object::cast_to<Window>(vp)) {
-				break;
-			}
-			if (!vp->get_parent()) {
-				break;
-			}
-			vp = vp->get_parent()->get_viewport();
-		}
-		if (vp != this) {
-			return vp->is_input_handled();
-		}
-	}
-	return local_input_handled;
-}
-
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the push head's reset, given to a door-called pulse: Control::use delivers without a push, and the last event's mark (a consumed chain, the picking feed) would abort its legs inside the door's own handled gate
-void Viewport::reset_input_handled() {
-	ERR_MAIN_THREAD_GUARD;
-	local_input_handled = false;
-	if (!handle_input_locally) {
-		Viewport *vp = this;
-		while (true) {
-			if (Object::cast_to<Window>(vp) || !vp->get_parent()) {
-				break;
-			}
-			vp = vp->get_parent()->get_viewport();
-		}
-		vp->local_input_handled = false;
-	}
+	return !last_delivery_event.is_null() && last_delivery_event->is_consumed();
 }
 // @KESH_CHANGE - END
 
@@ -3734,21 +3656,25 @@ bool Viewport::routing_focus_path(const Ref<InputEvent> &p_event) {
 // @KESH_CHANGE [DIVERGENCE] #ConsumerLedger - BEGIN: the hand-off is the Consumer verb: the walk asks the Control-side interface, so the widget-class cast is gone at the language level; plain Controls default false
 	if (Control *focus_owner = gui_get_focus_owner()) {
 		if (focus_owner->propagate_input(p_event)) {
+			if (!p_event->is_consumed()) {
+				p_event->consume(this); // the tower-law answer: a halt that closed the path without naming an acceptor (a boundary widget's refusal to leak) is answered by the tower that was asked
+			}
 			p_event->set_routing_player(nullptr);
 			return true; // the child chain consumed (or the widget's boundary gate closed): the halt propagates outward
 		}
 	}
 // @KESH_CHANGE - END
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: input answer] #InputAnswer - BEGIN: a lane halt without an acceptor's own stamp (the drag session's law, the standard-key laws) is answered by the tower whose lane halted; widgets and classes that answered already hold the answer and FIRST-WINS keeps theirs
 	if (ui_input_mode == UI_INPUT_MODE_ENABLED) {
-		if (_focus_path_mouse_lane(p_event)) {
-			return true;
-		}
-
-		if (_focus_path_action_leg(p_event)) {
+		if (_focus_path_mouse_lane(p_event) || _focus_path_action_leg(p_event)) {
+			if (!p_event->is_consumed()) {
+				p_event->consume(this);
+			}
 			return true;
 		}
 	}
+// @KESH_CHANGE - END
 
 	return false;
 }
@@ -3764,21 +3690,27 @@ bool Viewport::_gui_mouse_deliver(Control *p_candidate, const Ref<InputEvent> &p
 	Ref<InputEventMouse> local_mouse = local_ev;
 	local_mouse->set_global_position(p_mpos); // xformed_by leaves the global position to the caller
 
-	local_input_handled = false; // a script dispatch carries no pass-head reset
+// @KESH_CHANGE [DIVERGENCE] [Feature: input answer] #InputAnswer - BEGIN: the offer stamps the copy it hands the candidate - the candidate answers "me" on the copy it hears, and the answer propagates back onto the source event, which carries the cascade truth across the walk
+	local_ev->clear_delivery_section(); // the copy wears no borrowed answer
+	local_ev->set_current_offer(p_candidate->get_instance_id());
 	p_candidate->_call_gui_input(local_ev);
 
 	Ref<InputEventMouseButton> local_button = local_ev;
 	Ref<InputEventMouseMotion> local_motion = local_ev;
-	if (!is_input_handled() && (local_button.is_valid() ? p_candidate->on_event(local_button) : p_candidate->on_motion(local_motion))) {
-		_gui_accept_event(); // the widget's answer is the consumption
+	if (!local_ev->is_consumed() && (local_button.is_valid() ? p_candidate->on_event(local_button) : p_candidate->on_motion(local_motion))) {
+		local_ev->consume(p_candidate); // the widget's bool answer is the consumption
 	}
 
-	if (!is_input_handled()) {
+	if (!local_ev->is_consumed()) {
 		return false;
 	}
 
+	// Propagation law: the source wears the copy's answer, naming whoever the copy's responder is (the candidate stands in when that identity is already gone)
+	Object *who = local_ev->get_responder();
+	p_event->consume(who != nullptr ? who : p_candidate);
 	p_event->set_routing_player(nullptr);
 	return true; // consumed: the sweep never hears translated mouse
+// @KESH_CHANGE - END
 }
 
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: one wheel-button question for the whole pointer law - clicks notify and retire dwell, wheel turns move content and tell no one
@@ -3871,9 +3803,13 @@ bool Viewport::_mouse_lane_tower(const Ref<InputEvent> &p_event, const Point2 &p
 		if (tower_mouse.is_valid()) {
 			tower_mouse->set_global_position(xform_position_viewport_to_screen(p_mpos)); // xformed_by leaves the global position to the caller
 		}
-		local_input_handled = false; // a script dispatch carries no pass-head reset
+// @KESH_CHANGE [DIVERGENCE] [Feature: input answer] #InputAnswer - BEGIN: the class answers on the copy it is handed, naming this tower through the offer stamp; the copy's answer propagates back onto the source, which carries it to every reader above the lane
+		tower_event->clear_delivery_section(); // the copy wears no borrowed answer
+		tower_event->set_current_offer(get_instance_id()); // a bare answer at the class door names this tower
 		window->_input_from_window(tower_event);
-		if (local_input_handled) {
+		if (tower_event->is_consumed()) {
+			Object *who = tower_event->get_responder();
+			p_event->consume(who != nullptr ? who : (Object *) this);
 			if (button.is_valid() && !button->is_pressed()) {
 				const MouseButtonMask code = mouse_button_to_mask(button->get_button_index());
 				gui.mouse_focus_mask.clear_flag(code); // a stale flag would fake a held button past the class's answer
@@ -3883,6 +3819,7 @@ bool Viewport::_mouse_lane_tower(const Ref<InputEvent> &p_event, const Point2 &p
 			}
 			return true; // the class's answer is the consumption
 		}
+// @KESH_CHANGE - END
 	}
 // @KESH_CHANGE - END
 
@@ -4227,9 +4164,9 @@ bool Viewport::_action_leg_tower(const Ref<InputEvent> &p_event) {
 	Window *window = Object::cast_to<Window>(this);
 	const bool native_door_ran = p_event->is_from_device() && p_event->get_pass_carrier() == get_instance_id();
 	if (window != nullptr && heard && !native_door_ran) { // the class door speaks in Actions, and Actions need a heard seat
-		local_input_handled = false; // a script dispatch carries no pass-head reset
+		p_event->set_current_offer(get_instance_id()); // a bare answer at the class door names this tower
 		window->_input_from_window(p_event);
-		if (local_input_handled) {
+		if (p_event->is_consumed()) {
 			p_event->set_routing_player(nullptr);
 			return true; // the class's answer is the consumption
 		}
@@ -4262,9 +4199,9 @@ bool Viewport::_action_leg_tower(const Ref<InputEvent> &p_event) {
 	// are offered whatever the seat; anything else (pad, script Actions, touch) needs a heard device, so
 	// an unseated device can never trigger a button.
 	if (gui.key_focus != nullptr && gui.key_focus->is_visible_in_tree() && gui.key_focus->can_process() && (key.is_valid() || heard)) {
-		local_input_handled = false; // a script dispatch carries no pass-head reset
+		p_event->set_current_offer(gui.key_focus->get_instance_id()); // the focus owner is the one being asked
 		gui.key_focus->_call_gui_input(p_event);
-		if (is_input_handled()) {
+		if (p_event->is_consumed()) {
 			p_event->set_routing_player(nullptr);
 			return true; // sovereignty above Resolution: no sweep ran, so there is nothing to discard
 		}
@@ -5668,8 +5605,10 @@ void Viewport::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_positional_shadow_atlas_quadrant_subdiv", "quadrant", "subdiv"), &Viewport::set_positional_shadow_atlas_quadrant_subdiv);
 	ClassDB::bind_method(D_METHOD("get_positional_shadow_atlas_quadrant_subdiv", "quadrant"), &Viewport::get_positional_shadow_atlas_quadrant_subdiv);
 
-	ClassDB::bind_method(D_METHOD("set_input_as_handled"), &Viewport::set_input_as_handled);
+// @KESH_CHANGE [DIVERGENCE] [Feature: input answer] #InputAnswer - BEGIN: set_input_as_handled is retired with the ambient cell; the handling door answers from the Last-Delivery Pointer, and get_last_delivery_event hands scripts the event whose answer that is
 	ClassDB::bind_method(D_METHOD("is_input_handled"), &Viewport::is_input_handled);
+	ClassDB::bind_method(D_METHOD("get_last_delivery_event"), &Viewport::get_last_delivery_event);
+// @KESH_CHANGE - END
 
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: game-role routing surface bound for scripts (GameInputMode retired, the game-loop mute is the Player's)
 	BIND_ENUM_CONSTANT(UI_INPUT_MODE_DISABLED);

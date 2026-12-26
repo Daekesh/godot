@@ -158,12 +158,12 @@ void SplitContainerDragger::gui_input(const Ref<InputEvent> &p_event) {
 	if ((sc->vertical && p_event->is_action_pressed("ui_up", true)) || (!sc->vertical && !is_layout_rtl() && p_event->is_action_pressed("ui_left", true)) || (!sc->vertical && is_layout_rtl() && p_event->is_action_pressed("ui_right", true))) {
 		sc->set_split_offset(sc->get_split_offset(dragger_index) - (sc->vertical ? sc->get_size().height : sc->get_size().width) * 0.1, dragger_index);
 		sc->clamp_split_offset(dragger_index);
-		accept_event();
+		p_event->consume();
 		return;
 	} else if ((sc->vertical && p_event->is_action_pressed("ui_down", true)) || (!sc->vertical && !is_layout_rtl() && p_event->is_action_pressed("ui_right", true)) || (!sc->vertical && is_layout_rtl() && p_event->is_action_pressed("ui_left", true))) {
 		sc->set_split_offset(sc->get_split_offset(dragger_index) + (sc->vertical ? sc->get_size().height : sc->get_size().width) * 0.1, dragger_index);
 		sc->clamp_split_offset(dragger_index);
-		accept_event();
+		p_event->consume();
 		return;
 	}
 
@@ -185,7 +185,7 @@ void SplitContainerDragger::gui_input(const Ref<InputEvent> &p_event) {
 			} else {
 				stop_dragging();
 			}
-			accept_event();
+			p_event->consume();
 		}
 	}
 

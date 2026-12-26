@@ -321,7 +321,7 @@ void ScenePaint2DEditor::_gui_input_viewport(const Ref<InputEvent> &p_event) {
 				}
 				input_tool = INPUT_TOOL_PAINT;
 				_add_node_at_pos();
-				accept_event();
+				p_event->consume();
 			} else if (mb->get_button_index() == MouseButton::RIGHT) {
 				if (mb->is_double_click()) {
 					_set_picked_scene(nullptr);
@@ -329,7 +329,7 @@ void ScenePaint2DEditor::_gui_input_viewport(const Ref<InputEvent> &p_event) {
 				}
 				input_tool = INPUT_TOOL_ERASE;
 				_remove_node_at_pos();
-				accept_event();
+				p_event->consume();
 			}
 		} else if (mb->is_released()) {
 			if (mb->get_button_index() == MouseButton::LEFT || mb->get_button_index() == MouseButton::RIGHT) {
@@ -343,10 +343,10 @@ void ScenePaint2DEditor::_gui_input_viewport(const Ref<InputEvent> &p_event) {
 	if (mm.is_valid()) {
 		if (input_tool == INPUT_TOOL_PAINT) {
 			_add_node_at_pos();
-			accept_event();
+			p_event->consume();
 		} else if (input_tool == INPUT_TOOL_ERASE) {
 			_remove_node_at_pos();
-			accept_event();
+			p_event->consume();
 		}
 	}
 	_update_draw_overlay();

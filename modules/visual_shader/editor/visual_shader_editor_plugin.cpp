@@ -499,7 +499,7 @@ void VisualShaderGroupPortsDialog::shortcut_input(const Ref<InputEvent> &p_event
 
 	if (handled) {
 		_update_port_list(_get_selected_port());
-		set_input_as_handled();
+		p_event->consume(this);
 	}
 }
 

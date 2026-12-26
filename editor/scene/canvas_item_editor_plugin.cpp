@@ -329,12 +329,12 @@ void CanvasItemEditor::shortcut_input(const Ref<InputEvent> &p_ev) {
 #ifndef DISABLE_DEPRECATED
 				if (p_ev->get_meta("_legacy_shortcut", false)) {
 					EditorContextMenuPluginManager::get_singleton()->invoke_callback(custom_callback, context_data["hovered_nodes"]);
-					accept_event();
+					p_ev->consume();
 					return;
 				}
 #endif
 				EditorContextMenuPluginManager::get_singleton()->invoke_callback(custom_callback, context_data);
-				accept_event();
+				p_ev->consume();
 			}
 		}
 	}
@@ -1184,7 +1184,7 @@ void CanvasItemEditor::_gui_input_viewport(const Ref<InputEvent> &p_event) {
 	accepted = (_gui_input_zoom_or_pan(p_event, accepted) || accepted);
 
 	if (accepted) {
-		accept_event();
+		p_event->consume();
 	}
 
 	// Handles the mouse hovering

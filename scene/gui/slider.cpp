@@ -79,7 +79,7 @@ void Slider::gui_input(const Ref<InputEvent> &p_event) {
 			set_value(get_value() - (custom_step >= 0 ? custom_step : get_step()));
 		}
 
-		accept_event();
+		p_event->consume();
 	} else if (p_event->is_action_pressed("ui_right", true)) {
 		if (orientation != HORIZONTAL) {
 			return;
@@ -98,7 +98,7 @@ void Slider::gui_input(const Ref<InputEvent> &p_event) {
 			set_value(get_value() + (custom_step >= 0 ? custom_step : get_step()));
 		}
 
-		accept_event();
+		p_event->consume();
 	} else if (p_event->is_action_pressed("ui_up", true)) {
 		if (orientation != VERTICAL) {
 			return;
@@ -111,7 +111,7 @@ void Slider::gui_input(const Ref<InputEvent> &p_event) {
 		}
 		play_theme_sound(Math::is_equal_approx(get_value(), get_min()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
 		set_value(get_value() + (custom_step >= 0 ? custom_step : get_step()));
-		accept_event();
+		p_event->consume();
 	} else if (p_event->is_action_pressed("ui_down", true)) {
 		if (orientation != VERTICAL) {
 			return;
@@ -124,15 +124,15 @@ void Slider::gui_input(const Ref<InputEvent> &p_event) {
 		}
 		play_theme_sound(Math::is_equal_approx(get_value(), get_max()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
 		set_value(get_value() - (custom_step >= 0 ? custom_step : get_step()));
-		accept_event();
+		p_event->consume();
 	} else if (p_event->is_action("ui_home", true) && p_event->is_pressed()) {
 		play_theme_sound(Math::is_equal_approx(get_value(), get_min()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
 		set_value(get_min());
-		accept_event();
+		p_event->consume();
 	} else if (p_event->is_action("ui_end", true) && p_event->is_pressed()) {
 		play_theme_sound(Math::is_equal_approx(get_value(), get_max()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
 		set_value(get_max());
-		accept_event();
+		p_event->consume();
 	}
 }
 // @KESH_CHANGE - END

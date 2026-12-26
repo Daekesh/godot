@@ -164,7 +164,7 @@ void EventListenerLineEdit::gui_input(const Ref<InputEvent> &p_event) {
 			hold_next = OS::get_singleton()->get_ticks_msec();
 			hold_event = p_event;
 		}
-		accept_event();
+		p_event->consume();
 		return;
 	}
 	if (p_event->is_action_released(SNAME("ui_cancel"), true)) {
@@ -173,7 +173,7 @@ void EventListenerLineEdit::gui_input(const Ref<InputEvent> &p_event) {
 		hold_event = Ref<InputEvent>();
 	}
 
-	accept_event();
+	p_event->consume();
 	if (event_to_check.is_null() || !event_to_check->is_pressed() || event_to_check->is_echo() || event_to_check->is_match(event) || !_is_event_allowed(event_to_check)) {
 		return;
 	}

@@ -423,7 +423,7 @@ void TabBar::gui_input(const Ref<InputEvent> &p_event) {
 				set_process_internal(true);
 			}
 			if (is_layout_rtl() ? _select_previous_available(true) : _select_next_available(true)) {
-				accept_event();
+				p_event->consume();
 			}
 		} else if (p_event->is_action("ui_left", true)) {
 			grab_focus();
@@ -434,7 +434,7 @@ void TabBar::gui_input(const Ref<InputEvent> &p_event) {
 				set_process_internal(true);
 			}
 			if (is_layout_rtl() ? _select_next_available(true) : _select_previous_available(true)) {
-				accept_event();
+				p_event->consume();
 			}
 		}
 	}

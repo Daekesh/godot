@@ -3386,7 +3386,7 @@ void RichTextLabel::gui_input(const Ref<InputEvent> &p_event) {
 			}
 
 			if (handled) {
-				accept_event();
+				p_event->consume();
 			}
 		}
 	}

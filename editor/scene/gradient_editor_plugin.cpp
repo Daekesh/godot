@@ -251,7 +251,7 @@ void GradientEdit::gui_input(const Ref<InputEvent> &p_event) {
 		}
 		grabbing = GRAB_NONE;
 		hovered_index = -1;
-		accept_event();
+		p_event->consume();
 	}
 
 	Ref<InputEventMouseButton> mb = p_event;
@@ -280,7 +280,7 @@ void GradientEdit::gui_input(const Ref<InputEvent> &p_event) {
 				}
 			}
 			grabbing = GRAB_NONE;
-			accept_event();
+			p_event->consume();
 		}
 
 		// Select point.
@@ -292,12 +292,12 @@ void GradientEdit::gui_input(const Ref<InputEvent> &p_event) {
 				if (!mb->is_double_click()) {
 					_show_color_picker();
 				}
-				accept_event();
+				p_event->consume();
 				return;
 			} else if (mb->is_double_click()) {
 				set_selected_index(_get_point_at(adjusted_mb_x));
 				_show_color_picker();
-				accept_event();
+				p_event->consume();
 				return;
 			}
 
