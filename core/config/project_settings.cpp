@@ -1864,7 +1864,10 @@ ProjectSettings::ProjectSettings() {
 	GLOBAL_DEF("gui/timers/tooltip_delay_sec.editor_hint", 0.5);
 #endif
 
-	GLOBAL_DEF("gui/common/drag_threshold", 10);
+// @KESH_CHANGE [IMPROVEMENT] [Feature: drag verb] #DragVerb - BEGIN: mouse-era 10 px overshot a deliberate point; a still hold converts at 0.5 s
+	GLOBAL_DEF("gui/common/drag_threshold", 4);
+	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "gui/common/drag_time_threshold", PROPERTY_HINT_RANGE, "0,5,0.01,or_greater"), 0.5);
+// @KESH_CHANGE - END
 	GLOBAL_DEF_BASIC("gui/common/snap_controls_to_pixels", true);
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "gui/common/show_focus_state_on_pointer_event", PROPERTY_HINT_ENUM, "Never,Text Input Controls,Always"), 1);
 	GLOBAL_DEF_BASIC("gui/fonts/dynamic_fonts/use_oversampling", true);

@@ -879,6 +879,9 @@ public:
 	virtual AutoTranslateMode get_tooltip_auto_translate_mode_at(const Point2 &p_at) const override;
 
 	virtual bool can_drop_data(const Point2 &p_point, const Variant &p_data) const override;
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: a hold wherever a drag may start: touch scrolling is the only refusal
+	virtual bool can_drag(const Point2 &p_point) const override;
+// @KESH_CHANGE - END
 	virtual Variant get_drag_data(const Point2 &p_point) override;
 	TreeItem *get_item_at_position(const Point2 &p_pos) const;
 	int get_column_at_position(const Point2 &p_pos) const;

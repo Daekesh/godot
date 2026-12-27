@@ -30,6 +30,9 @@
 
 #include "scroll_bar.h"
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the session's outcome answers the fine-control hold's end door
+#include "core/input/input.h"
+// @KESH_CHANGE - END
 #include "core/object/callable_mp.h"
 #include "core/object/class_db.h"
 #include "scene/main/window.h"
@@ -242,7 +245,21 @@ bool ScrollBar::on_event(const Ref<InputEventMouseButton> &p_event) {
 }
 
 bool ScrollBar::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
-	if (drag.active) {
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the session owns held truth: a pointerless hold pairs itself on its first step
+	const bool session_owner = _is_drag_session_owner();
+	if (drag.active || session_owner) {
+		if (session_owner && !drag.active && p_motion->get_device() == InputEvent::DEVICE_ID_EMULATION) {
+			// The session's own authored step pairs the grabber: a real hover motion never does, whatever the session reads.
+			Ref<Texture2D> decr0 = theme_cache.decrement_icon;
+			Size2 decr_size0 = _fit_icon_size(decr0->get_size()).round();
+			drag.pos_at_click = (orientation == VERTICAL ? p_motion->get_position().y : p_motion->get_position().x)
+					- (orientation == VERTICAL ? decr_size0.height : decr_size0.width)
+					- theme_cache.scroll_style->get_margin(orientation == VERTICAL ? SIDE_TOP : SIDE_LEFT);
+			drag.value_at_click = get_as_ratio();
+			drag.active = true; // signal pairing only: the session above already answers who is held
+			play_theme_sound(theme_cache.drag_started_sound);
+		}
+// @KESH_CHANGE - END
 		double ofs = orientation == VERTICAL ? p_motion->get_position().y : p_motion->get_position().x;
 		Ref<Texture2D> decr = theme_cache.decrement_icon;
 		Size2 decr_size = _fit_icon_size(decr->get_size()).round();
@@ -300,12 +317,35 @@ void ScrollBar::cancel_hold() {
 		decr_active = false;
 		incr_active = false; // the hold dies silently: no drag-ended follows a canceled drag (BaseButton's cancel idiom)
 		queue_redraw();
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the session beside the flag retires here: a surviving grab would re-hold
+		if (get_viewport() != nullptr) {
+			get_viewport()->gui_kill_drag_gesture(this);
+		}
+// @KESH_CHANGE - END
 	}
+}
+// @KESH_CHANGE - END
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the bar answers Can-Drag: the grabber scrub is the drag, carried on every device
+bool ScrollBar::can_drag(const Point2 &p_point) const {
+	return true;
 }
 // @KESH_CHANGE - END
 
 void ScrollBar::_notification(int p_what) {
 	switch (p_what) {
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: a press-less hold ends with its session: ended rides success, cancel dies silent
+		case NOTIFICATION_DRAG_END: {
+			if (drag.active) {
+				if (Input::get_singleton()->get_drag_repository().is_last_successful()) {
+					play_theme_sound(theme_cache.drag_ended_sound);
+				}
+				drag.active = false;
+				queue_redraw();
+			}
+		} break;
+// @KESH_CHANGE - END
+
 		case NOTIFICATION_ACCESSIBILITY_UPDATE: {
 			RID ae = get_accessibility_element();
 			ERR_FAIL_COND(ae.is_null());

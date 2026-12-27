@@ -869,6 +869,9 @@ public:
 	virtual Size2 get_minimum_size() const override;
 	virtual bool is_text_field() const override;
 	virtual CursorShape get_cursor_shape(const Point2 &p_pos = Point2i()) const override;
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the door speaks before the payload: selection transfer offered wherever allowed
+	virtual bool can_drag(const Point2 &p_point) const override;
+// @KESH_CHANGE - END
 	virtual Variant get_drag_data(const Point2 &p_point) override;
 	virtual bool can_drop_data(const Point2 &p_point, const Variant &p_data) const override;
 	virtual void drop_data(const Point2 &p_point, const Variant &p_data) override;

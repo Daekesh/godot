@@ -432,6 +432,13 @@ private:
 // @KESH_CHANGE - END
 		Point2 drag_accum;
 		bool drag_attempted = false;
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: press anchor and hold clock: a still hold asks too; the re-ask budget rides here
+		Point2 drag_press_pos;
+		bool drag_reasked = false;
+		Ref<SceneTreeTimer> drag_hold_timer;
+		bool drag_hold_pointerless = false;
+		ObjectID drag_hold_player;
+// @KESH_CHANGE - END
 		// CODE REMOVED: drag_data, drag_preview_id, drag_description - the drag session repository on the Input singleton holds the payload, the preview identity and the description engine-wide.
 		Ref<SceneTreeTimer> tooltip_timer;
 		double tooltip_delay = 0.0;
@@ -442,7 +449,10 @@ private:
 		// CODE REMOVED: dragging, global_dragging, drag_successful - the drag session repository answers active, source tower and outcome engine-wide, and every tower's gui_* accessor delegates to it.
 		Control *target_control = nullptr; // Control that the mouse is over in the innermost nested Viewport. Only used in root-Viewport and SubViewports, that are not children of a SubViewportContainer.
 		bool embed_subwindows_hint = false;
-		int drag_threshold = 10;
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: four pixels and half a second, both per-Window overridable as before
+		int drag_threshold = 4;
+		double drag_time_threshold = 0.5;
+// @KESH_CHANGE - END
 
 		Window *subwindow_focused = nullptr;
 		Window *currently_dragged_subwindow = nullptr;
@@ -544,9 +554,21 @@ private:
 
 	// CODE REMOVED: _gui_force_drag_start and _gui_force_drag_cancel - begin is single-step on the session repository, so the probe-first dance and its rollback retire.
 	void _gui_force_drag(Control *p_base, const Variant &p_data, Control *p_control);
-// @KESH_CHANGE [IMPROVEMENT] [Feature: drag session] #InputDrag - BEGIN: the built-in drag gesture's threshold law and payload walk, re-homed on the mouse lane's pairing, and the session's held-motion answer (preview follow + drop-hover walk)
-	bool _drag_gesture_attempt(Control *p_candidate, const Point2 &p_mpos, const Vector2 &p_relative);
+// @KESH_CHANGE [IMPROVEMENT] [Feature: drag session] #InputDrag - BEGIN: the session's held-motion answer (preview follow + drop-hover walk), kept whole
 	void _session_motion_respond(const Point2 &p_mpos);
+// @KESH_CHANGE - END
+// CODE REMOVED: _drag_gesture_attempt - the payload-crossing gesture splits into the Can-Drag door's consent begin and the arm effects, so a bare grab can open before any payload exists.
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: motion, timer, edge and command all run the same law through these doors
+	void _drag_begin(Control *p_owner, const Point2 &p_origin, bool p_pointerless, ObjectID p_routing_player);
+	void _drag_consent_begin(Control *p_candidate, const Point2 &p_origin, bool p_pointerless, ObjectID p_routing_player);
+	void _drag_payload_ride(Control *p_from, const Point2 &p_origin);
+	void _drag_arm_effects(Control *p_base, Control *p_preview, const Point2 &p_at);
+	void _drag_retire_effects(bool p_successful);
+	void _drag_verb_close();
+	void _drag_hold_convert();
+	void _drag_hold_timer_start(bool p_pointerless, ObjectID p_routing_player);
+	void _drag_hold_timer_end();
+	bool _session_movement_answer(const Ref<InputEvent> &p_event);
 // @KESH_CHANGE - END
 	void _gui_set_drag_preview(Control *p_base, Control *p_control);
 	Control *_gui_get_drag_preview();
@@ -793,6 +815,10 @@ public:
 	bool gui_shortcut_use_focus_owner() const;
 
 	bool gui_is_dragging() const;
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the armed read and the hold-kill door a widget sounds when its hold dies
+	bool gui_is_drag_armed() const;
+	void gui_kill_drag_gesture(Control *p_owner); // consumes this pairing's gesture door and retires the owner's bare grab, so a dropped hold is not re-held by the next motion
+// @KESH_CHANGE - END
 	bool gui_is_drag_successful() const;
 	void gui_cancel_drag();
 	void gui_perform_drop_at(const Point2 &p_pos, Control *p_control = nullptr);
@@ -850,6 +876,10 @@ public:
 
 	void set_drag_threshold(int p_threshold);
 	int get_drag_threshold() const;
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the hold-convert time, per-Window like its distance sibling
+	void set_drag_time_threshold(double p_threshold);
+	double get_drag_time_threshold() const;
+// @KESH_CHANGE - END
 
 	Viewport *get_parent_viewport() const;
 	Window *get_base_window();

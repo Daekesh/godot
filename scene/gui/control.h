@@ -542,6 +542,9 @@ protected:
 	GDVIRTUAL1RC(String, _get_tooltip, Vector2)
 	GDVIRTUAL1RC(AutoTranslateMode, _get_tooltip_auto_translate_mode_at, Vector2)
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: scripts answer the Can-Drag door to join the begin law
+	GDVIRTUAL1RC(bool, _can_drag, Vector2)
+// @KESH_CHANGE - END
 	GDVIRTUAL1R(Variant, _get_drag_data, Vector2)
 	GDVIRTUAL2RC(bool, _can_drop_data, Vector2, Variant)
 	GDVIRTUAL2(_drop_data, Vector2, Variant)
@@ -776,13 +779,21 @@ public:
 	// Drag and drop handling.
 
 	virtual void set_drag_forwarding(const Callable &p_drag, const Callable &p_can_drop, const Callable &p_drop);
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the door beside forwarding asks forwarding's own owner
+	Control *get_drag_forwarding_owner() const; // nullptr when nothing is forwarded
+// @KESH_CHANGE - END
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: default NO: the door opens the session; get_drag_data only decides what rides
+	virtual bool can_drag(const Point2 &p_point) const;
+// @KESH_CHANGE - END
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: held-state read migrated: true while this control owns the live session
+	bool _is_drag_session_owner() const;
+// @KESH_CHANGE - END
 	virtual Variant get_drag_data(const Point2 &p_point);
 	virtual bool can_drop_data(const Point2 &p_point, const Variant &p_data) const;
 	virtual void drop_data(const Point2 &p_point, const Variant &p_data);
 	void set_drag_preview(Control *p_control);
 	void force_drag(const Variant &p_data, Control *p_control);
-	void accessibility_drag();
-	void accessibility_drop();
+// CODE REMOVED: Control::accessibility_drag/accessibility_drop - the keyboard gesture retires into the ui_drag/ui_drop verbs: dragging is dragging on every device.
 	bool is_drag_successful() const;
 
 	// Focus.

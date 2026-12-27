@@ -342,6 +342,9 @@ private:
 	virtual bool on_motion(const Ref<InputEventMouseMotion> &p_motion) override;
 	void cancel_hold() override;
 // @KESH_CHANGE - END
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the graph consents wherever a press lands; with no payload its grabs stay bare
+	virtual bool can_drag(const Point2 &p_point) const override;
+// @KESH_CHANGE - END
 	void _top_connection_layer_input(const Ref<InputEvent> &p_ev);
 
 	float _get_shader_line_width();

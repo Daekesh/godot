@@ -14,12 +14,14 @@ class Dictionary; // get_binding_dict's return: declared here, built in the sour
 // The built-in verb names the lanes commit. ui_use is the InputMap resident the widget doors already
 // answer (intents other than Use are neither InputMap residents nor Player-List
 // bindings). ui_drag is the drag verb: the built-in gesture law answers its edges engine-side, and a
-// Player whose binding table holds the name takes over the trigger. The names live once, beside the
+// Player whose binding table holds the name takes over the trigger. ui_drop is its release verb: a press
+// commands a drop at the live session's current target. The names live once, beside the
 // carrier that rides them, so no call site ever spells a literal. Cancellation is not a name: it
 // travels as the retirement's CANCELLED flag.
 namespace KeshStandardAction {
 inline const StringName &use() { return SNAME("ui_use"); }
 inline const StringName &drag() { return SNAME("ui_drag"); }
+inline const StringName &drop() { return SNAME("ui_drop"); }
 } // namespace KeshStandardAction
 
 // How a retirement ends the interaction it retires: no flags means the source let go and the

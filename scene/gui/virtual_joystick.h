@@ -93,6 +93,9 @@ public:
 	virtual bool on_motion(const Ref<InputEventMouseMotion> &p_motion) override;
 	virtual void cancel_hold() override;
 // @KESH_CHANGE - END
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the pad consents so a pointer gesture opens a session; its tail stays class law
+	virtual bool can_drag(const Point2 &p_point) const override;
+// @KESH_CHANGE - END
 	Vector2 get_joystick_position() const;
 
 	void set_joystick_mode(JoystickMode p_mode);

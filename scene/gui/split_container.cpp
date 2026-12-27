@@ -53,6 +53,12 @@ void SplitContainerMultiDragger::_notification(int p_what) {
 				split_container->show_grabber_icon(-1);
 			}
 		} break;
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the session's end closes the hold, catching ends the release leg never hears
+		case NOTIFICATION_DRAG_END: {
+			stop_dragging();
+		} break;
+// @KESH_CHANGE - END
 	}
 }
 
@@ -88,9 +94,11 @@ void SplitContainerMultiDragger::gui_input(const Ref<InputEvent> &p_event) {
 	Ref<InputEventMouseMotion> mm = p_event;
 
 	if (mm.is_valid()) {
-		if (!dragging) {
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: held truth rides the session beside the flag while this dragger owns it
+		if (!dragging && !_is_drag_session_owner()) {
 			return;
 		}
+// @KESH_CHANGE - END
 
 		Vector2i in_parent_pos = get_transform().xform(mm->get_position());
 		int new_drag_offset;
@@ -105,6 +113,18 @@ void SplitContainerMultiDragger::gui_input(const Ref<InputEvent> &p_event) {
 		split_container->emit_signal(SNAME("dragged"), split_container->get_split_offset(dragger_index));
 	}
 }
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: a held splitter scrub is a session: yes exactly where the press leg sets the hold
+bool SplitContainerMultiDragger::can_drag(const Point2 &p_point) const {
+	Node *area = get_parent();
+	SplitContainer *parent_sc = area != nullptr ? Object::cast_to<SplitContainer>(area->get_parent()) : nullptr;
+	if (parent_sc == nullptr || split_container == nullptr) {
+		return false;
+	}
+	return !parent_sc->collapsed && parent_sc->valid_children.size() >= 2u && parent_sc->dragging_enabled &&
+			!split_container->collapsed && split_container->valid_children.size() >= 2u && split_container->dragging_enabled;
+}
+// @KESH_CHANGE - END
 
 Control::CursorShape SplitContainerMultiDragger::get_cursor_shape(const Point2 &p_pos) const {
 	SplitContainer *parent_sc = Object::cast_to<SplitContainer>(get_parent()->get_parent());
@@ -192,9 +212,11 @@ void SplitContainerDragger::gui_input(const Ref<InputEvent> &p_event) {
 	Ref<InputEventMouseMotion> mm = p_event;
 
 	if (mm.is_valid()) {
-		if (!dragging) {
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: held truth rides the session beside the flag while this dragger owns it
+		if (!dragging && !_is_drag_session_owner()) {
 			return;
 		}
+// @KESH_CHANGE - END
 
 		Vector2i in_parent_pos = get_transform().xform(mm->get_position());
 		int new_drag_offset;
@@ -209,6 +231,13 @@ void SplitContainerDragger::gui_input(const Ref<InputEvent> &p_event) {
 		sc->emit_signal(SNAME("dragged"), sc->get_split_offset(dragger_index));
 	}
 }
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: a held splitter scrub is a session: yes exactly where the press leg sets the hold
+bool SplitContainerDragger::can_drag(const Point2 &p_point) const {
+	SplitContainer *sc = Object::cast_to<SplitContainer>(get_parent());
+	return sc != nullptr && !sc->collapsed && sc->valid_children.size() >= 2u && sc->dragging_enabled;
+}
+// @KESH_CHANGE - END
 
 Control::CursorShape SplitContainerDragger::get_cursor_shape(const Point2 &p_pos) const {
 	SplitContainer *sc = Object::cast_to<SplitContainer>(get_parent());
@@ -378,6 +407,12 @@ void SplitContainerDragger::_notification(int p_what) {
 				stop_dragging();
 			}
 		} break;
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the session's end closes the hold, catching ends the release leg never hears
+		case NOTIFICATION_DRAG_END: {
+			stop_dragging();
+		} break;
+// @KESH_CHANGE - END
 
 		case NOTIFICATION_DRAW: {
 			SplitContainer *sc = Object::cast_to<SplitContainer>(get_parent());

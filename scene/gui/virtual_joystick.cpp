@@ -144,6 +144,12 @@ void VirtualJoystick::cancel_hold() {
 }
 // @KESH_CHANGE - END
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the pad consents: a held pointer gesture is a session; its tail stays class law
+bool VirtualJoystick::can_drag(const Point2 &p_point) const {
+	return true;
+}
+// @KESH_CHANGE - END
+
 void VirtualJoystick::_notification(int p_what) {
 	switch (p_what) {
 		case NOTIFICATION_DRAW: {

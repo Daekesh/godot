@@ -2785,6 +2785,11 @@ bool TextEdit::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
 
 
 void TextEdit::cancel_hold() {
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the cancel retires the pairing's gesture: the editor's grab dies with its truth
+	if ((dragging_selection || dragging_minimap || selection_drag_attempt) && get_viewport() != nullptr) {
+		get_viewport()->gui_kill_drag_gesture(this);
+	}
+// @KESH_CHANGE - END
 	set_selection_mode(SelectionMode::SELECTION_MODE_NONE);
 	dragging_selection = false;
 	dragging_minimap = false;
@@ -4180,6 +4185,12 @@ Size2 TextEdit::get_minimum_size() const {
 bool TextEdit::is_text_field() const {
 	return true;
 }
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: a hold wherever selection transfer allows; selection drags arm at the re-ask
+bool TextEdit::can_drag(const Point2 &p_point) const {
+	return selecting_enabled && drag_and_drop_selection_enabled;
+}
+// @KESH_CHANGE - END
 
 Variant TextEdit::get_drag_data(const Point2 &p_point) {
 	Variant ret = Control::get_drag_data(p_point);

@@ -1245,9 +1245,14 @@
 		<member name="gui/common/default_scroll_deadzone" type="int" setter="" getter="" default="0">
 			Default value for [member ScrollContainer.scroll_deadzone], which will be used for all [ScrollContainer]s unless overridden.
 		</member>
-		<member name="gui/common/drag_threshold" type="int" setter="" getter="" default="10">
-			The minimum distance the mouse cursor must move while pressed before a drag operation begins in the default viewport. For custom viewports see [member Viewport.gui_drag_threshold].
+<!-- @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: a drag arms on four pixels; a still hold converts on the new time threshold -->
+		<member name="gui/common/drag_threshold" type="int" setter="" getter="" default="4">
+			The minimum distance the pointer must travel while a consenting press is held before the held payload becomes an active transfer (a drag). A drag session itself begins with the first motion of a press the control consents to, see [method Control._can_drag]. For custom viewports see [member Viewport.gui_drag_threshold].
 		</member>
+		<member name="gui/common/drag_time_threshold" type="float" setter="" getter="" default="0.5">
+			The time in seconds a press may be held (almost) still before it converts into a drag session on its own, without pointer travel, on any device. For custom viewports see [member Viewport.gui_drag_time_threshold].
+		</member>
+<!-- @KESH_CHANGE - END -->
 		<member name="gui/common/show_focus_state_on_pointer_event" type="int" setter="" getter="" default="1">
 			Determines whether a [Control] should visually indicate focus when that focus is gained using a mouse or touch input.
 			- [b]Never[/b] ([code]0[/code]) show the focused state for mouse/touch input.
@@ -1329,10 +1334,7 @@
 			Default [InputEventAction] to confirm a focused button, menu or list item, or validate input.
 			[b]Note:[/b] Default [code]ui_*[/code] actions cannot be removed as they are necessary for the internal logic of several [Control]s. The events assigned to the action can however be modified.
 		</member>
-		<member name="input/ui_accessibility_drag_and_drop" type="Dictionary" setter="" getter="">
-			Default [InputEventAction] to start or end a drag-and-drop operation without using mouse.
-			[b]Note:[/b] Default [code]ui_*[/code] actions cannot be removed as they are necessary for the internal logic of several [Control]s. The events assigned to the action can however be modified.
-		</member>
+<!-- CODE REMOVED: input/ui_accessibility_drag_and_drop - the action retires; the unbound ui_drag and ui_drop verbs are its successors. -->
 		<member name="input/ui_cancel" type="Dictionary" setter="" getter="">
 			Default [InputEventAction] to discard a modal or pending input.
 			[b]Note:[/b] Default [code]ui_*[/code] actions cannot be removed as they are necessary for the internal logic of several [Control]s. The events assigned to the action can however be modified.
@@ -1360,6 +1362,16 @@
 			Default [InputEventAction] to move down in the UI.
 			[b]Note:[/b] Default [code]ui_*[/code] actions cannot be removed as they are necessary for the internal logic of several [Control]s. The events assigned to the action can however be modified.
 		</member>
+<!-- @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the held-drag verbs: unbound built-ins whose lanes the engine drives -->
+		<member name="input/ui_drag" type="Dictionary" setter="" getter="">
+			Default [InputEventAction] to begin holding a drag on the focused control, without pointer travel.
+			[b]Note:[/b] Default [code]ui_*[/code] actions cannot be removed as they are necessary for the internal logic of several [Control]s. The events assigned to the action can however be modified.
+		</member>
+		<member name="input/ui_drop" type="Dictionary" setter="" getter="">
+			Default [InputEventAction] to end a held drag on the focused control: an active transfer drops on its hovered target, a held grab ends.
+			[b]Note:[/b] Default [code]ui_*[/code] actions cannot be removed as they are necessary for the internal logic of several [Control]s. The events assigned to the action can however be modified.
+		</member>
+<!-- @KESH_CHANGE - END -->
 		<member name="input/ui_end" type="Dictionary" setter="" getter="">
 			Default [InputEventAction] to go to the end position of a [Control] (e.g. last item in an [ItemList] or a [Tree]), matching the behavior of [constant KEY_END] on typical desktop UI systems.
 			[b]Note:[/b] Default [code]ui_*[/code] actions cannot be removed as they are necessary for the internal logic of several [Control]s. The events assigned to the action can however be modified.

@@ -404,6 +404,9 @@ static const _BuiltinActionDisplayName _builtin_action_display_names[] = {
 // @KESH_CHANGE [IMPROVEMENT] [Feature: drag session] #InputDrag - BEGIN: the drag verb joins the built-in ui_* family
 	{ "ui_drag",                                       TTRC("Drag") },
 // @KESH_CHANGE - END
+// @KESH_CHANGE [IMPROVEMENT] [Feature: drag verb] #DragVerb - BEGIN: the drop verb joins the family: the commanded release of a live session
+	{ "ui_drop",                                       TTRC("Drag: Drop") },
+// @KESH_CHANGE - END
 	{ "ui_text_completion_query",                      TTRC("Completion Query") },
 	{ "ui_text_newline",                               TTRC("New Line") },
 	{ "ui_text_newline_blank",                         TTRC("New Blank Line") },
@@ -452,7 +455,7 @@ static const _BuiltinActionDisplayName _builtin_action_display_names[] = {
 	{ "ui_swap_input_direction",                       TTRC("Swap Input Direction") },
 	{ "ui_unicode_start",                              TTRC("Start Unicode Character Input") },
 	{ "ui_colorpicker_delete_preset",                  TTRC("ColorPicker: Delete Preset") },
-	{ "ui_accessibility_drag_and_drop",                TTRC("Accessibility: Keyboard Drag and Drop") },
+// CODE REMOVED: ui_accessibility_drag_and_drop display row - the accessibility gesture retires into ui_drag/ui_drop: dragging is dragging on every device.
 	{ "ui_toggle_fullscreen",                          TTRC("Toggle Fullscreen") },
 	{ "",                                              ""}
 	/* clang-format on */
@@ -551,8 +554,7 @@ const HashMap<String, List<Ref<InputEvent>>> &InputMap::get_builtins() {
 	inputs.push_back(InputEventKey::create_reference(Key::END));
 	default_builtin_cache.insert("ui_end", inputs);
 
-	inputs = List<Ref<InputEvent>>();
-	default_builtin_cache.insert("ui_accessibility_drag_and_drop", inputs);
+// CODE REMOVED: ui_accessibility_drag_and_drop binding cache entry - retired with the action name; ui_drop carries the commanded drop.
 
 	// ///// UI basic Shortcuts /////
 
@@ -584,9 +586,13 @@ const HashMap<String, List<Ref<InputEvent>>> &InputMap::get_builtins() {
 	inputs.push_back(InputEventKey::create_reference(Key::Y | KeyModifierMask::CMD_OR_CTRL));
 	default_builtin_cache.insert("ui_redo", inputs);
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: drag session] #InputDrag - BEGIN: the drag verb ships with no physical binding - the gesture law drives it, and a Player or project may bind the name to own its trigger
+// @KESH_CHANGE [IMPROVEMENT] [Feature: drag verb] #DragVerb - BEGIN: the verb ships unbound: the gesture law drives it; any Player may bind it
 	inputs = List<Ref<InputEvent>>();
 	default_builtin_cache.insert("ui_drag", inputs);
+// @KESH_CHANGE - END
+// @KESH_CHANGE [IMPROVEMENT] [Feature: drag verb] #DragVerb - BEGIN: unbound like ui_drag: the lanes answer the verb, and any map may bind it
+	inputs = List<Ref<InputEvent>>();
+	default_builtin_cache.insert("ui_drop", inputs);
 // @KESH_CHANGE - END
 
 	// ///// UI Text Input Shortcuts /////

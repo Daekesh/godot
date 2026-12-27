@@ -45,6 +45,11 @@ STATIC_ASSERT_INCOMPLETE_TYPE(class, RenderingServer);
 // @KESH_CHANGE - END
 
 #include "core/input/input.h"
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: context list, its binding codec, and the action descriptions the arm announces
+#include "core/input/input_map.h"
+#include "core/input/kesh_action_list.h"
+#include "core/input/kesh_input_bindings.h"
+// @KESH_CHANGE - END
 #include "core/object/callable_mp.h"
 #include "core/object/class_db.h"
 #include "core/templates/pair.h"
@@ -2213,19 +2218,9 @@ void Viewport::_perform_drop(Control *p_control) {
 
 void Viewport::gui_perform_drop_at(const Point2 &p_pos, Control *p_control) {
 	// Without any arguments, simply cancel Drag and Drop.
-// @KESH_CHANGE [DIVERGENCE] [Feature: drag session] #InputDrag - BEGIN: one retire ends the engine-wide session (payload, preview, description, outcome) and DRAG_END walks the tree root, so every tower settles together
-	const bool successful = p_control && _gui_drop(p_control, p_pos, false);
-
-	Control *drag_preview = _gui_get_drag_preview();
-	if (drag_preview) {
-		memdelete(drag_preview);
-	}
-
-	gui.drag_mouse_over = nullptr;
-	Input::get_singleton()->get_drag_repository().retire(successful);
-	_propagate_drag_notification(_drag_notify_root(), NOTIFICATION_DRAG_END);
-	// Display the new cursor shape instantly.
-	update_mouse_cursor_state();
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: one retire ends the session; a scripted close of a bare grab retires unanswered
+	const bool successful = p_control && Input::get_singleton()->get_drag_repository().is_armed() && _gui_drop(p_control, p_pos, false);
+	_drag_retire_effects(successful);
 // @KESH_CHANGE - END
 }
 
@@ -2246,60 +2241,127 @@ void Viewport::gui_set_root_order_dirty() {
 void Viewport::_gui_force_drag(Control *p_base, const Variant &p_data, Control *p_control) {
 	ERR_FAIL_COND_MSG(p_data.get_type() == Variant::NIL, "Drag data must be a value.");
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: drag session] #InputDrag - BEGIN: the session opens on the engine-wide repository; begin over a live session retires the previous one CANCELLED - preview gone, DRAG_END, cursor restored - before the new one takes its place
-	KeshDragRepository &session = Input::get_singleton()->get_drag_repository();
-	if (session.is_active()) {
-		Control *stale_preview = _gui_get_drag_preview();
-		if (stale_preview) {
-			memdelete(stale_preview);
-		}
-		session.retire(false);
-		_propagate_drag_notification(_drag_notify_root(), NOTIFICATION_DRAG_END);
-		update_mouse_cursor_state();
-	}
-	session.begin(p_data, get_instance_id());
-// @KESH_CHANGE - END
-// @KESH_CHANGE [DIVERGENCE] #ConsumerLedger - BEGIN: drag-begin abandons the pairing, so it retires an unsettled Use CANCELLED first: the abandon used to drop the debt with the pairing, leaving the record armed for nobody
-	if (gui.mouse_focus != nullptr && _mouse_lane_use_held()) {
-		_mouse_lane_use_commit(gui.mouse_focus, Ref<InputEvent>(), false, true);
-	}
-// @KESH_CHANGE - END
-	gui.mouse_focus = nullptr;
-	gui.mouse_focus_mask.clear();
-
-	if (p_control) {
-		_gui_set_drag_preview(p_base, p_control);
-	}
-// @KESH_CHANGE [DIVERGENCE] [Feature: drag session] #InputDrag - BEGIN: DRAG_BEGIN walks the tree root, so every tower hears the one session open
-	_propagate_drag_notification(_drag_notify_root(), NOTIFICATION_DRAG_BEGIN);
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the commanded door bypasses Can-Drag and walks the gesture's path to the arm
+	_drag_begin(p_base, get_mouse_position(), false, ObjectID());
+	Input::get_singleton()->get_drag_repository().ride(p_data);
+	_drag_arm_effects(p_base, p_control, get_mouse_position());
 // @KESH_CHANGE - END
 }
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: drag session] #InputDrag - BEGIN: the built-in gesture, upstream's threshold law on the lane's pairing: held-left motion accumulates until it crosses the threshold, then the payload walk climbs the press-pairing candidate's chain (never a re-pick), and a payload opens the session. One walk per press, like upstream's drag_attempted
-bool Viewport::_drag_gesture_attempt(Control *p_candidate, const Point2 &p_mpos, const Vector2 &p_relative) {
-	if (Input::get_singleton()->get_drag_repository().is_active()) {
-		return false; // a live session, here or in another tower, owns the pointer: upstream's global-dragging gate
-	}
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the begin law's doors: consent, ride, one arm door, one end door, hold, movement
+namespace ViewportDragVerbPrivate {
+	constexpr real_t DRAG_STEP_PX = 8.0; // the synthetic motion one movement step carries at full strength
+	constexpr int DRAG_LIST_PRIORITY = 100; // above project lists: the session's movement bindings rule the movement names while it lives
 
-	gui.drag_accum += p_relative;
-	if (gui.drag_accum.length() <= gui.drag_threshold) {
-		return false;
-	}
-	gui.drag_attempted = true;
+	// The movement bindings a pointerless session lends its begin-time Player: the four ui_* movement names spoken
+	// by the d-pad and both sticks at a low deadzone, so a seated pad or stick steers a session the keyboard opened.
+	const Ref<KeshActionList> &drag_context_list() {
+		static Ref<KeshActionList> list;
+		if (list.is_valid()) {
+			return list;
+		}
+		list.instantiate();
 
+		struct MoveRow {
+			StringName name;
+			JoyButton pad_button;
+			JoyAxis left_axis;
+			JoyAxis right_axis;
+			real_t axis_value;
+			bool vertical;
+		};
+		const MoveRow rows[] = {
+			{ SNAME("ui_up"), JoyButton::DPAD_UP, JoyAxis::LEFT_Y, JoyAxis::RIGHT_Y, -1.0, true },
+			{ SNAME("ui_down"), JoyButton::DPAD_DOWN, JoyAxis::LEFT_Y, JoyAxis::RIGHT_Y, 1.0, true },
+			{ SNAME("ui_left"), JoyButton::DPAD_LEFT, JoyAxis::LEFT_X, JoyAxis::RIGHT_X, -1.0, false },
+			{ SNAME("ui_right"), JoyButton::DPAD_RIGHT, JoyAxis::LEFT_X, JoyAxis::RIGHT_X, 1.0, false },
+		};
+
+		for (const MoveRow &row : rows) {
+			Array bindings;
+
+			KeshBindingConfig pad;
+			pad.set_source(KeshInputSource{ KeshDeviceType::GAMEPAD, kesh_encode_source_code(KeshInputDeviceSet::BUTTON, static_cast<int64_t>(row.pad_button)) });
+			bindings.push_back(KeshInputBindings::config_to_dict(pad));
+
+			const Vector2 contribution = row.vertical ? Vector2(0.0, row.axis_value) : Vector2(row.axis_value, 0.0);
+			KeshBindingConfig stick;
+			KeshLogicalAxis axis;
+			axis.add_input(KeshInputSource{ KeshDeviceType::GAMEPAD, kesh_encode_source_code(KeshInputDeviceSet::AXIS, static_cast<int64_t>(row.left_axis)) }, contribution);
+			axis.add_input(KeshInputSource{ KeshDeviceType::GAMEPAD, kesh_encode_source_code(KeshInputDeviceSet::AXIS, static_cast<int64_t>(row.right_axis)) }, contribution);
+			stick.set_axis(axis);
+			KeshBindingSettings fine;
+			fine.deadzone = 0.1; // fine control: a pointerless grab scrubs with held strength, so the stick's play lives below the nav deadzone
+			stick.set_settings(fine);
+			bindings.push_back(KeshInputBindings::config_to_dict(stick));
+
+			list->add_entry(row.name, bindings);
+		}
+		return list;
+	}
+} // namespace ViewportDragVerbPrivate
+
+void Viewport::_drag_begin(Control *p_owner, const Point2 &p_origin, bool p_pointerless, ObjectID p_routing_player) {
 	KeshDragRepository &session = Input::get_singleton()->get_drag_repository();
-	const Point2 press_pos = p_mpos - gui.drag_accum; // where the press sat: current position minus the signed travel
+	if (session.is_active()) {
+		_drag_retire_effects(false); // one session, ever: the old interaction goes out CANCELLED with its scene effects intact
+	}
+	_drag_hold_timer_end(); // the begin moment is the timer's deadline: nothing converts after something began
+	session.begin(p_owner->get_instance_id(), p_origin, p_pointerless, get_instance_id(), p_routing_player);
 
-	Control *source = nullptr;
-	Variant data;
+	if (p_pointerless) {
+		// The session lends its movement bindings to the begin-time Player; the pass-head drain seats them.
+		KeshPlayer *player = ObjectDB::get_instance<KeshPlayer>(p_routing_player);
+		if (player != nullptr) {
+			player->add_action_list(ViewportDragVerbPrivate::drag_context_list(), ViewportDragVerbPrivate::DRAG_LIST_PRIORITY);
+		}
+	}
+}
+
+void Viewport::_drag_consent_begin(Control *p_candidate, const Point2 &p_origin, bool p_pointerless, ObjectID p_routing_player) {
+	// The Can-Drag door climbs the candidate chain on the payload walk's own rules: the first YES owns the session
+	// and is where the ride climbs from. A refusal everywhere leaves the press a plain press.
+	Control *consented = nullptr;
 	CanvasItem *ci = p_candidate;
 	while (ci) {
 		Control *control = Object::cast_to<Control>(ci);
 		if (control) {
-			data = control->get_drag_data(control->get_global_transform_with_canvas().affine_inverse().xform(press_pos));
-			if (data.get_type() != Variant::NIL) {
-				source = control;
+			if (control->can_drag(control->get_global_transform_with_canvas().affine_inverse().xform(p_origin))) {
+				consented = control;
 				break;
+			}
+			if (control->get_mouse_filter_with_override() == Control::MOUSE_FILTER_STOP) {
+				break;
+			}
+		}
+
+		if (ci->is_set_as_top_level()) {
+			break;
+		}
+
+		ci = ci->get_parent_item();
+	}
+
+	if (consented == nullptr) {
+		return; // the door closed everywhere: no session, no ride
+	}
+
+	_drag_begin(consented, p_origin, p_pointerless, p_routing_player);
+	_drag_payload_ride(consented, p_origin); // payload is the second leg: found payloads ride unarmed, and "no" is impossible after a yes
+}
+
+void Viewport::_drag_payload_ride(Control *p_from, const Point2 &p_origin) {
+	// Upstream's walk law, one climb per begin: the first non-NIL get_drag_data rides. The payload no longer decides
+	// the begin - carrying decides only whether the session can arm - and a bare grab is a real drag all the same.
+	KeshDragRepository &session = Input::get_singleton()->get_drag_repository();
+	CanvasItem *ci = p_from;
+	while (ci) {
+		Control *control = Object::cast_to<Control>(ci);
+		if (control) {
+			const Variant data = control->get_drag_data(control->get_global_transform_with_canvas().affine_inverse().xform(p_origin));
+			if (data.get_type() != Variant::NIL) {
+				session.ride(data);
+				return;
 			}
 
 			Control *drag_preview = _gui_get_drag_preview();
@@ -2320,14 +2382,243 @@ bool Viewport::_drag_gesture_attempt(Control *p_candidate, const Point2 &p_mpos,
 
 		ci = ci->get_parent_item();
 	}
+}
 
-	if (source == nullptr) {
-		return false; // no payload, no drag - upstream's law, and the press keeps its pairing
+void Viewport::_drag_arm_effects(Control *p_base, Control *p_preview, const Point2 &p_at) {
+	KeshDragRepository &session = Input::get_singleton()->get_drag_repository();
+	session.arm(); // the ride it was given enters transfer law; a session carrying nothing never reaches this door
+
+	_drag_hold_timer_end(); // an armed session needs no conversion: the timer's law was only pre-begin
+
+// @KESH_CHANGE [DIVERGENCE] #ConsumerLedger - BEGIN: drag-begin abandons the pairing, so it retires an unsettled Use CANCELLED first: the abandon used to drop the debt with the pairing, leaving the record armed for nobody
+	if (gui.mouse_focus != nullptr && _mouse_lane_use_held()) {
+		_mouse_lane_use_commit(gui.mouse_focus, Ref<InputEvent>(), false, true);
+	}
+// @KESH_CHANGE - END
+	gui.mouse_focus = nullptr;
+	gui.mouse_focus_mask.clear();
+
+	if (p_base != nullptr && p_preview != nullptr) {
+		_gui_set_drag_preview(p_base, p_preview);
 	}
 
-	_gui_force_drag(source, data, nullptr); // begin, the pairing abandon and DRAG_BEGIN all live on the door
-	return true;
+	// The grabbed announcement rides the arm whatever opened the session: the retired keyboard gesture spoke it at
+	// its own begin, and a scripted drag gaining it is the point of one arm door.
+	Window *announce_window = Object::cast_to<Window>(this);
+	if (announce_window == nullptr) {
+		announce_window = get_window(); // a per-Window live region: a tower outside a window speaks none
+	}
+	if (announce_window != nullptr) {
+		announce_window->accessibility_announcement(vformat(RTR("%s grabbed. Select target and use %s to drop, use %s to cancel."), session.get_description(), InputMap::get_singleton()->get_action_description("ui_drop"), InputMap::get_singleton()->get_action_description("ui_cancel")));
+	}
+
+	Control *owner = Object::cast_to<Control>(ObjectDB::get_instance(session.get_owner_id()));
+	if (owner != nullptr) {
+		owner->queue_accessibility_update(); // the grabbed word lands on the owner's element, as upstream queued it on the source
+	}
+
+	_propagate_drag_notification(_drag_notify_root(), NOTIFICATION_DRAG_BEGIN);
+	_session_motion_respond(p_at); // the arm answers as the session's first motion: a release-after-arm drop never sends a later one
 }
+
+void Viewport::_drag_retire_effects(bool p_successful) {
+	KeshDragRepository &session = Input::get_singleton()->get_drag_repository();
+	const bool was_armed = session.is_armed();
+	const bool was_pointerless = session.is_pointerless();
+	const ObjectID routing_player_id = session.get_routing_player_id();
+	Control *owner = Object::cast_to<Control>(ObjectDB::get_instance(session.get_owner_id()));
+	session.retire(p_successful);
+
+	if (was_pointerless) {
+		// The movement bindings leave the Player with the session that lent them; the pass-head drain clears the table.
+		KeshPlayer *player = ObjectDB::get_instance<KeshPlayer>(routing_player_id);
+		if (player != nullptr) {
+			player->remove_action_list(ViewportDragVerbPrivate::drag_context_list());
+		}
+	}
+
+	Control *drag_preview = _gui_get_drag_preview();
+	if (drag_preview) {
+		memdelete(drag_preview);
+	}
+
+	gui.drag_mouse_over = nullptr;
+	if (was_armed) {
+		_propagate_drag_notification(_drag_notify_root(), NOTIFICATION_DRAG_END); // watchers saw BEGIN at arm: END rides the same breadth
+	} else if (owner != nullptr) {
+		owner->notification(NOTIFICATION_DRAG_END); // a bare grab retires to its owner's eyes only: the rollback family has one read
+	}
+	update_mouse_cursor_state(); // Display the new cursor shape instantly.
+}
+
+void Viewport::_drag_hold_timer_start(bool p_pointerless, ObjectID p_routing_player) {
+	_drag_hold_timer_end(); // one pairing's patience: a fresh press replaces the old clock rather than extending it
+	if (gui.drag_time_threshold <= 0.0 || Input::get_singleton()->get_drag_repository().is_active()) {
+		return;
+	}
+	gui.drag_hold_pointerless = p_pointerless;
+	gui.drag_hold_player = p_routing_player;
+	gui.drag_hold_timer = get_tree()->create_timer(gui.drag_time_threshold);
+	if (gui.drag_hold_timer.is_valid()) {
+		gui.drag_hold_timer->set_ignore_time_scale(true); // the hold is wall-clock patience, like the tooltip dwell beside it
+		gui.drag_hold_timer->connect("timeout", callable_mp(this, &Viewport::_drag_hold_convert));
+	}
+}
+
+void Viewport::_drag_hold_timer_end() {
+	if (gui.drag_hold_timer.is_valid()) {
+		gui.drag_hold_timer->release_connections(); // the pending conversion dies with the pairing that armed it
+		gui.drag_hold_timer = Ref<SceneTreeTimer>();
+	}
+}
+
+void Viewport::_drag_hold_convert() {
+	gui.drag_hold_timer = Ref<SceneTreeTimer>(); // one-shot: the field goes with the timeout whatever the verdict
+	if (Input::get_singleton()->get_drag_repository().is_active()) {
+		return; // the patience belonged to a press that has already begun something
+	}
+
+	Control *candidate = nullptr;
+	Point2 origin;
+	if (!gui.drag_hold_pointerless && gui.mouse_focus != nullptr) {
+		candidate = gui.mouse_focus;
+		origin = gui.drag_press_pos;
+	} else if (gui.drag_hold_pointerless && gui.key_focus != nullptr && gui.key_focus->is_visible_in_tree() && gui.key_focus->can_process()) {
+		candidate = gui.key_focus;
+		origin = candidate->get_global_transform_with_canvas().xform(candidate->get_size() * 0.5); // the focused widget's centre, in canvas coordinates
+	}
+
+	if (candidate == nullptr) {
+		return; // the pairing died unremarked: the release doors normally end the timer before this fires
+	}
+
+	_drag_consent_begin(candidate, origin, gui.drag_hold_pointerless, gui.drag_hold_player);
+	KeshDragRepository &session = Input::get_singleton()->get_drag_repository();
+	if (session.is_active() && !session.is_armed() && session.get_payload().get_type() != Variant::NIL) {
+		_drag_arm_effects(nullptr, nullptr, origin); // a converted hold with payload rides straight into transfer law: zero travel is the timer's whole point
+	}
+}
+
+bool Viewport::_session_movement_answer(const Ref<InputEvent> &p_event) {
+	KeshDragRepository &session = Input::get_singleton()->get_drag_repository();
+	if (!session.is_active()) {
+		return false;
+	}
+
+	// The movement question mirrors the nav law's shape below: sticks answer at the crossing edge, recorded on the
+	// nav ledger so a slow return re-arms it (nav never hears an answered event), discrete devices at exact match with echo.
+	struct SideAsk {
+		StringName name;
+		Side side;
+	};
+	static const SideAsk asks[] = {
+		{ SNAME("ui_up"), SIDE_TOP },
+		{ SNAME("ui_left"), SIDE_LEFT },
+		{ SNAME("ui_right"), SIDE_RIGHT },
+		{ SNAME("ui_down"), SIDE_BOTTOM },
+	};
+
+	const Ref<InputEventJoypadMotion> stick = p_event;
+	Control *owner = Object::cast_to<Control>(ObjectDB::get_instance(session.get_owner_id()));
+	Control *from = session.is_armed() ? gui.key_focus : owner;
+	if (from == nullptr) {
+		return false; // a leg with nothing to move: the usual laws retire it meanwhile, and nav walks on
+	}
+
+	bool answered = false;
+	for (const SideAsk &ask : asks) {
+		bool fired = false;
+		real_t step = 0.0;
+		if (stick.is_valid() && p_event->is_pressed()) {
+			const real_t strength = p_event->get_action_strength(ask.name);
+			HashMap<StringName, real_t>::ConstIterator E = gui.motion_nav_strength.find(ask.name);
+			const real_t previous = E ? E->value : 0.0;
+			if (session.is_armed()) {
+				fired = strength > 0.0 && previous <= 0.0; // the drop target moves one neighbour per crossing, as the nav law
+				step = 1.0;
+			} else {
+				fired = strength > 0.0; // a grab scrubs with the held strength: the stick's play is the fine control
+				step = strength;
+			}
+		} else if (!stick.is_valid() && p_event->is_action_pressed(ask.name, true, true)) {
+			fired = true; // the discrete repeat is the step: a held key keeps scrubbing
+			step = 1.0;
+		}
+
+		if (!fired) {
+			continue;
+		}
+		answered = true;
+
+		if (session.is_armed()) {
+			Control *next = from->_get_focus_neighbor(ask.side);
+			if (next != nullptr) {
+				play_theme_sound(next->get_theme_sound(SNAME("focus_sound")));
+				next->grab_focus();
+			}
+		} else {
+			Ref<InputEventMouseMotion> step_motion;
+			step_motion.instantiate();
+			step_motion->set_device(InputEvent::DEVICE_ID_EMULATION); // the step is engine-made: no device owns it
+			const Vector2 direction = Vector2(
+					ask.side == SIDE_LEFT ? -1.0 : (ask.side == SIDE_RIGHT ? 1.0 : 0.0),
+					ask.side == SIDE_TOP ? -1.0 : (ask.side == SIDE_BOTTOM ? 1.0 : 0.0));
+			step_motion->set_relative(direction * ViewportDragVerbPrivate::DRAG_STEP_PX * step);
+			const Point2 step_pos = session.get_synthetic_pos(); // the synthetic pointer walks: position-delta arithmetic reads the steps as travel
+			step_motion->set_position(step_pos);
+			step_motion->set_global_position(step_pos);
+			// The arithmetic stays the widget's own: the owner reads the step exactly as a pointer move speaks it.
+			_gui_mouse_deliver(owner, step_motion, step_pos);
+			session.advance_synthetic(direction * ViewportDragVerbPrivate::DRAG_STEP_PX * step);
+		}
+	}
+
+	if (answered && stick.is_valid()) {
+		// The answered stick frame lands on the nav ledger: skipping it would leave every edge crossed, and nav would
+		// re-fire the still-held stick the moment the session retires.
+		static const StringName nav_ledger[] = {
+			SNAME("ui_focus_next"), SNAME("ui_focus_prev"),
+			SNAME("ui_up"), SNAME("ui_left"), SNAME("ui_right"), SNAME("ui_down"),
+		};
+		for (const StringName &ledger_name : nav_ledger) {
+			gui.motion_nav_strength[ledger_name] = p_event->get_action_strength(ledger_name);
+		}
+	}
+
+	if (answered) {
+		p_event->consume(from);
+	}
+	return answered;
+}
+
+void Viewport::_drag_verb_close() {
+	KeshDragRepository &session = Input::get_singleton()->get_drag_repository();
+	if (!session.is_armed()) {
+		_drag_retire_effects(true); // a bare grab has no payload to deliver: an explicit verb end reads as a completed release
+		return;
+	}
+
+	Control *target = nullptr;
+	Point2 drop_pos;
+	if (!session.is_pointerless() && gui.drag_mouse_over != nullptr) {
+		target = gui.drag_mouse_over;
+		drop_pos = target->get_local_mouse_position();
+	} else if (gui.key_focus != nullptr) {
+		target = gui.key_focus;
+		drop_pos = Vector2(Math::INF, Math::INF); // the focus owner answers the infinite probe, the retired keyboard gesture's law
+	}
+
+	if (target == nullptr) {
+		_drag_retire_effects(false); // nothing to address: the commanded end reads as a release
+		return;
+	}
+
+	gui_perform_drop_at(drop_pos, target);
+	target->queue_accessibility_update(); // the can-be-dropped word retires with the drop, as the old gesture re-queued it
+}
+// @KESH_CHANGE - END
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: drag session] #InputDrag - BEGIN: the built-in gesture, upstream's threshold law on the lane's pairing: held-left motion accumulates until it crosses the threshold, then the payload walk climbs the press-pairing candidate's chain (never a re-pick), and a payload opens the session. One walk per press, like upstream's drag_attempted
 
 // @KESH_CHANGE [IMPROVEMENT] [Feature: drag session] #InputDrag - BEGIN: the session's answer to held motion - the preview follows the raw position and the drop-hover walk re-reads the section root's hover truth into the drag hover and the cursor: CAN_DROP while can_drop keeps answering, FORBIDDEN once it stops. It runs on every motion the session branch answers and on the motion that opened the session, because upstream's drag law re-evaluated the drop hover in the same event the payload opened
 void Viewport::_session_motion_respond(const Point2 &p_mpos) {
@@ -3579,6 +3870,26 @@ bool Viewport::gui_is_dragging() const {
 // @KESH_CHANGE - END
 }
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the armed read for transfer doors; the broad read stays every project's question
+bool Viewport::gui_is_drag_armed() const {
+	ERR_READ_THREAD_GUARD_V(false);
+	return Input::get_singleton()->get_drag_repository().is_armed();
+}
+// @KESH_CHANGE - END
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: a dead hold consumes the pairing's gesture door, or the next motion re-holds
+void Viewport::gui_kill_drag_gesture(Control *p_owner) {
+	ERR_MAIN_THREAD_GUARD;
+	gui.drag_attempted = true; // asked and answered: no motion asks again until the next press anchor resets it
+	KeshDragRepository &session = Input::get_singleton()->get_drag_repository();
+	const bool owns_bare_grab = p_owner != nullptr && session.is_active() && !session.is_armed() &&
+			session.get_owner_id() == p_owner->get_instance_id();
+	if (owns_bare_grab) {
+		_drag_retire_effects(false); // the grab dies with the hold, silently: an unheld widget must not stay the session's owner
+	}
+}
+// @KESH_CHANGE - END
+
 bool Viewport::gui_is_drag_successful() const {
 	ERR_READ_THREAD_GUARD_V(false);
 // @KESH_CHANGE [DIVERGENCE] [Feature: drag session] #InputDrag - BEGIN: the outcome lives on the engine-wide session
@@ -3825,8 +4136,8 @@ bool Viewport::_mouse_lane_tower(const Ref<InputEvent> &p_event, const Point2 &p
 
 // @KESH_CHANGE [IMPROVEMENT] [Feature: drag session] #InputDrag - BEGIN: a live session owns the pointer wherever the tower that processes it points - the preview follows the raw position, and the drop-hover walk re-reads the section root's hover truth into the drag hover and the cursor: CAN_DROP while can_drop keeps answering, FORBIDDEN once it stops (upstream's motion drag block: the session is engine-wide, the pointer's tower runs the law, and the section root's target is the cross-tower truth). Buttons keep living: a press may re-pair and drop (the alternate-drop click) and a release drops the hovered target, both law-ed on their own branches
 	KeshDragRepository &session = Input::get_singleton()->get_drag_repository();
-	const bool session_live = session.is_active();
-	if (session_live) {
+	const bool transfer_live = session.is_armed(); // the claim is armed transfer law alone: a bare grab lets the capture stream run and its owner reads the session
+	if (transfer_live) {
 		const Ref<InputEventMouseMotion> session_motion = p_event;
 		if (session_motion.is_valid()) {
 			_session_motion_respond(p_mpos);
@@ -3843,9 +4154,13 @@ bool Viewport::_mouse_lane_tower(const Ref<InputEvent> &p_event, const Point2 &p
 		const MouseButtonMask code = mouse_button_to_mask(button->get_button_index());
 
 		if (button->is_pressed()) {
-// @KESH_CHANGE [IMPROVEMENT] [Feature: drag session] #InputDrag - BEGIN: a right press during a session cancels it - the drop attempt finds no addressee, the press is fully consumed and pairs nothing (upstream's cancel-click)
-			if (session_live && button->get_button_index() == MouseButton::RIGHT) {
-				_perform_drop();
+// @KESH_CHANGE [IMPROVEMENT] [Feature: drag session] #InputDrag #DragVerb - BEGIN: a right press during a session cancels it - an armed transfer's drop attempt finds no addressee, a bare grab just ends, and the press is fully consumed and pairs nothing (upstream's cancel-click)
+			if (session.is_active() && button->get_button_index() == MouseButton::RIGHT) {
+				if (transfer_live) {
+					_perform_drop();
+				} else {
+					_drag_retire_effects(false);
+				}
 				return true;
 			}
 // @KESH_CHANGE - END
@@ -3872,13 +4187,25 @@ bool Viewport::_mouse_lane_tower(const Ref<InputEvent> &p_event, const Point2 &p
 						_gui_focus_owner_climb(press_anchor); // the click attempts focus before the walk asks
 						gui.drag_accum = Vector2();
 						gui.drag_attempted = false; // reset for the DnD slice, which will consume these
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the pairing's re-ask budget resets with its anchor
+						gui.drag_reasked = false;
+// @KESH_CHANGE - END
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the pairing records its anchor and starts the hold clock for a still hold
+						gui.drag_press_pos = p_mpos;
+						_drag_hold_timer_start(false, ObjectID());
+// @KESH_CHANGE - END
 					}
 				}
 			}
 		} else {
-// @KESH_CHANGE [IMPROVEMENT] [Feature: drag session] #InputDrag - BEGIN: the left release closes a live session with a drop on the hovered target, upstream's release law ahead of the flag clear (wheel turns never index LEFT, so scrolls cannot drop)
-			if (session_live && button->get_button_index() == MouseButton::LEFT) {
-				_perform_drop(gui.drag_mouse_over);
+// @KESH_CHANGE [IMPROVEMENT] [Feature: drag session] #InputDrag #DragVerb - BEGIN: the left release closes a live session - an armed transfer drops on the hovered target (upstream's release law ahead of the flag clear, and wheel turns never index LEFT so scrolls cannot drop); a bare grab whose pairing died on the way ends unanswered, since a release with no holder can pop no answer
+			if (button->get_button_index() == MouseButton::LEFT && session.is_active()) {
+				_drag_hold_timer_end(); // the patience clock dies with its pairing whatever the session's shape
+				if (transfer_live) {
+					_perform_drop(gui.drag_mouse_over);
+				} else if (gui.mouse_focus == nullptr) {
+					_drag_retire_effects(false);
+				}
 			}
 // @KESH_CHANGE - END
 			gui.mouse_focus_mask.clear_flag(code); // must come before the holder check: a release always retires its flag
@@ -3907,18 +4234,47 @@ bool Viewport::_mouse_lane_tower(const Ref<InputEvent> &p_event, const Point2 &p
 			}
 // @KESH_CHANGE - END
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: a bare grab retires with the release's verdict: the owner heard this release
+			if (button->get_button_index() == MouseButton::LEFT && session.is_active() && !session.is_armed()) {
+				_drag_retire_effects(consumed);
+			}
+// @KESH_CHANGE - END
+
 			return consumed;
 		}
 	} else if (gui.mouse_focus != nullptr) {
 		// The capture stream: paired motion is addressed to the holder - who-hears was decided at
 		// press, not per event. Hover truth and the dwell run beside this, untouched.
 		Control *holder = gui.mouse_focus;
-// @KESH_CHANGE [IMPROVEMENT] [Feature: drag session] #InputDrag - BEGIN: the built-in gesture speaks before the holder hears - upstream ran the drag law ahead of delivery, and a holder that consumes motion (a selection drag) must not outvote the gesture
+// @KESH_CHANGE [IMPROVEMENT] [Feature: drag session] #InputDrag #DragVerb - BEGIN: the built-in gesture speaks before the holder hears - upstream ran the drag law ahead of delivery, and a holder that consumes motion (a selection drag) must not outvote the gesture. The door is asked once per pairing at the press anchor; travel past the threshold arms what the door's ride carried
 		const Ref<InputEventMouseMotion> mm = p_event;
-		const bool held_left = mm.is_valid() && mm->get_button_mask().has_flag(MouseButtonMask::LEFT);
-		if (held_left && !gui.drag_attempted && _drag_gesture_attempt(holder, p_mpos, mm->get_relative())) {
-			_session_motion_respond(p_mpos); // the starting motion answers as the session's first (upstream's drag law re-evaluated the drop hover in the same event the payload opened, and a release-after-begin drop - TabBar's rearrange - never sends a later motion)
-			return true;
+// @KESH_CHANGE [IMPROVEMENT] [Feature: drag verb] #DragVerb - BEGIN: held truth is the pairing, not the mask: a LEFT pairing speaks on bare motion
+		const bool held_left = mm.is_valid() &&
+				(mm->get_button_mask().has_flag(MouseButtonMask::LEFT) || gui.mouse_focus_mask.has_flag(MouseButtonMask::LEFT));
+// @KESH_CHANGE - END
+		if (held_left) {
+			gui.drag_accum += mm->get_relative();
+			const bool session_was_live = session.is_active();
+			if (!session_was_live && !gui.drag_attempted) {
+				gui.drag_attempted = true; // asked once per pairing: a refusal keeps every later motion a plain capture-stream move
+				_drag_consent_begin(holder, p_mpos - gui.drag_accum, false, ObjectID());
+			}
+			if (session.is_active() && !session.is_pointerless() && !session.is_armed() && gui.drag_accum.length() > gui.drag_threshold) {
+				// Begin and arm share one event when the consenting motion already carries the crossing. The re-ask is
+				// NOT spent on the begin's own event - nothing was heard between two asks at one point - so it waits
+				// for a later motion: the motion a selection drag needs before its payload exists.
+				if (session_was_live && session.get_payload().get_type() == Variant::NIL && !gui.drag_reasked) {
+					gui.drag_reasked = true;
+					Control *reasked = Object::cast_to<Control>(ObjectDB::get_instance(session.get_owner_id()));
+					if (reasked != nullptr) {
+						_drag_payload_ride(reasked, p_mpos - gui.drag_accum);
+					}
+				}
+				if (session.get_payload().get_type() != Variant::NIL) {
+					_drag_arm_effects(nullptr, nullptr, p_mpos); // travel crosses under the owner's feet: the ride enters transfer law
+					return true; // a release-after-arm drop (TabBar's rearrange) never sends a later motion, so the arm answered this one
+				}
+			}
 		}
 // @KESH_CHANGE - END
 
@@ -3971,8 +4327,8 @@ bool Viewport::_mouse_lane_tower(const Ref<InputEvent> &p_event, const Point2 &p
 // @KESH_CHANGE - END
 	}
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: drag session] #InputDrag - BEGIN: the alternate drop - a left press during a session resolves it onto the just-paired control (cancel where nothing paired), upstream's force_drag click-drop; the click itself already ran and keeps its pairing
-	if (session_live && button.is_valid() && button->is_pressed() && button->get_button_index() == MouseButton::LEFT) {
+// @KESH_CHANGE [IMPROVEMENT] [Feature: drag session] #InputDrag #DragVerb - BEGIN: the alternate drop - a left press during an armed transfer resolves it onto the just-paired control (cancel where nothing paired), upstream's force_drag click-drop; the click itself already ran and keeps its pairing. A bare grab keeps its pairing to its release instead
+	if (transfer_live && button.is_valid() && button->is_pressed() && button->get_button_index() == MouseButton::LEFT) {
 		_perform_drop(gui.mouse_focus);
 		return true;
 	}
@@ -4188,6 +4544,71 @@ bool Viewport::_action_leg_tower(const Ref<InputEvent> &p_event) {
 	}
 // @KESH_CHANGE - END
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the verbs answer above the focus door, where widgets never hear the session
+	if ((key.is_valid() || heard) && p_event->is_action_pressed(KeshStandardAction::drag())) {
+		Control *candidate = gui.mouse_focus;
+		bool pointerless = false;
+		ObjectID routing_player;
+		Point2 origin;
+		if (candidate != nullptr) {
+			origin = gui.drag_press_pos; // a pointer-origin edge takes the live pairing: the press sits at the gesture's anchor
+		} else if (gui.key_focus != nullptr && gui.key_focus->is_visible_in_tree() && gui.key_focus->can_process()) {
+			candidate = gui.key_focus;
+			pointerless = true;
+			origin = candidate->get_global_transform_with_canvas().xform(candidate->get_size() * 0.5); // the focused widget's centre, in canvas coordinates
+			const Ref<KeshPlayer> seat = p_event->get_routing_player();
+			routing_player = seat.is_valid() ? seat->get_instance_id() : ObjectID(); // empty when no Player speaks this event: the movement gate then never matches, as for a pointer drag
+		}
+
+		if (candidate != nullptr) {
+			_drag_consent_begin(candidate, origin, pointerless, routing_player);
+			if (session.is_active()) {
+				if (!session.is_armed() && session.get_payload().get_type() != Variant::NIL) {
+					_drag_arm_effects(nullptr, nullptr, origin); // a consenting edge needs no threshold: the answer is the intent
+				}
+				p_event->set_routing_player(nullptr);
+				return true; // a session is live now: the press that opened or replaced it belongs to the session
+			}
+			// the door closed everywhere: the edge is inert and the event walks on to the widget
+		}
+	} else if ((key.is_valid() || heard) && p_event->is_action_released(KeshStandardAction::drag())) {
+		if (drag_live_here) {
+			_drag_verb_close(); // the verb's release drops at the session's current target; a bare grab closes as a release
+			p_event->set_routing_player(nullptr);
+			return true;
+		}
+	} else if ((key.is_valid() || heard) && drag_live_here && p_event->is_action_pressed(KeshStandardAction::drop())) {
+		_drag_verb_close(); // ui_drop commands the same close the release commands: one target law for both
+		p_event->set_routing_player(nullptr);
+		return true;
+	}
+
+	// Keyboard hold conversion: a Use press with no pointer pairing starts the same patience clock for the focus
+	// owner; a tapped Use ends it unheard, because the release door below never reaches a drag.
+	if ((key.is_valid() || heard) && p_event->is_action_pressed(KeshStandardAction::use()) && !p_event->is_echo()) {
+		if (gui.mouse_focus == nullptr && gui.key_focus != nullptr && !session.is_active() && !gui.drag_hold_timer.is_valid()) {
+			const Ref<KeshPlayer> seat = p_event->get_routing_player();
+			_drag_hold_timer_start(true, seat.is_valid() ? seat->get_instance_id() : ObjectID());
+		}
+	} else if ((key.is_valid() || heard) && p_event->is_action_released(KeshStandardAction::use())) {
+		if (gui.mouse_focus == nullptr) {
+			_drag_hold_timer_end(); // the patience dies with the release: a tapped Use is a Use, not a drag
+		}
+	}
+
+	// The session's movement answer: the pointerless session, or the Player the session was seated on, owns the
+	// movement names while it lives - a grab scrubs its owner with synthetic motion, a transfer walks its target
+	// along the focus chain. The nav law below never hears these events.
+	if ((key.is_valid() || heard) && drag_live_here) {
+		const Ref<KeshPlayer> move_player = p_event->get_routing_player();
+		const bool movement_is_the_session_s = session.is_pointerless() || (move_player.is_valid() && session.get_routing_player_id() == move_player->get_instance_id());
+		if (movement_is_the_session_s && _session_movement_answer(p_event)) {
+			p_event->set_routing_player(nullptr);
+			return true;
+		}
+	}
+// @KESH_CHANGE - END
+
 	// CODE REMOVED: tooltip Escape-cancel - a passive overlay never blocks an Action (tooltips see nothing at all for keys); the tooltip retires on clicks by its own reaction, and the popup's class door carries the hide-then-stop law.
 
 	// Focus hygiene: a hidden focus owner releases the seat before anyone is asked.
@@ -4252,14 +4673,7 @@ bool Viewport::_action_leg_tower(const Ref<InputEvent> &p_event) {
 				show_focus = true;
 			}
 
-			if (strength(SNAME("ui_accessibility_drag_and_drop")) > 0.0 && was_below(SNAME("ui_accessibility_drag_and_drop"))) {
-				if (gui_is_dragging()) {
-					from->accessibility_drop();
-				} else {
-					from->accessibility_drag();
-				}
-			}
-
+			// CODE REMOVED: the ui_accessibility_drag_and_drop stick leg - the keyboard gesture retires into the ui_drag/ui_drop verbs, answered by the verb family above the focus door.
 			if (strength(SNAME("ui_up")) > 0.0 && was_below(SNAME("ui_up"))) {
 				next = from->_get_focus_neighbor(SIDE_TOP);
 				show_focus = true;
@@ -4283,7 +4697,7 @@ bool Viewport::_action_leg_tower(const Ref<InputEvent> &p_event) {
 
 		// Record every heard stick frame, sub-deadzone included: a slow return must re-arm the edge.
 		const StringName nav_actions[] = {
-			SNAME("ui_focus_next"), SNAME("ui_focus_prev"), SNAME("ui_accessibility_drag_and_drop"),
+			SNAME("ui_focus_next"), SNAME("ui_focus_prev"),
 			SNAME("ui_up"), SNAME("ui_left"), SNAME("ui_right"), SNAME("ui_down"),
 		};
 
@@ -4303,14 +4717,7 @@ bool Viewport::_action_leg_tower(const Ref<InputEvent> &p_event) {
 			show_focus = true;
 		}
 
-		if (p_event->is_action_pressed(SNAME("ui_accessibility_drag_and_drop"), true, true)) {
-			if (gui_is_dragging()) {
-				from->accessibility_drop();
-			} else {
-				from->accessibility_drag();
-			}
-		}
-
+		// CODE REMOVED: the ui_accessibility_drag_and_drop exact-match leg - the verb family above the focus door answers ui_drag and ui_drop for every device now.
 		if (p_event->is_action_pressed(SNAME("ui_up"), true, true)) {
 			next = from->_get_focus_neighbor(SIDE_TOP);
 			show_focus = true;
@@ -4683,6 +5090,18 @@ int Viewport::get_drag_threshold() const {
 	ERR_READ_THREAD_GUARD_V(10);
 	return gui.drag_threshold;
 }
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the hold-convert time, per-Window like its distance sibling
+void Viewport::set_drag_time_threshold(double p_threshold) {
+	ERR_MAIN_THREAD_GUARD
+	gui.drag_time_threshold = p_threshold;
+}
+
+double Viewport::get_drag_time_threshold() const {
+	ERR_READ_THREAD_GUARD_V(0.5);
+	return gui.drag_time_threshold;
+}
+// @KESH_CHANGE - END
 
 void Viewport::subwindow_set_popup_safe_rect(Window *p_window, const Rect2i &p_rect) {
 	int index = _sub_window_find(p_window);
@@ -5634,6 +6053,10 @@ void Viewport::_bind_methods() {
 
 	ClassDB::bind_method(D_METHOD("set_drag_threshold", "threshold"), &Viewport::set_drag_threshold);
 	ClassDB::bind_method(D_METHOD("get_drag_threshold"), &Viewport::get_drag_threshold);
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the hold-convert time joins the per-Window pair
+	ClassDB::bind_method(D_METHOD("set_drag_time_threshold", "threshold"), &Viewport::set_drag_time_threshold);
+	ClassDB::bind_method(D_METHOD("get_drag_time_threshold"), &Viewport::get_drag_time_threshold);
+// @KESH_CHANGE - END
 
 	ClassDB::bind_method(D_METHOD("set_canvas_cull_mask", "mask"), &Viewport::set_canvas_cull_mask);
 	ClassDB::bind_method(D_METHOD("get_canvas_cull_mask"), &Viewport::get_canvas_cull_mask);
@@ -5765,6 +6188,9 @@ void Viewport::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "gui_snap_controls_to_pixels"), "set_snap_controls_to_pixels", "is_snap_controls_to_pixels_enabled");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "gui_embed_subwindows"), "set_embedding_subwindows", "is_embedding_subwindows");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "gui_drag_threshold"), "set_drag_threshold", "get_drag_threshold");
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the hold-convert time, exposed beside the distance it converts with
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "gui_drag_time_threshold"), "set_drag_time_threshold", "get_drag_time_threshold");
+// @KESH_CHANGE - END
 	ADD_GROUP("SDF", "sdf_");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "sdf_oversize", PROPERTY_HINT_ENUM, "100%,120%,150%,200%"), "set_sdf_oversize", "get_sdf_oversize");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "sdf_scale", PROPERTY_HINT_ENUM, "100%,50%,25%"), "set_sdf_scale", "get_sdf_scale");

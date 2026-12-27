@@ -2304,6 +2304,12 @@ bool GraphEdit::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
 }
 
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the graph consents wherever a press lands; with no payload its grabs stay bare
+bool GraphEdit::can_drag(const Point2 &p_point) const {
+	return true;
+}
+// @KESH_CHANGE - END
+
 void GraphEdit::cancel_hold() {
 	if (dragging) {
 		for (int i = get_child_count() - 1; i >= 0; i--) {

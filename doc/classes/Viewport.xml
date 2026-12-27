@@ -200,8 +200,10 @@
 		<method name="gui_is_dragging" qualifiers="const">
 			<return type="bool" />
 			<description>
-				Returns [code]true[/code] if a drag operation is currently ongoing and where the drop action could happen in this viewport.
-				Alternative to [constant Node.NOTIFICATION_DRAG_BEGIN] and [constant Node.NOTIFICATION_DRAG_END] when you prefer polling the value.
+<!-- @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the broad read answers grabs too; notifications bracket the transfer phase -->
+				Returns [code]true[/code] if a drag session is currently live in this viewport - either a consenting press being held (a grab) or an active data transfer where the drop action could happen.
+				[b]Note:[/b] [constant Node.NOTIFICATION_DRAG_BEGIN] arrives when the session enters its transfer phase (the payload rode and the pointer traveled past [member Viewport.gui_drag_threshold]), while [constant Node.NOTIFICATION_DRAG_END] arrives when the session retires in any phase. A grab that never carried a payload lives without a begin notification.
+<!-- @KESH_CHANGE - END -->
 			</description>
 		</method>
 		<method name="gui_release_focus">
@@ -359,9 +361,14 @@
 		<member name="gui_disable_input" type="bool" setter="set_disable_input" getter="is_input_disabled" default="false">
 			If [code]true[/code], the viewport will not receive input events.
 		</member>
-		<member name="gui_drag_threshold" type="int" setter="set_drag_threshold" getter="get_drag_threshold" default="10">
-			The minimum distance the mouse cursor must move while pressed before a drag operation begins.
+<!-- @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: a drag arms on four pixels; a still hold converts on the new time threshold -->
+		<member name="gui_drag_threshold" type="int" setter="set_drag_threshold" getter="get_drag_threshold" default="4">
+			The minimum distance the pointer must travel while a consenting press is held before the held payload becomes an active transfer (a drag). A drag session itself begins with the first motion of a press the control consents to, see [method Control._can_drag].
 		</member>
+		<member name="gui_drag_time_threshold" type="float" setter="set_drag_time_threshold" getter="get_drag_time_threshold" default="0.5">
+			The time in seconds a press may be held (almost) still before it converts into a drag session on its own, without pointer travel, on any device.
+		</member>
+<!-- @KESH_CHANGE - END -->
 		<member name="gui_embed_subwindows" type="bool" setter="set_embedding_subwindows" getter="is_embedding_subwindows" default="false">
 			If [code]true[/code], sub-windows (popups and dialogs) will be embedded inside application window as control-like nodes. If [code]false[/code], they will appear as separate windows handled by the operating system.
 		</member>

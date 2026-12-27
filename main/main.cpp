@@ -4758,6 +4758,11 @@ int Main::start() {
 			int drag_threshold = GLOBAL_GET("gui/common/drag_threshold");
 			sml->get_root()->set_drag_threshold(drag_threshold);
 
+// @KESH_CHANGE [IMPROVEMENT] [Feature: drag verb] #DragVerb - BEGIN: the hold-convert time rides the same boot propagation as its distance sibling
+			double drag_time_threshold = GLOBAL_GET("gui/common/drag_time_threshold");
+			sml->get_root()->set_drag_time_threshold(drag_time_threshold);
+// @KESH_CHANGE - END
+
 			bool font_oversampling = GLOBAL_GET("gui/fonts/dynamic_fonts/use_oversampling");
 			sml->get_root()->set_use_oversampling(font_oversampling);
 

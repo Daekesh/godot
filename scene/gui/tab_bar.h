@@ -250,6 +250,9 @@ protected:
 	void _notification(int p_what);
 	static void _bind_methods();
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the door mirrors rearrange eligibility: a disabled bar never speaks gesture
+	bool can_drag(const Point2 &p_point) const override;
+// @KESH_CHANGE - END
 	Variant get_drag_data(const Point2 &p_point) override;
 	bool can_drop_data(const Point2 &p_point, const Variant &p_data) const override;
 	void drop_data(const Point2 &p_point, const Variant &p_data) override;

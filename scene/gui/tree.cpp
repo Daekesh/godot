@@ -4220,6 +4220,11 @@ bool Tree::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
 
 
 void Tree::cancel_hold() {
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the cancel retires the pairing's gesture: the move-grab dies with its truth
+	if (dragging_within_self && get_viewport() != nullptr) {
+		get_viewport()->gui_kill_drag_gesture(this);
+	}
+// @KESH_CHANGE - END
 	if (range_drag_enabled) {
 		range_drag_enabled = false;
 		Input::get_singleton()->set_mouse_mode(Input::MouseMode::MOUSE_MODE_VISIBLE);
@@ -7301,6 +7306,12 @@ bool Tree::can_drop_data(const Point2 &p_point, const Variant &p_data) const {
 
 	return Control::can_drop_data(p_point, p_data);
 }
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: answers with the payload door's refusals: touch scrolling holds no drag
+bool Tree::can_drag(const Point2 &p_point) const {
+	return !drag_touching;
+}
+// @KESH_CHANGE - END
 
 Variant Tree::get_drag_data(const Point2 &p_point) {
 	if (drag_touching) {

@@ -959,6 +959,9 @@ public:
 	VScrollBar *get_v_scroll_bar() { return vscroll; }
 
 	virtual CursorShape get_cursor_shape(const Point2 &p_pos) const override;
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: speaks before the payload: selection transfer offered wherever the label allows
+	virtual bool can_drag(const Point2 &p_point) const override;
+// @KESH_CHANGE - END
 	virtual Variant get_drag_data(const Point2 &p_point) override;
 
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the label answers raw mouse through the responders; its selection hold answers the exclusive-arrival cancel

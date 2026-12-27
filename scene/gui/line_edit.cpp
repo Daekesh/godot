@@ -696,6 +696,11 @@ void LineEdit::cancel_hold() {
 		deselect(); // a canceled creation selects nothing, as a release outside the field would
 	}
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the cancel retires the pairing's gesture: this field's grab dies with its flag
+	if ((selection.creating || selection.drag_attempt) && get_viewport() != nullptr) {
+		get_viewport()->gui_kill_drag_gesture(this);
+	}
+// @KESH_CHANGE - END
 	selection.creating = false;
 	selection.double_click = false;
 	selection.drag_attempt = false;
@@ -1146,6 +1151,12 @@ void LineEdit::set_horizontal_alignment(HorizontalAlignment p_alignment) {
 HorizontalAlignment LineEdit::get_horizontal_alignment() const {
 	return alignment;
 }
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: a hold wherever a selection can form; a selection drag arms at the re-ask
+bool LineEdit::can_drag(const Point2 &p_point) const {
+	return selecting_enabled;
+}
+// @KESH_CHANGE - END
 
 Variant LineEdit::get_drag_data(const Point2 &p_point) {
 	Variant ret = Control::get_drag_data(p_point);

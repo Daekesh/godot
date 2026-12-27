@@ -15,8 +15,9 @@ TEST_FORCE_LINK(test_kesh_drag_session)
 namespace TestKeshDragSession {
 
 // The drag-session law on the routed lanes: the engine-wide repository holds the one session,
-// the threshold opens it from the press pairing, the doors answer held motion and buttons,
-// and every ending is one retire (payload, preview, outcome, DRAG_END from the tree root).
+// the Can-Drag door begins it from the press pairing (payload is the second leg), the threshold
+// arms what the ride carried, the doors answer held motion and buttons, and every ending is one
+// retire (payload, preview, outcome, DRAG_END from the tree root).
 
 class DragSource : public Control {
 	GDCLASS(DragSource, Control);
@@ -24,8 +25,13 @@ class DragSource : public Control {
 public:
 	int begin_count = 0;
 	int end_count = 0;
+	bool offer_consent = true;
 	bool offer_payload = true;
 	const StringName payload = SNAME("Kesh Drag Data");
+
+	bool can_drag(const Point2 &p_point) const override {
+		return offer_consent;
+	}
 
 	Variant get_drag_data(const Point2 &p_point) override {
 		last_drag_point = p_point;
@@ -148,7 +154,8 @@ struct SessionFixture {
 	}
 
 	bool cross_threshold() {
-		// One jump whose relative clears the default threshold: the accumulator crosses and the walk runs.
+		// One jump whose relative clears the threshold: the first motion asks the consent door (which rides
+		// the payload), the crossing arms it. Begin and arm can share one event.
 		Input::get_singleton()->parse_input_event(mouse_motion(source_pos + Vector2(20, 0), Vector2(20, 0), MouseButtonMask::LEFT));
 		MessageQueue::get_singleton()->flush();
 		return root->gui_is_dragging(); // the parse path speaks no answer: the session truth is the verdict
@@ -165,7 +172,7 @@ struct SessionFixture {
 	}
 };
 
-TEST_CASE("[Kesh][SceneTree][DragSession] held motion past the threshold opens the one session from the press pairing") {
+TEST_CASE("[Kesh][SceneTree][DragSession] the consenting pairing begins, and the threshold arms the payload") {
 	SessionFixture fx;
 
 	fx.press();
@@ -176,9 +183,10 @@ TEST_CASE("[Kesh][SceneTree][DragSession] held motion past the threshold opens t
 	KeshDragRepository &session = Input::get_singleton()->get_drag_repository();
 	CHECK(fx.root->gui_is_dragging());
 	CHECK(session.is_active());
+	CHECK(session.is_armed());
 	CHECK(StringName(session.get_payload()) == fx.source->payload);
 	CHECK(session.get_source_tower_id() == fx.root->get_instance_id());
-	CHECK(fx.source->begin_count == 1);
+	CHECK(fx.source->begin_count == 1); // the begin notification rides the arm, not the consent
 	CHECK(fx.source->end_count == 0);
 	CHECK(fx.root->gui_is_drag_successful() == false);
 
@@ -186,16 +194,28 @@ TEST_CASE("[Kesh][SceneTree][DragSession] held motion past the threshold opens t
 	CHECK_FALSE(fx.root->gui_is_dragging());
 }
 
-TEST_CASE("[Kesh][SceneTree][DragSession] a press with no payload never opens a session and keeps its pairing") {
+TEST_CASE("[Kesh][SceneTree][DragSession] a consenting press with no payload is held as a bare grab") {
 	SessionFixture fx;
 	fx.source->offer_payload = false;
 
 	fx.press();
-	CHECK_FALSE(fx.cross_threshold());
-	CHECK_FALSE(fx.root->gui_is_dragging());
-	CHECK(fx.source->begin_count == 0);
+	CHECK(fx.cross_threshold()); // the consent begins even though the payload found nothing
+	KeshDragRepository &session = Input::get_singleton()->get_drag_repository();
+	CHECK(fx.root->gui_is_dragging());
+	CHECK(session.is_active());
+	CHECK_FALSE(session.is_armed());
+	CHECK(session.get_payload().get_type() == Variant::NIL);
+	CHECK(fx.source->begin_count == 0); // no transfer began: no begin notification
+
+	fx.hover_target();
+	CHECK(fx.target->can_drop_count == 0); // the drop-hover walk is armed-transfer law alone
+	CHECK(fx.target->gui_input_count == 0); // the owner keeps the capture stream: the target never hears it
 
 	fx.release(fx.source_pos);
+	CHECK_FALSE(fx.root->gui_is_dragging());
+	CHECK_FALSE(fx.root->gui_is_drag_successful());
+	CHECK(fx.target->drop_count == 0);
+	CHECK(fx.source->end_count == 1); // the end notification speaks whatever phase retired
 }
 
 TEST_CASE("[Kesh][SceneTree][DragSession] the session owns held motion and the release drops on the hovered target") {
