@@ -111,7 +111,11 @@ public:
 		data.instance = p_instance;
 		data.object_id = p_instance->get_instance_id();
 		data.method = p_method;
-		_setup(reinterpret_cast<const char *>(&data), sizeof(Data));
+// @KESH_CHANGE [DIVERGENCE] #ForkTeardownChurn - BEGIN: identity must skip MSVC's indeterminate last word in 16-byte member pointers (MI classes).
+		constexpr uint32_t method_sig_size = (uint32_t)sizeof(data.method) < 12u ? (uint32_t)sizeof(data.method) : 12u;
+		constexpr uint32_t identity_size = (uint32_t)offsetof(Data, method) + method_sig_size;
+		_setup(reinterpret_cast<const char *>(&data), identity_size);
+// @KESH_CHANGE - END
 	}
 };
 
@@ -180,7 +184,11 @@ public:
 		data.instance = p_instance;
 		data.object_id = p_instance->get_instance_id();
 		data.method = p_method;
-		_setup(reinterpret_cast<const char *>(&data), sizeof(Data));
+// @KESH_CHANGE [DIVERGENCE] #ForkTeardownChurn - BEGIN: identity must skip MSVC's indeterminate last word in 16-byte member pointers (MI classes).
+		constexpr uint32_t method_sig_size = (uint32_t)sizeof(data.method) < 12u ? (uint32_t)sizeof(data.method) : 12u;
+		constexpr uint32_t identity_size = (uint32_t)offsetof(Data, method) + method_sig_size;
+		_setup(reinterpret_cast<const char *>(&data), identity_size);
+// @KESH_CHANGE - END
 	}
 };
 
