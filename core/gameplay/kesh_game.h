@@ -14,6 +14,8 @@ class KeshActionRegistry;
 class KeshDeviceInstance;
 class KeshInputBindings;
 class KeshPlayer;
+class Viewport;
+class Window;
 
 // The door's and the Users' news, broadcast to the Game: join_requested
 // once per device until a seat or a loss resolves it, user_deactivated on every
@@ -27,30 +29,50 @@ inline const StringName &device_reconnection_wait_expired() { return SNAME("devi
 } // namespace KeshGameSignal
 
 // The current session's umbrella object: the live Players, exactly one per
-// Game. A game-mode SceneTree auto-creates one empty Game at boot, so
-// "exactly one current" holds from frame zero; game code creates Players
-// through this class. Swapping the Game retires its Players - their states
-// and registrations die - while Users, the process-level people behind the
-// seats, are untouched. A fresh Game carries a default KeshGameDirector: the
-// governance the claim door consults, swappable whole, and null means the door
-// answers silence.
+// Game. Boot hosts the configured Game through host_from_settings (an empty
+// class boots gameless by law); game code creates Players through this class.
+// Swapping the Game retires its Players - their states and registrations die -
+// while Users, the process-level people behind the seats, are untouched. A
+// fresh Game carries a default KeshGameDirector: the governance the claim door
+// consults, swappable whole, and null means the door answers silence.
 class KeshGame : public RefCounted
 {
 	GDCLASS(KeshGame, RefCounted)
 
 public:
-	// Index duplicates across Players are legal data: the Index law
-	// strikes only when BOTH Players are seated (User-linked).
-	Ref<KeshPlayer> create_player(int p_player_index);
+	KeshGame(); // carries a default Director from birth; boot seats its own Players from the hosting side
+
+	// The one Game the process routes through: towers resolve dispatch here unless the tower pins a host (Viewport::set_host_game).
+	static Ref<KeshGame> get_current();
+	static void set_current(const Ref<KeshGame> &p_game); // the swap law: the old Game's Players retire, its Users survive process-wide
+
+	// The boot lever: creates the configured Game (and Director, when named) and hosts it while no Game stands.
+	// An empty game class is by-law silence - it hosts nothing and reports no error; an empty director class keeps the Game's birth Director.
+	// A name that is not a class, or not a KeshGame (KeshGameDirector) child, is refused with r_error naming what was found.
+	static Ref<KeshGame> host_from_settings(const String &p_game_class, const String &p_director_class, String &r_error);
+
+	// Index duplicates across Players are legal data: the Index law strikes only when BOTH Players are seated (User-linked).
+	virtual Ref<KeshPlayer> create_player(int p_player_index);
 	TypedArray<KeshPlayer> get_players() const;
 	void retire_player(const Ref<KeshPlayer> &p_player); // states die, registrations go
-
-	KeshGame(); // carries a default Director from birth; the boot seats one via SceneTree
 
 	// The claim door's governance (spec: Device Claiming). set_director(null)
 	// silences the door until a Game installs new governance.
 	Ref<KeshGameDirector> get_director() const { return director; }
 	void set_director(const Ref<KeshGameDirector> &p_director);
+
+	// The game's viewport declaration, mirroring the tower's Viewport::host_game pin:
+	// unset is the primary Game - it answers on every primary window through the process slot;
+	// set declares a subgame living in that Viewport's tower (a SubViewport or an extra Window).
+	// Held as an instance id (the pass-carrier's idiom): a freed tower's declaration reads as unset,
+	// and the Game never touches freed memory.
+	Viewport *get_viewport() const;
+	void set_viewport(Viewport *p_viewport);
+
+	// Which tower this Game's input is injected at: the declared viewport's top-level Window
+	// (the pass opens on the Window branch of push_input), or null for the primary Game -
+	// no tower exists to name, so injection is global: any unpinned primary window resolves here.
+	Window *get_input_tower() const;
 
 	// Engine-internal wake-ups and hosting seams (not script-bound).
 	void mark_all_input_dirty(); // config edits and User reassignments: one algorithm wakes everyone
@@ -92,8 +114,11 @@ protected:
 	static void _bind_methods();
 
 private:
+	static Ref<KeshGame> current; // the process slot: Main::cleanup empties it before static destruction
+
 	Vector<Ref<KeshPlayer>> players;
 	Ref<KeshGameDirector> director; // never null unless a Game silences its own door
+	ObjectID viewport_id; // the game's viewport declaration: empty is the primary Game, set declares a subgame's tower
 	HashSet<int> join_pending; // device ids awaiting a seat: one join notice per device until resolved
 	KeshInputBindings *bindings_override = nullptr;
 	KeshActionRegistry *registry_override = nullptr;

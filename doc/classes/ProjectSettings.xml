@@ -1245,14 +1245,12 @@
 		<member name="gui/common/default_scroll_deadzone" type="int" setter="" getter="" default="0">
 			Default value for [member ScrollContainer.scroll_deadzone], which will be used for all [ScrollContainer]s unless overridden.
 		</member>
-<!-- @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: a drag arms on four pixels; a still hold converts on the new time threshold -->
 		<member name="gui/common/drag_threshold" type="int" setter="" getter="" default="4">
 			The minimum distance the pointer must travel while a consenting press is held before the held payload becomes an active transfer (a drag). A drag session itself begins with the first motion of a press the control consents to, see [method Control._can_drag]. For custom viewports see [member Viewport.gui_drag_threshold].
 		</member>
 		<member name="gui/common/drag_time_threshold" type="float" setter="" getter="" default="0.5">
 			The time in seconds a press may be held (almost) still before it converts into a drag session on its own, without pointer travel, on any device. For custom viewports see [member Viewport.gui_drag_time_threshold].
 		</member>
-<!-- @KESH_CHANGE - END -->
 		<member name="gui/common/show_focus_state_on_pointer_event" type="int" setter="" getter="" default="1">
 			Determines whether a [Control] should visually indicate focus when that focus is gained using a mouse or touch input.
 			- [b]Never[/b] ([code]0[/code]) show the focused state for mouse/touch input.
@@ -1330,11 +1328,6 @@
 		<member name="gui/timers/tooltip_delay_sec.editor_hint" type="float" setter="" getter="" default="0.5">
 			Delay for tooltips in the editor.
 		</member>
-		<member name="input/ui_use" type="Dictionary" setter="" getter="">
-			Default [InputEventAction] to confirm a focused button, menu or list item, or validate input.
-			[b]Note:[/b] Default [code]ui_*[/code] actions cannot be removed as they are necessary for the internal logic of several [Control]s. The events assigned to the action can however be modified.
-		</member>
-<!-- CODE REMOVED: input/ui_accessibility_drag_and_drop - the action retires; the unbound ui_drag and ui_drop verbs are its successors. -->
 		<member name="input/ui_cancel" type="Dictionary" setter="" getter="">
 			Default [InputEventAction] to discard a modal or pending input.
 			[b]Note:[/b] Default [code]ui_*[/code] actions cannot be removed as they are necessary for the internal logic of several [Control]s. The events assigned to the action can however be modified.
@@ -1350,6 +1343,10 @@
 			Default [InputEventAction] to delete a color preset in a [ColorPicker].
 			[b]Note:[/b] Default [code]ui_*[/code] actions cannot be removed as they are necessary for the internal logic of several [Control]s. The events assigned to the action can however be modified.
 		</member>
+		<member name="input/ui_commit" type="Dictionary" setter="" getter="">
+			Default [InputEventAction] to submit input to the focused control (Enter and keypad Enter), the paired verb of [member ProjectSettings.input/ui_use] which activates a control.
+			[b]Note:[/b] Default [code]ui_*[/code] actions cannot be removed as they are necessary for the internal logic of several [Control]s. The events assigned to the action can however be modified.
+		</member>
 		<member name="input/ui_copy" type="Dictionary" setter="" getter="">
 			Default [InputEventAction] to copy a selection to the clipboard.
 			[b]Note:[/b] Default [code]ui_*[/code] actions cannot be removed as they are necessary for the internal logic of several [Control]s. The events assigned to the action can however be modified.
@@ -1362,7 +1359,6 @@
 			Default [InputEventAction] to move down in the UI.
 			[b]Note:[/b] Default [code]ui_*[/code] actions cannot be removed as they are necessary for the internal logic of several [Control]s. The events assigned to the action can however be modified.
 		</member>
-<!-- @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the held-drag verbs: unbound built-ins whose lanes the engine drives -->
 		<member name="input/ui_drag" type="Dictionary" setter="" getter="">
 			Default [InputEventAction] to begin holding a drag on the focused control, without pointer travel.
 			[b]Note:[/b] Default [code]ui_*[/code] actions cannot be removed as they are necessary for the internal logic of several [Control]s. The events assigned to the action can however be modified.
@@ -1371,7 +1367,6 @@
 			Default [InputEventAction] to end a held drag on the focused control: an active transfer drops on its hovered target, a held grab ends.
 			[b]Note:[/b] Default [code]ui_*[/code] actions cannot be removed as they are necessary for the internal logic of several [Control]s. The events assigned to the action can however be modified.
 		</member>
-<!-- @KESH_CHANGE - END -->
 		<member name="input/ui_end" type="Dictionary" setter="" getter="">
 			Default [InputEventAction] to go to the end position of a [Control] (e.g. last item in an [ItemList] or a [Tree]), matching the behavior of [constant KEY_END] on typical desktop UI systems.
 			[b]Note:[/b] Default [code]ui_*[/code] actions cannot be removed as they are necessary for the internal logic of several [Control]s. The events assigned to the action can however be modified.
@@ -1691,6 +1686,10 @@
 			Default [InputEventAction] to move up in the UI.
 			[b]Note:[/b] Default [code]ui_*[/code] actions cannot be removed as they are necessary for the internal logic of several [Control]s. The events assigned to the action can however be modified.
 		</member>
+		<member name="input/ui_use" type="Dictionary" setter="" getter="">
+			Default [InputEventAction] to confirm a focused button, menu or list item, or validate input.
+			[b]Note:[/b] Default [code]ui_*[/code] actions cannot be removed as they are necessary for the internal logic of several [Control]s. The events assigned to the action can however be modified.
+		</member>
 		<member name="input_devices/buffering/agile_event_flushing" type="bool" setter="" getter="" default="false">
 			If [code]true[/code], key/touch/joystick events will be flushed just before every idle and physics frame.
 			If [code]false[/code], such events will be flushed only once per process frame, between iterations of the engine.
@@ -1823,6 +1822,18 @@
 			"ICU / HarfBuzz / Graphite" ([TextServerAdvanced]) is the most advanced text driver, supporting right-to-left typesetting and complex scripts (for languages like Arabic, Hebrew, etc.). The "Fallback" text driver ([TextServerFallback]) does not support right-to-left typesetting and complex scripts.
 			[b]Note:[/b] The driver in use can be overridden at runtime via the [code]--text-driver[/code] [url=$DOCS_URL/tutorials/editor/command_line_tutorial.html]command line argument[/url].
 			[b]Note:[/b] There is an additional [code]Dummy[/code] text driver available, which disables all text rendering and font-related functionality. This driver is not listed in the project settings, but it can be enabled when running the editor or project using the [code]--text-driver Dummy[/code] [url=$DOCS_URL/tutorials/editor/command_line_tutorial.html]command line argument[/url].
+		</member>
+		<member name="kesh_editor/director_class" type="String" setter="" getter="" default="&quot;KeshEditorGameDirector&quot;">
+			Class name of the [KeshGameDirector] installed on the Game hosted by the Project Manager and editor boots. Empty keeps whatever Director the Game arrived with.
+		</member>
+		<member name="kesh_editor/game_class" type="String" setter="" getter="" default="&quot;KeshEditorGame&quot;">
+			Class name of the [KeshGame] the Project Manager and editor boots host. An empty string boots gameless without a word; an invalid class name fails boot fatally. The boot seats exactly one Player on this Game.
+		</member>
+		<member name="kesh_game/director_class" type="String" setter="" getter="" default="&quot;KeshGameDirector&quot;">
+			Class name of the [KeshGameDirector] installed on the Game hosted by the game boot. Empty keeps whatever Director the Game arrived with.
+		</member>
+		<member name="kesh_game/game_class" type="String" setter="" getter="" default="&quot;KeshGame&quot;">
+			Class name of the [KeshGame] the game boot hosts. An empty string boots gameless without a word; an invalid class name fails boot fatally.
 		</member>
 		<member name="kesh_input/action_scan_dirs" type="PackedStringArray" setter="" getter="" default="PackedStringArray()">
 			Directories scanned at startup for [KeshActionList] resource files to register (relative to the project root or [code]user://[/code]). Names found here are reserved before the first input pass.

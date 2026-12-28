@@ -13,9 +13,14 @@
 #include "core/input/kesh_input_value.h"
 #include "core/math/math_funcs.h"
 #include "core/object/class_db.h"
+#include "core/object/callable_mp.h"
+#include "core/os/thread.h"
 #include "core/string/print_string.h"
 #include "core/user/kesh_user.h"
 #include "core/variant/dictionary.h"
+#include "scene/main/scene_tree.h"
+#include "scene/main/viewport.h"
+#include "scene/main/window.h"
 
 namespace KeshGameDoorPrivate {
 
@@ -87,8 +92,115 @@ KeshGame::KeshGame() {
 	director.instantiate(); // default governance rides along from birth; set_director(null) is the deliberate silence
 }
 
+// The process Current Game slot: Main::cleanup empties it before static destruction.
+Ref<KeshGame> KeshGame::current;
+
+Ref<KeshGame> KeshGame::get_current() {
+	return current;
+}
+
+void KeshGame::set_current(const Ref<KeshGame> &p_game) {
+	if (current == p_game) {
+		return;
+	}
+	if (current.is_valid()) {
+		current->game_swapped(); // the swap law: the old Game's Players retire, its Users do not
+	}
+	current = p_game;
+
+	SceneTree *tree = SceneTree::get_singleton();
+	Input *input = Input::get_singleton();
+	if (tree == nullptr || input == nullptr) {
+		return; // no tower or config layer yet, so nothing can wake the game layer this early
+	}
+
+	// The one wire from Input's news to the Users runs through the scene tree: the Game is the door Device-Loss, arrival
+	// and stored-binding news travel through, and only the hosted Game answers it.
+	const Callable handler = callable_mp(tree, &SceneTree::on_input_bindings_changed);
+	const Callable loss_handler = callable_mp(tree, &SceneTree::on_input_device_lost);
+	const Callable arrival_handler = callable_mp(tree, &SceneTree::on_input_device_connected);
+	if (current.is_valid()) {
+		if (!input->is_connected(KeshInputSignal::input_bindings_changed(), handler)) {
+			input->connect(KeshInputSignal::input_bindings_changed(), handler);
+		}
+		if (!input->is_connected(KeshInputSignal::device_disconnected(), loss_handler)) {
+			input->connect(KeshInputSignal::device_disconnected(), loss_handler); // the Game is the one door from Input's news to the Users
+		}
+		if (!input->is_connected(KeshInputSignal::device_connected(), arrival_handler)) {
+			input->connect(KeshInputSignal::device_connected(), arrival_handler); // the Reconnect lane answers arrival the same one-door way
+		}
+	} else {
+		if (input->is_connected(KeshInputSignal::input_bindings_changed(), handler)) {
+			input->disconnect(KeshInputSignal::input_bindings_changed(), handler);
+		}
+		if (input->is_connected(KeshInputSignal::device_disconnected(), loss_handler)) {
+			input->disconnect(KeshInputSignal::device_disconnected(), loss_handler);
+		}
+		if (input->is_connected(KeshInputSignal::device_connected(), arrival_handler)) {
+			input->disconnect(KeshInputSignal::device_connected(), arrival_handler);
+		}
+	}
+}
+
+Ref<KeshGame> KeshGame::host_from_settings(const String &p_game_class, const String &p_director_class, String &r_error) {
+	ERR_FAIL_COND_V_MSG(!Thread::is_main_thread(), Ref<KeshGame>(), "Games host on the main thread only: the Current Game slot is unsynchronized.");
+	if (p_game_class.is_empty()) {
+		return Ref<KeshGame>(); // No Setup, No Input by law: a boot configured with no Game class hosts nothing, and silence has nothing to report
+	}
+
+	const bool game_is_hostable = ClassDB::class_exists(p_game_class) && (p_game_class == get_class_static() || ClassDB::is_parent_class(p_game_class, get_class_static()));
+	if (!game_is_hostable) {
+		r_error = vformat("the Game class \"%s\" names no class, or a class that does not extend KeshGame", p_game_class);
+		return Ref<KeshGame>();
+	}
+	Ref<KeshGame> game(Object::cast_to<KeshGame>(ClassDB::instantiate(p_game_class)));
+	if (game.is_null()) {
+		// ClassDB refuses editor-API classes while the editor hint is down: the boot that asked for one gets its reason, never silence.
+		r_error = vformat("the Game class \"%s\" exists but cannot be instantiated in this boot", p_game_class);
+		return Ref<KeshGame>();
+	}
+
+	if (!p_director_class.is_empty()) {
+		const bool director_is_hostable = ClassDB::class_exists(p_director_class) && (p_director_class == KeshGameDirector::get_class_static() || ClassDB::is_parent_class(p_director_class, KeshGameDirector::get_class_static()));
+		if (!director_is_hostable) {
+			r_error = vformat("the Director class \"%s\" names no class, or a class that does not extend KeshGameDirector", p_director_class);
+			return Ref<KeshGame>();
+		}
+		Ref<KeshGameDirector> director(Object::cast_to<KeshGameDirector>(ClassDB::instantiate(p_director_class)));
+		if (director.is_null()) {
+			r_error = vformat("the Director class \"%s\" exists but cannot be instantiated in this boot", p_director_class);
+			return Ref<KeshGame>();
+		}
+		game->set_director(director); // the configured door governance replaces the birth default
+	}
+
+	if (current.is_null()) {
+		set_current(game);
+	} else {
+		print_line(vformat("Kesh: the standing Game \"%s\" stays hosted; the configured class \"%s\" was created but not hosted", current->get_class(), p_game_class));
+		return current; // the boot lever never replaces a standing Game
+	}
+	return game;
+}
+
 void KeshGame::set_director(const Ref<KeshGameDirector> &p_director) {
 	director = p_director;
+}
+
+Viewport *KeshGame::get_viewport() const {
+	return ObjectDB::get_instance<Viewport>(viewport_id); // a dead tower's id reads as unset: the declaration dies with its carrier
+}
+
+void KeshGame::set_viewport(Viewport *p_viewport) {
+	viewport_id = p_viewport ? p_viewport->get_instance_id() : ObjectID(); // the declaration is data: setting it never pins or stamps the tower, that law lives there
+}
+
+Window *KeshGame::get_input_tower() const {
+	Viewport *declared = get_viewport();
+	if (declared == nullptr) {
+		return nullptr; // the primary Game (or a spent declaration): no tower names it, injection is global - any unpinned primary window resolves here
+	}
+	return declared->get_window(); // the declared Viewport's top-level Window: the branch of push_input where the pass opens
 }
 
 Ref<KeshPlayer> KeshGame::create_player(int p_player_index)
@@ -399,6 +511,10 @@ void KeshGame::_bind_methods()
 	ClassDB::bind_method(D_METHOD("get_director"), &KeshGame::get_director);
 	ClassDB::bind_method(D_METHOD("set_director", "director"), &KeshGame::set_director);
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "director", PROPERTY_HINT_RESOURCE_TYPE, "KeshGameDirector"), "set_director", "get_director");
+	ClassDB::bind_method(D_METHOD("get_viewport"), &KeshGame::get_viewport);
+	ClassDB::bind_method(D_METHOD("set_viewport", "viewport"), &KeshGame::set_viewport);
+	ClassDB::bind_method(D_METHOD("get_input_tower"), &KeshGame::get_input_tower);
+	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "viewport", PROPERTY_HINT_NODE_TYPE, "Viewport"), "set_viewport", "get_viewport");
 	// The door's ask: the asking device and the join code row that matched.
 	// A seat is whatever the Game does next (create a Player, adopt a User...);
 	// the door only ever asks once per device until something resolves it.

@@ -18,6 +18,7 @@ TEST_FORCE_LINK(test_kesh_game_hosting)
 #include "core/input/kesh_ref_counted_consumer.h"
 #include "core/object/class_db.h"
 #include "core/user/kesh_user.h"
+#include "editor/kesh_editor_game.h"
 #include "scene/gui/line_edit.h"
 #include "scene/main/kesh_viewport_widget.h"
 #include "scene/main/kesh_window_widget.h"
@@ -311,26 +312,169 @@ TEST_CASE("[SceneTree][KeshGame] a binding edit wakes the hosted Game") {
 	tree->set_current_game(Ref<KeshGame>());
 }
 
-TEST_CASE("[SceneTree][KeshGame] the game-tree flag decides which Viewports are game-role") {
+TEST_CASE("[SceneTree][KeshGame] the tower declarations are stored per Viewport: stamped game-ness, pinned Game") {
+	// The tree-derived game role is retired: a tower declares itself and declarations never
+	// propagate - stamping a Window moves nothing for its child towers, and a lone Viewport is simply an unstamped one.
 	SceneTree *tree = SceneTree::get_singleton();
 	Viewport *root = tree->get_root().ptr();
-	const bool boot_role = tree->is_game_tree(); // the harness boots game role: the law is the flag deciding both directions, not the fixture's choice
+	const bool boot_stamp = root->is_game_viewport(); // whatever an earlier case left standing, this case restores it
 
-	tree->set_is_game_tree(!boot_role);
-	CHECK(root->is_game_viewport() == !boot_role); // set_is_game_tree is what Main::start flips in game mode
+	SubViewport *fresh = memnew(SubViewport);
+	CHECK_FALSE(fresh->is_game_viewport()); // a fresh tower is a plain one: the declaration defaults false
+	memdelete(fresh);
+
+	root->set_game_viewport(true);
+	CHECK(root->is_game_viewport());
+	root->set_game_viewport(false);
+	CHECK_FALSE(root->is_game_viewport()); // the stamp round-trips
 
 	SubViewport *child = memnew(SubViewport);
 	root->add_child(child);
-	CHECK(child->is_game_viewport() == !boot_role); // child Viewports inherit their Window's role
+	root->set_game_viewport(true);
+	CHECK_FALSE(child->is_game_viewport()); // no inheritance: a stamped parent makes no child a game-owned tower
+	child->set_game_viewport(true);
+	CHECK(child->is_game_viewport()); // a non-Window tower may declare itself too
+	root->set_game_viewport(false);
+	CHECK(child->is_game_viewport()); // and un-stamping the parent leaves the child's own declaration intact
 	root->remove_child(child);
 	memdelete(child);
 
 	SubViewport *loose = memnew(SubViewport);
-	CHECK_FALSE(loose->is_game_viewport()); // outside a tree there is no role to carry
+	CHECK_FALSE(loose->is_game_viewport()); // outside a tree there is no law but the tower's own stamp
+	loose->set_game_viewport(true);
+	CHECK(loose->is_game_viewport());
 	memdelete(loose);
 
-	tree->set_is_game_tree(boot_role);
-	CHECK(root->is_game_viewport() == boot_role);
+	Ref<KeshGame> pinned;
+	pinned.instantiate();
+	CHECK(root->get_host_game().is_null()); // by default a tower answers the process Current Game
+	root->set_host_game(pinned);
+	CHECK(root->get_host_game() == pinned); // the slot pins
+	root->set_host_game(Ref<KeshGame>());
+	CHECK(root->get_host_game().is_null()); // and release returns it to the process law
+
+	root->set_game_viewport(boot_stamp);
+}
+
+TEST_CASE("[SceneTree][KeshGame] the game's viewport declaration: unset is primary, set names the tower") {
+	// The mirror of the tower's pin: the declaration is data on the Game, and tower resolution climbs
+	// to the carrier Window - the only branch of push_input where a pass opens. Setting it never touches the tower.
+	SceneTree *tree = SceneTree::get_singleton();
+	Window *root = tree->get_root().ptr();
+
+	Ref<KeshGame> game;
+	game.instantiate();
+	CHECK(game->get_viewport() == nullptr); // a fresh Game is the primary Game by default
+	CHECK(game->get_input_tower() == nullptr); // primary means no tower names it: injection is global
+
+	SubViewport *inner = memnew(SubViewport);
+	root->add_child(inner);
+	game->set_viewport(inner);
+	CHECK(game->get_viewport() == inner); // the declaration round-trips
+	CHECK(game->get_input_tower() == root); // resolution climbs to the carrier Window, never the SubViewport itself
+	CHECK_FALSE(inner->is_game_viewport()); // setting declared nothing on the tower: stamping stays the carrier's own law
+	CHECK(inner->get_host_game().is_null()); // and pinning stays the carrier's own law too
+
+	Window *extra = memnew(Window);
+	root->add_child(extra); // in-tree law: the climb needs a tree, and a parented Window still answers its own tower
+	game->set_viewport(extra);
+	CHECK(game->get_input_tower() == extra);
+	root->remove_child(extra);
+	memdelete(extra);
+
+	SubViewport *loose = memnew(SubViewport); // declared but unparented: no carrier exists yet, so no tower resolves
+	game->set_viewport(loose);
+	CHECK(game->get_input_tower() == nullptr);
+	root->add_child(loose); // the carrier arrives with the parentage: the same declaration now names the root Window
+	CHECK(game->get_input_tower() == root);
+	root->remove_child(loose);
+	game->set_viewport(nullptr);
+	CHECK(game->get_input_tower() == nullptr); // release returns the Game to the primary law
+
+	SubViewport *dead = memnew(SubViewport);
+	root->add_child(dead);
+	game->set_viewport(dead);
+	root->remove_child(dead);
+	memdelete(dead); // the carrier dies while still declared
+	CHECK(game->get_viewport() == nullptr); // a spent declaration reads as unset: the Game never touches freed memory
+	CHECK(game->get_input_tower() == nullptr);
+
+	root->remove_child(inner);
+	memdelete(inner);
+}
+
+TEST_CASE("[SceneTree][KeshGame] the editor Game is the one-Player door: the second creation refuses while a seat exists") {
+	// Creation's only door is the Game's own: boot's Player is the FIRST creation and stands; a request made while
+	// one exists is refused, so the editor never gains a sibling seat.
+	Ref<KeshEditorGame> game;
+	game.instantiate();
+
+	const Ref<KeshPlayer> first = game->create_player(0);
+	CHECK(first.is_valid());
+
+	const Ref<KeshPlayer> second = game->create_player(1); // the refusal logs its own reason
+	CHECK(second.is_null());
+	CHECK(game->get_players().size() == 1);
+}
+
+TEST_CASE("[SceneTree][KeshGame] host_from_settings: empty names are law, invalid names refuse, valid names host") {
+	SceneTree *tree = SceneTree::get_singleton();
+	tree->set_current_game(Ref<KeshGame>()); // deterministic start: no Game stands
+
+	String error;
+	const Ref<KeshGame> silence = KeshGame::host_from_settings("", "", error);
+	CHECK(silence.is_null()); // the by-law silence: no Game class hosts nothing
+	CHECK(error.is_empty()); // and silence has nothing to report
+
+	const Ref<KeshGame> ghost = KeshGame::host_from_settings("NoSuchGameClass", "", error);
+	CHECK(ghost.is_null());
+	CHECK_FALSE(error.is_empty()); // an unhostable name fails with its reason on record
+
+	error = String();
+	const Ref<KeshGame> stranger = KeshGame::host_from_settings("Node", "", error); // a class that exists but is no Game
+	CHECK(stranger.is_null());
+	CHECK_FALSE(error.is_empty());
+	CHECK(KeshGame::get_current().is_null()); // and nothing was hosted on the way
+
+	error = String();
+	const Ref<KeshGame> misplaced = KeshGame::host_from_settings("KeshEditorGame", "", error); // an editor-API class with the editor hint down: ClassDB refuses it
+	CHECK(misplaced.is_null());
+	CHECK_FALSE(error.is_empty()); // and the refusal speaks, so a boot that asked for it fails loudly instead of running gameless
+
+	error = String();
+	const Ref<KeshGame> plain = KeshGame::host_from_settings("KeshGame", "KeshGameDirector", error);
+	CHECK(plain.is_valid());
+	CHECK(error.is_empty());
+	CHECK(KeshGame::get_current() == plain); // the boot lever hosts while the slot stands empty
+	CHECK(plain->get_director().is_valid());
+	CHECK(plain->get_director()->is_class("KeshGameDirector")); // the configured governance rode in with the Game
+
+	const Ref<KeshGame> challenger = KeshGame::host_from_settings("KeshGame", "", error);
+	CHECK(challenger == plain); // the lever never replaces a standing Game: it answers with what stands
+	CHECK(KeshGame::get_current() == plain);
+
+	tree->set_current_game(Ref<KeshGame>()); // leave no hosted Game for the neighbours
+}
+
+TEST_CASE("[SceneTree][Editor][KeshGame] with the editor hint raised, the editor Game pair hosts") {
+	// The PM/editor boot has the hint up, where ClassDB opens its editor-API classes: this is that boot's lever call.
+	SceneTree *tree = SceneTree::get_singleton();
+	tree->set_current_game(Ref<KeshGame>()); // deterministic start: no Game stands
+
+	String error;
+	const Ref<KeshGame> editor_game = KeshGame::host_from_settings("KeshEditorGame", "KeshEditorGameDirector", error);
+	CHECK(editor_game.is_valid()); // the hint raised is the pair's door: both classes instantiate
+	CHECK(error.is_empty());
+	CHECK(KeshGame::get_current() == editor_game);
+	CHECK(editor_game->get_director().is_valid());
+	CHECK(editor_game->get_director()->is_class("KeshEditorGameDirector"));
+
+	const Ref<KeshPlayer> first = editor_game->create_player(0);
+	CHECK(first.is_valid());
+	const Ref<KeshPlayer> second = editor_game->create_player(1); // the one-Player door answers on the hosted instance too
+	CHECK(second.is_null());
+
+	tree->set_current_game(Ref<KeshGame>()); // leave no hosted Game for the neighbours
 }
 
 TEST_CASE("[SceneTree][KeshGame] the UI input mode defaults Enabled and round-trips") {
@@ -352,7 +496,7 @@ TEST_CASE("[SceneTree][KeshGame] the UI input mode defaults Enabled and round-tr
 TEST_CASE("[SceneTree][KeshGame] Device Hearing follows the User link: no Viewport opens or closes it") {
 	SceneTree *tree = SceneTree::get_singleton();
 	Window *root = tree->get_root().ptr();
-	tree->set_is_game_tree(true);
+	tree->get_root()->set_game_viewport(true);
 
 	KeshActionRegistry registry;
 	registry.register_action(make_action("hear_jump"), "test");
@@ -398,7 +542,7 @@ TEST_CASE("[SceneTree][KeshGame] Device Hearing follows the User link: no Viewpo
 
 	root->push_input(key_event(41, false), true); // settle the tower for the tests that follow
 	tree->set_current_game(Ref<KeshGame>());
-	tree->set_is_game_tree(false);
+	tree->get_root()->set_game_viewport(false);
 }
 
 TEST_CASE("[SceneTree][KeshGame] the global hook seats hold Consumers and each dispatch verb has its seat") {
@@ -470,7 +614,7 @@ TEST_CASE("[KeshGame] Seat constants are script-visible words pinned to their va
 TEST_CASE("[SceneTree][KeshGame] mid-pass polls answer each event's Player, not the last swept one") {
 	SceneTree *tree = SceneTree::get_singleton();
 	Window *root = tree->get_root().ptr();
-	tree->set_is_game_tree(true);
+	tree->get_root()->set_game_viewport(true);
 
 	KeshActionRegistry registry;
 	registry.register_action(make_action("tap", KeshInputAction::Filter::UI), "test");
@@ -533,7 +677,7 @@ TEST_CASE("[SceneTree][KeshGame] mid-pass polls answer each event's Player, not 
 TEST_CASE("[SceneTree][KeshGame] the game Window's consume path: hooks, Resolution, commit, broadcast, no-op rule") {
 	SceneTree *tree = SceneTree::get_singleton();
 	Window *root = tree->get_root().ptr();
-	tree->set_is_game_tree(true);
+	tree->get_root()->set_game_viewport(true);
 
 	KeshActionRegistry registry;
 	registry.register_action(make_action("jump"), "test");
@@ -734,13 +878,13 @@ TEST_CASE("[SceneTree][KeshGame] the game Window's consume path: hooks, Resoluti
 
 	player->set_viewport(nullptr);
 	tree->set_current_game(Ref<KeshGame>());
-	tree->set_is_game_tree(false);
+	tree->get_root()->set_game_viewport(false);
 }
 
 TEST_CASE("[SceneTree][KeshGame] the UI mode matrix consults exactly the lanes round #7 leaves") {
 	SceneTree *tree = SceneTree::get_singleton();
 	Window *root = tree->get_root().ptr();
-	tree->set_is_game_tree(true);
+	tree->get_root()->set_game_viewport(true);
 
 	KeshActionRegistry registry;
 	registry.register_action(make_action("jump"), "test");
@@ -836,13 +980,13 @@ TEST_CASE("[SceneTree][KeshGame] the UI mode matrix consults exactly the lanes r
 	memdelete(edit);
 	player->set_viewport(nullptr);
 	tree->set_current_game(Ref<KeshGame>());
-	tree->set_is_game_tree(false);
+	tree->get_root()->set_game_viewport(false);
 }
 
 TEST_CASE("[SceneTree][KeshGame] the child-chain law: seats ride the global sweep, the chain rides the widget") {
 	SceneTree *tree = SceneTree::get_singleton();
 	Window *root = tree->get_root().ptr();
-	tree->set_is_game_tree(true);
+	tree->get_root()->set_game_viewport(true);
 
 	KeshActionRegistry registry;
 	registry.register_action(make_action("jump"), "test");
@@ -966,14 +1110,14 @@ TEST_CASE("[SceneTree][KeshGame] the child-chain law: seats ride the global swee
 	parent_player->set_viewport(nullptr);
 	child_player->set_viewport(nullptr);
 	tree->set_current_game(Ref<KeshGame>());
-	tree->set_is_game_tree(false);
+	tree->get_root()->set_game_viewport(false);
 	memdelete(child);
 }
 
 TEST_CASE("[SceneTree][KeshGame] Nothing can swallow a release: halts retire state above themselves") {
 	SceneTree *tree = SceneTree::get_singleton();
 	Window *root = tree->get_root().ptr();
-	tree->set_is_game_tree(true);
+	tree->get_root()->set_game_viewport(true);
 
 	KeshActionRegistry registry;
 	registry.register_action(make_action("jump"), "test");
@@ -1052,7 +1196,7 @@ TEST_CASE("[SceneTree][KeshGame] Nothing can swallow a release: halts retire sta
 
 	player->set_viewport(nullptr);
 	tree->set_current_game(Ref<KeshGame>());
-	tree->set_is_game_tree(false);
+	tree->get_root()->set_game_viewport(false);
 }
 
 // One pump frame exactly as SceneTree's once-per-frame pass runs it: collect,
@@ -1085,7 +1229,7 @@ static Ref<InputEventJoypadMotion> axis_event(JoyAxis p_axis, float p_value, int
 TEST_CASE("[SceneTree][KeshGame] the Frame Refresh pump ticks covered Axes, still values repeat") {
 	SceneTree *tree = SceneTree::get_singleton();
 	Window *root = tree->get_root().ptr();
-	tree->set_is_game_tree(true);
+	tree->get_root()->set_game_viewport(true);
 
 	const int pad_id = 9; // a pad slot no real hardware occupies; set_joy_axis needs no live device
 	Ref<KeshDeviceInstance> pad = Input::get_singleton()->get_device_registry().connect_device(pad_id, KeshDeviceType::GAMEPAD, "doctest pad");
@@ -1182,14 +1326,14 @@ TEST_CASE("[SceneTree][KeshGame] the Frame Refresh pump ticks covered Axes, stil
 
 	player->set_viewport(nullptr);
 	tree->set_current_game(Ref<KeshGame>());
-	tree->set_is_game_tree(false);
+	tree->get_root()->set_game_viewport(false);
 	Input::get_singleton()->get_device_registry().disconnect_device(pad_id);
 }
 
 TEST_CASE("[SceneTree][KeshGame] the Input facade answers mid-pass polls through the resolving Player") {
 	SceneTree *tree = SceneTree::get_singleton();
 	Window *root = tree->get_root().ptr();
-	tree->set_is_game_tree(true);
+	tree->get_root()->set_game_viewport(true);
 
 	// Both surfaces ship bound for script callers.
 	CHECK(Input::get_singleton()->has_method("get_action_value"));
@@ -1254,13 +1398,13 @@ TEST_CASE("[SceneTree][KeshGame] the Input facade answers mid-pass polls through
 
 	player->set_viewport(nullptr);
 	tree->set_current_game(Ref<KeshGame>());
-	tree->set_is_game_tree(false);
+	tree->get_root()->set_game_viewport(false);
 }
 
 TEST_CASE("[SceneTree][KeshGame] the D4 pass context answers the legacy action queries") {
 	SceneTree *tree = SceneTree::get_singleton();
 	Window *root = tree->get_root().ptr();
-	tree->set_is_game_tree(true);
+	tree->get_root()->set_game_viewport(true);
 
 	// Resolution rides the Game's local registry; the mid-pass lanes read filters and
 	// types from the singleton's. Both Actions must therefore be registered twice.
@@ -1342,12 +1486,12 @@ TEST_CASE("[SceneTree][KeshGame] the D4 pass context answers the legacy action q
 	root->push_input(key_event(41, false), true);
 	player->set_viewport(nullptr);
 	tree->set_current_game(Ref<KeshGame>());
-	tree->set_is_game_tree(false);
+	tree->get_root()->set_game_viewport(false);
 }
 
 TEST_CASE("[SceneTree][KeshGame] clones shed every Kesh stamp") {
 	SceneTree *tree = SceneTree::get_singleton();
-	tree->set_is_game_tree(true);
+	tree->get_root()->set_game_viewport(true);
 
 	KeshActionRegistry registry;
 	KeshInputBindings bindings;
@@ -1393,7 +1537,7 @@ TEST_CASE("[SceneTree][KeshGame] clones shed every Kesh stamp") {
 	CHECK_FALSE(key->is_from_device());
 
 	tree->set_current_game(Ref<KeshGame>());
-	tree->set_is_game_tree(false);
+	tree->get_root()->set_game_viewport(false);
 }
 
 TEST_CASE("[SceneTree][KeshGame] the Index law is GENERAL: disjoint pairings share nothing") {
@@ -1404,7 +1548,7 @@ TEST_CASE("[SceneTree][KeshGame] the Index law is GENERAL: disjoint pairings sha
 	// binding suite; the query itself retired with the Player-ignorant Viewport.
 	SceneTree *tree = SceneTree::get_singleton();
 	Window *root = tree->get_root().ptr();
-	tree->set_is_game_tree(true);
+	tree->get_root()->set_game_viewport(true);
 
 	Ref<KeshGame> game;
 	game.instantiate();
@@ -1441,7 +1585,7 @@ TEST_CASE("[SceneTree][KeshGame] the Index law is GENERAL: disjoint pairings sha
 	root->remove_child(surface);
 	memdelete(surface);
 	tree->set_current_game(Ref<KeshGame>());
-	tree->set_is_game_tree(false);
+	tree->get_root()->set_game_viewport(false);
 }
 
 TEST_CASE("[SceneTree][KeshGame] the sheet is one and global: a halt aborts the pass and the unheard speaks it") {
@@ -1450,7 +1594,7 @@ TEST_CASE("[SceneTree][KeshGame] the sheet is one and global: a halt aborts the 
 	// event, whoever registered where.
 	SceneTree *tree = SceneTree::get_singleton();
 	Window *root = tree->get_root().ptr();
-	tree->set_is_game_tree(true);
+	tree->get_root()->set_game_viewport(true);
 
 	KeshActionRegistry registry;
 	registry.register_action(make_action("sheet_jump"), "test");
@@ -1531,7 +1675,7 @@ TEST_CASE("[SceneTree][KeshGame] the sheet is one and global: a halt aborts the 
 	first->set_user(Ref<KeshUser>());
 	second->set_user(Ref<KeshUser>());
 	tree->set_current_game(Ref<KeshGame>());
-	tree->set_is_game_tree(false);
+	tree->get_root()->set_game_viewport(false);
 }
 
 TEST_CASE("[SceneTree][KeshGame] game input disabled is a Player property: one seat's game legs sleep, its sibling stands") {
@@ -1540,7 +1684,7 @@ TEST_CASE("[SceneTree][KeshGame] game input disabled is a Player property: one s
 	// like everyone else's and the hooks never notice - GameInputMode is retired.
 	SceneTree *tree = SceneTree::get_singleton();
 	Window *root = tree->get_root().ptr();
-	tree->set_is_game_tree(true);
+	tree->get_root()->set_game_viewport(true);
 
 	KeshActionRegistry registry;
 	registry.register_action(make_action("disable_jump"), "test");
@@ -1633,13 +1777,13 @@ TEST_CASE("[SceneTree][KeshGame] game input disabled is a Player property: one s
 	first->set_user(Ref<KeshUser>());
 	second->set_user(Ref<KeshUser>());
 	tree->set_current_game(Ref<KeshGame>());
-	tree->set_is_game_tree(false);
+	tree->get_root()->set_game_viewport(false);
 }
 
 TEST_CASE("[SceneTree][KeshGame] focus-out hands the game pipeline its held input") {
 	SceneTree *tree = SceneTree::get_singleton();
 	Window *root = tree->get_root().ptr();
-	tree->set_is_game_tree(true);
+	tree->get_root()->set_game_viewport(true);
 
 	KeshActionRegistry registry;
 	registry.register_action(make_action("focus_jump"), "test");
@@ -1691,13 +1835,13 @@ TEST_CASE("[SceneTree][KeshGame] focus-out hands the game pipeline its held inpu
 
 	player->set_viewport(nullptr);
 	tree->set_current_game(Ref<KeshGame>());
-	tree->set_is_game_tree(false);
+	tree->get_root()->set_game_viewport(false);
 }
 
 TEST_CASE("[SceneTree][KeshGame] the focus path is the Barrier's default occupant") {
 	SceneTree *tree = SceneTree::get_singleton();
 	Window *root = tree->get_root().ptr();
-	tree->set_is_game_tree(true);
+	tree->get_root()->set_game_viewport(true);
 
 	KeshActionRegistry registry;
 	registry.register_action(make_action("type_song"), "test"); // BOTH: the UI loop offers it, so the lockout leg can speak
@@ -1794,13 +1938,13 @@ TEST_CASE("[SceneTree][KeshGame] the focus path is the Barrier's default occupan
 	memdelete(edit);
 	player->set_viewport(nullptr);
 	tree->set_current_game(Ref<KeshGame>());
-	tree->set_is_game_tree(false);
+	tree->get_root()->set_game_viewport(false);
 }
 
 TEST_CASE("[SceneTree][KeshGame] the Viewport-Widget hand-off: the focus path descends into widget-owned world views") {
 	SceneTree *tree = SceneTree::get_singleton();
 	Window *root = tree->get_root().ptr();
-	tree->set_is_game_tree(true);
+	tree->get_root()->set_game_viewport(true);
 
 	KeshActionRegistry registry;
 	registry.register_action(make_action("type_song"), "test"); // BOTH filter: the key is UI-offered and game-bound alike
@@ -1906,13 +2050,13 @@ TEST_CASE("[SceneTree][KeshGame] the Viewport-Widget hand-off: the focus path de
 	memdelete(world);
 	player->set_viewport(nullptr);
 	tree->set_current_game(Ref<KeshGame>());
-	tree->set_is_game_tree(false);
+	tree->get_root()->set_game_viewport(false);
 }
 
 TEST_CASE("[SceneTree][KeshGame] the Injection doors stamp and the hardware lanes never do") {
 	SceneTree *tree = SceneTree::get_singleton();
 	Window *root = tree->get_root().ptr();
-	tree->set_is_game_tree(true);
+	tree->get_root()->set_game_viewport(true);
 
 	KeshActionRegistry registry;
 	registry.register_action(make_action("stamp_song"), "test");
@@ -1967,7 +2111,7 @@ TEST_CASE("[SceneTree][KeshGame] the Injection doors stamp and the hardware lane
 	h_hook = Ref<KeshInputRegistration>();
 	player->set_viewport(nullptr);
 	tree->set_current_game(Ref<KeshGame>());
-	tree->set_is_game_tree(false);
+	tree->get_root()->set_game_viewport(false);
 }
 
 } // namespace TestKeshGameHosting

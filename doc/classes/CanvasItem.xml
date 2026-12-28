@@ -642,6 +642,30 @@
 				[b]Note:[/b] For controls that inherit [Popup], the correct way to make them visible is to call one of the multiple [code]popup*()[/code] functions instead.
 			</description>
 		</method>
+		<method name="xform_position_local_to_screen" qualifiers="const">
+			<return type="Vector2" />
+			<param index="0" name="local_position" type="Vector2" />
+			<description>
+				Transforms [param local_position] from this node's local coordinates to display screen coordinates, composed through this item's tower.
+				For the opposite operation, use [method CanvasItem.xform_position_screen_to_local].
+			</description>
+		</method>
+		<method name="xform_position_local_to_viewport" qualifiers="const">
+			<return type="Vector2" />
+			<param index="0" name="local_position" type="Vector2" />
+			<description>
+				Transforms [param local_position] from this node's local coordinates to the coordinates of the viewport containing it.
+				For the opposite operation, use [method CanvasItem.xform_position_viewport_to_local].
+			</description>
+		</method>
+		<method name="xform_position_screen_to_local" qualifiers="const">
+			<return type="Vector2" />
+			<param index="0" name="screen_position" type="Vector2" />
+			<description>
+				Transforms [param screen_position] from display screen coordinates to this node's local coordinates, composed through this item's tower.
+				For the opposite operation, use [method CanvasItem.xform_position_local_to_screen].
+			</description>
+		</method>
 		<method name="xform_position_viewport_to_local" qualifiers="const">
 			<return type="Vector2" />
 			<param index="0" name="viewport_position" type="Vector2" />

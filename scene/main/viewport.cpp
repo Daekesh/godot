@@ -786,8 +786,8 @@ void Viewport::_notification(int p_what) {
 		} break;
 
 		case NOTIFICATION_INTERNAL_PROCESS: {
-// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the hover producer - a game-role tower re-picks its parked cursor once per frame, so a widget sliding in or out gets its enter/exit (the hover_start/end bridge) without waiting for a mouse event; the invalidation makes the pick cache live one frame
-			if (_is_routing_game_input() && (gui.mouse_in_viewport || gui.mouse_over.is_valid())) {
+// @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the hover producer - a tower re-picks its parked cursor once per frame, so a widget sliding in or out gets its enter/exit (the hover_start/end bridge) without waiting for a mouse event; the invalidation makes the pick cache live one frame
+			if (gui.mouse_in_viewport || gui.mouse_over.is_valid()) {
 				gui.pick_valid = false;
 				_update_mouse_over(gui.last_mouse_pos);
 			}
@@ -1740,10 +1740,6 @@ String Viewport::_gui_get_tooltip(Control *p_control, const Vector2 &p_pos, Cont
 
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: tooltip dwell producer - the timer keys on the tooltip owner's identity, so moving between a widget's children holds the dwell
 void Viewport::_gui_update_tooltip_dwell(Control *p_over) {
-	if (!_is_routing_game_input()) {
-		return;
-	}
-
 	if (!Input::get_singleton()->get_mouse_button_mask().is_empty()) {
 		return; // pressed motion never dwells: scrubbing is not hovering
 	}
@@ -2875,11 +2871,7 @@ Window *Viewport::get_base_window() {
 }
 
 void Viewport::_gui_remove_focus_for_window(Node *p_window) {
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the cross-Viewport focus sweep halts on a game-role Viewport - its internal focus owner coexists with every other Viewport's: the chain, not the sweep, moves focus between towers
-	if (get_base_window() == p_window && !_is_routing_game_input()) {
-		gui_release_focus();
-	}
-// @KESH_CHANGE - END
+// CODE REMOVED: the cross-Viewport focus sweep - every tower keeps its internal focus owner under the routing law, and the chain, not a window-wide release, moves focus between towers
 }
 
 bool Viewport::_gui_control_has_focus(const Control *p_control, bool p_ignore_hidden_focus) {
@@ -3438,9 +3430,7 @@ void Viewport::push_input(RequiredParam<InputEvent> p_event, bool p_local_coords
 		return;
 	}
 
-	if (Engine::get_singleton()->is_editor_hint() && get_tree()->get_edited_scene_root() && get_tree()->get_edited_scene_root()->is_ancestor_of(this)) {
-		return;
-	}
+// CODE REMOVED: the editor-hint edited-scene exclusion gate - the edited scene's tower is input-inert through its own disable_input state (EditorNode stamps its scene root), so no consume law reads the editor hint
 
 	Ref<InputEvent> ev;
 	if (!p_local_coords) {
@@ -3467,28 +3457,14 @@ void Viewport::push_input(RequiredParam<InputEvent> p_event, bool p_local_coords
 	}
 // @KESH_CHANGE - END
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: game-role Viewports consume through Central Dispatch instead of the legacy _input/GUI/unhandled dispatch; a fresh event opens the pass on the containing Window, a stamped one arriving at a different tower is the chain-fed law answering its focus path, and a Viewport under a Window never opens a pass of its own (a Viewport outside a game role consumes nothing through these lanes; the editor tower joins at its input-role migration, its legacy delivery gone, hence the editor-hint gate)
-	if (_is_routing_game_input()) {
-		if (Object::cast_to<Window>(this) == nullptr) {
-			event_count++;
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: every tower consumes through Central Dispatch, the pass opens on the containing Window
+	if (Object::cast_to<Window>(this) == nullptr) {
+		event_count++;
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: a forwarded feed is the chain's hand-off generalized past the carrier widget - SubViewportContainer feeds its inner Viewport's tower directly (4.8 forwarding law), so a fed non-Window Viewport answers with the focus path's callee. It never opens a pass of its own.
 // @KESH_CHANGE [DIVERGENCE] [Feature: input answer] #InputAnswer - BEGIN: the fed feed answers through the event: the focus path's offers stamp their own acceptors, and a bare halt is the tower's own answer
-			routing_focus_path(ev);
+		routing_focus_path(ev);
 // @KESH_CHANGE - END
 // @KESH_CHANGE - END
-#if !defined(PHYSICS_2D_DISABLED) || !defined(PHYSICS_3D_DISABLED)
-// @KESH_CHANGE [IMPROVEMENT] [Feature: physics picking feed] #PhysicsPicking - BEGIN: the routed consume tail feeds picking what the lanes declined, as upstream's push tail did after the GUI
-			_feed_physics_picking(ev);
-// @KESH_CHANGE - END
-#endif // !defined(PHYSICS_2D_DISABLED) || !defined(PHYSICS_3D_DISABLED)
-			return;
-		}
-		if (!ev->is_pass_head_run()) {
-			Input::get_singleton()->dispatch_routing_pass(ev, get_window()); // raw pushes are doors onto the central pass; its answers ride the event
-		} else if (get_instance_id() != ev->get_pass_carrier()) {
-			routing_focus_path(ev); // the pass already ran: this Window was fed by another tower's chain, and its focus path stamps its own answer
-		}
-		event_count++;
 #if !defined(PHYSICS_2D_DISABLED) || !defined(PHYSICS_3D_DISABLED)
 // @KESH_CHANGE [IMPROVEMENT] [Feature: physics picking feed] #PhysicsPicking - BEGIN: the routed consume tail feeds picking what the lanes declined, as upstream's push tail did after the GUI
 		_feed_physics_picking(ev);
@@ -3496,16 +3472,20 @@ void Viewport::push_input(RequiredParam<InputEvent> p_event, bool p_local_coords
 #endif // !defined(PHYSICS_2D_DISABLED) || !defined(PHYSICS_3D_DISABLED)
 		return;
 	}
-// @KESH_CHANGE - END
-
-	if (!ev->is_consumed()) {
-		ERR_FAIL_COND(!is_inside_tree());
-		get_tree()->_call_input_pause(input_group, SceneTree::CALL_INPUT_TYPE_INPUT, ev, this); //_input stays the raw door; the lanes below it were rip-removed (see CODE REMOVED)
+	if (!ev->is_pass_head_run()) {
+		Input::get_singleton()->dispatch_routing_pass(ev, get_window()); // raw pushes are doors onto the central pass; its answers ride the event
+	} else if (get_instance_id() != ev->get_pass_carrier()) {
+		routing_focus_path(ev); // the pass already ran: this Window was fed by another tower's chain, and its focus path stamps its own answer
 	}
-
-	// CODE REMOVED: the GUI input call, its state cleanup, and the unhandled-input walker - legacy dispatch below _input retires to the lane rebuild.
-
 	event_count++;
+#if !defined(PHYSICS_2D_DISABLED) || !defined(PHYSICS_3D_DISABLED)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: physics picking feed] #PhysicsPicking - BEGIN: the routed consume tail feeds picking what the lanes declined, as upstream's push tail did after the GUI
+		_feed_physics_picking(ev);
+// @KESH_CHANGE - END
+#endif // !defined(PHYSICS_2D_DISABLED) || !defined(PHYSICS_3D_DISABLED)
+	return;
+
+// CODE REMOVED: the bare _input door and the game-role routing gate above it - every tower routes, and no tower keeps a legacy branch below the lanes.
 }
 
 // @KESH_CHANGE [IMPROVEMENT] [Feature: physics picking feed] #PhysicsPicking - BEGIN: upstream's push-tail feed re-homed onto the routed consume tail: the captured refusal and the class set are upstream's
@@ -3535,17 +3515,7 @@ void Viewport::push_unhandled_input(RequiredParam<InputEvent> p_event, bool p_lo
 		return;
 	}
 
-	if (Engine::get_singleton()->is_editor_hint() && get_tree()->get_edited_scene_root() && get_tree()->get_edited_scene_root()->is_ancestor_of(this)) {
-		return;
-	}
-
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #R12 - BEGIN: a game-role Viewport routes its input, so this deprecated bypass must not resurrect the legacy unhandled/shortcut callbacks the Routing Sequence already retired; push_input is the routed door
-	if (_is_routing_game_input()) {
-		return;
-	}
-// @KESH_CHANGE - END
-
-	// CODE REMOVED: the deprecated bypass's unhandled walker - push_input is the only door; reviving legacy callbacks is illegal.
+// CODE REMOVED: the bypass's edited-scene gate (the inert scene root answers for it, see push_input) - and the deprecated bypass's game-role refusal and unhandled walker - push_input is the only door; reviving legacy callbacks is illegal.
 }
 #endif // DISABLE_DEPRECATED
 
@@ -3932,18 +3902,25 @@ void Viewport::set_ui_input_mode(UIInputMode p_ui_input_mode) {
 	ui_input_mode = p_ui_input_mode;
 }
 
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: the tower's declarations are stored data: game-ness is stamped, not derived
 bool Viewport::is_game_viewport() const {
 	ERR_READ_THREAD_GUARD_V(false);
-	if (!is_inside_tree()) {
-		return false; // a Viewport outside a tree runs no game role
-	}
-	const SceneTree *tree = get_tree();
-	return tree != nullptr && tree->is_game_tree();
+	return game_viewport;
 }
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input #R12 - BEGIN: the one game-role routing predicate - every game Viewport outside the editor consumes through the Routing Sequence and every legacy input callback stays dead on it, the deprecated unhandled bypass included (the Viewport is Player-ignorant - the predicate consults no link; Viewports under a Window hold no dispatch of their own, the push gate says where the pass opens)
-bool Viewport::_is_routing_game_input() const {
-	return is_game_viewport() && !Engine::get_singleton()->is_editor_hint();
+void Viewport::set_game_viewport(bool p_game_viewport) {
+	ERR_MAIN_THREAD_GUARD;
+	game_viewport = p_game_viewport;
+}
+
+Ref<KeshGame> Viewport::get_host_game() const {
+	ERR_READ_THREAD_GUARD_V(Ref<KeshGame>());
+	return host_game;
+}
+
+void Viewport::set_host_game(const Ref<KeshGame> &p_game) {
+	ERR_MAIN_THREAD_GUARD;
+	host_game = p_game;
 }
 // @KESH_CHANGE - END
 
@@ -6037,8 +6014,13 @@ void Viewport::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_ui_input_mode"), &Viewport::get_ui_input_mode);
 	ClassDB::bind_method(D_METHOD("set_ui_input_mode", "mode"), &Viewport::set_ui_input_mode);
 	ClassDB::bind_method(D_METHOD("is_game_viewport"), &Viewport::is_game_viewport);
+	ClassDB::bind_method(D_METHOD("set_game_viewport", "enabled"), &Viewport::set_game_viewport);
+	ClassDB::bind_method(D_METHOD("get_host_game"), &Viewport::get_host_game);
+	ClassDB::bind_method(D_METHOD("set_host_game", "game"), &Viewport::set_host_game);
 
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "ui_input_mode", PROPERTY_HINT_ENUM, "Disabled,Enabled,PassThrough"), "set_ui_input_mode", "get_ui_input_mode");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "game_viewport"), "set_game_viewport", "is_game_viewport");
+	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "host_game", PROPERTY_HINT_RESOURCE_TYPE, "KeshGame"), "set_host_game", "get_host_game");
 // @KESH_CHANGE - END
 
 	ClassDB::bind_method(D_METHOD("set_handle_input_locally", "enable"), &Viewport::set_handle_input_locally);

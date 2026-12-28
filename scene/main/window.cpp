@@ -2081,12 +2081,8 @@ bool Window::_can_consume_input_events() const {
 void Window::_window_input(const Ref<InputEvent> &p_ev) {
 	ERR_MAIN_THREAD_GUARD;
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: game events carry device-instance ids from arrival onward
-	if (is_game_viewport()) {
-		// The role gate: only game-role trees stamp; the editor's tree
-		// never carries the flag, so editor windows keep raw device ids.
-		Input::get_singleton()->stamp_game_device(p_ev);
-	}
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: events carry device-instance ids from arrival onward - every window stamps, so an event's device answers to the same instance ids the seats hold
+	Input::get_singleton()->stamp_game_device(p_ev);
 // @KESH_CHANGE - END
 
 	if (exclusive_child != nullptr) {

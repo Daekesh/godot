@@ -32,7 +32,6 @@
 				Return the description of the keyboard shortcuts and other contextual help for this control.
 			</description>
 		</method>
-<!-- @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the script side of the Can-Drag door: consent begins, payload rides after -->
 		<method name="_can_drag" qualifiers="virtual const">
 			<return type="bool" />
 			<param index="0" name="at_position" type="Vector2" />
@@ -54,7 +53,6 @@
 				[/codeblocks]
 			</description>
 		</method>
-<!-- @KESH_CHANGE - END -->
 		<method name="_can_drop_data" qualifiers="virtual const">
 			<return type="bool" />
 			<param index="0" name="at_position" type="Vector2" />
@@ -62,25 +60,26 @@
 			<description>
 				Godot calls this method to test if [param data] from a control's [method _get_drag_data] can be dropped at [param at_position]. [param at_position] is local to this control.
 				This method should only be used to test the data. Process the data in [method _drop_data].
-<!-- @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: pointerless drags are commanded or scripted, not an accessibility shortcut -->
-				[b]Note:[/b] If the drag was commanded from the keyboard or by script rather than gestured with the pointer, [param at_position] is set to [constant Vector2.INF], and the currently selected item/text position should be used as the drop position.
-<!-- @KESH_CHANGE - END -->
-				[codeblocks]
-				[gdscript]
-				func _can_drop_data(position, data):
-					# Check position if it is relevant to you
-					# Otherwise, just check data
-					return typeof(data) == TYPE_DICTIONARY and data.has("expected")
-				[/gdscript]
-				[csharp]
-				public override bool _CanDropData(Vector2 atPosition, Variant data)
-				{
-					// Check position if it is relevant to you
-					// Otherwise, just check data
-					return data.VariantType == Variant.Type.Dictionary &amp;&amp; data.AsGodotDictionary().ContainsKey("expected");
-				}
-				[/csharp]
-				[/codeblocks]
+			</description>
+		</method>
+		<method name="_consume_action" qualifiers="virtual const">
+			<return type="bool" />
+			<param index="0" name="action_event" type="KeshActionEvent" />
+			<param index="1" name="context" type="KeshActionContext" />
+			<description>
+			</description>
+		</method>
+		<method name="_consume_input" qualifiers="virtual const">
+			<return type="bool" />
+			<param index="0" name="event" type="InputEvent" />
+			<description>
+			</description>
+		</method>
+		<method name="_consume_raw" qualifiers="virtual const">
+			<return type="bool" />
+			<param index="0" name="event" type="InputEvent" />
+			<param index="1" name="window" type="Variant" />
+			<description>
 			</description>
 		</method>
 		<method name="_drop_data" qualifiers="virtual">
@@ -89,29 +88,6 @@
 			<param index="1" name="data" type="Variant" />
 			<description>
 				Godot calls this method to pass you the [param data] from a control's [method _get_drag_data] result. Godot first calls [method _can_drop_data] to test if [param data] is allowed to drop at [param at_position] where [param at_position] is local to this control.
-<!-- @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: pointerless drags are commanded or scripted, not an accessibility shortcut -->
-				[b]Note:[/b] If the drag was commanded from the keyboard or by script rather than gestured with the pointer, [param at_position] is set to [constant Vector2.INF], and the currently selected item/text position should be used as the drop position.
-<!-- @KESH_CHANGE - END -->
-				[codeblocks]
-				[gdscript]
-				func _can_drop_data(position, data):
-					return typeof(data) == TYPE_DICTIONARY and data.has("color")
-
-				func _drop_data(position, data):
-					var color = data["color"]
-				[/gdscript]
-				[csharp]
-				public override bool _CanDropData(Vector2 atPosition, Variant data)
-				{
-					return data.VariantType == Variant.Type.Dictionary &amp;&amp; data.AsGodotDictionary().ContainsKey("color");
-				}
-
-				public override void _DropData(Vector2 atPosition, Variant data)
-				{
-					Color color = data.AsGodotDictionary()["color"].AsColor();
-				}
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="_get_accessibility_container_name" qualifiers="virtual const">
@@ -135,25 +111,6 @@
 			<description>
 				Godot calls this method to get data that can be dragged and dropped onto controls that expect drop data. Returns [code]null[/code] if there is no data to drag. Controls that want to receive drop data should implement [method _can_drop_data] and [method _drop_data]. [param at_position] is local to this control. Drag may be forced with [method force_drag].
 				A preview that will follow the mouse that should represent the data can be set with [method set_drag_preview]. A good time to set the preview is in this method.
-<!-- @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: pointerless drags are commanded or scripted, not an accessibility shortcut -->
-				[b]Note:[/b] If the drag was commanded from the keyboard or by script rather than gestured with the pointer, [param at_position] is set to [constant Vector2.INF], and the currently selected item/text position should be used as the drag position.
-<!-- @KESH_CHANGE - END -->
-				[codeblocks]
-				[gdscript]
-				func _get_drag_data(position):
-					var mydata = make_data() # This is your custom method generating the drag data.
-					set_drag_preview(make_preview(mydata)) # This is your custom method generating the preview of the drag data.
-					return mydata
-				[/gdscript]
-				[csharp]
-				public override Variant _GetDragData(Vector2 atPosition)
-				{
-					var myData = MakeData(); // This is your custom method generating the drag data.
-					SetDragPreview(MakePreview(myData)); // This is your custom method generating the preview of the drag data.
-					return myData;
-				}
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="_get_maximum_size" qualifiers="virtual const">
@@ -278,6 +235,12 @@
 				[/codeblocks]
 			</description>
 		</method>
+		<method name="_propagate_input" qualifiers="virtual const">
+			<return type="bool" />
+			<param index="0" name="event" type="InputEvent" />
+			<description>
+			</description>
+		</method>
 		<method name="_structured_text_parser" qualifiers="virtual const">
 			<return type="Vector3i[]" />
 			<param index="0" name="args" type="Array" />
@@ -287,7 +250,6 @@
 				Returns an [Array] of [Vector3i] text ranges and text base directions, in the left-to-right order. Ranges should cover full source [param text] without overlaps. BiDi algorithm will be used on each range separately.
 			</description>
 		</method>
-<!-- CODE REMOVED: accessibility_drag and accessibility_drop - the ui_drag and ui_drop verbs with their script doors retire the keyboard drag pair. -->
 		<method name="add_theme_color_override">
 			<return type="void" />
 			<param index="0" name="name" type="StringName" />
@@ -1118,14 +1080,12 @@
 				Invalidates the minimum size cache in this node and in parent nodes up to top level. Intended to be used with [method get_minimum_size] when the return value is changed. Setting [member custom_minimum_size] directly calls this method automatically.
 			</description>
 		</method>
-		<!-- @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: scripted Use (spec input-mouse MR12/OQ7) -->
 		<method name="use">
 			<return type="void" />
 			<description>
 				Delivers a [code]ui_use[/code] press-and-release pair directly to this [Control]'s own input door, as if the pointer had clicked it. This call is address-only: it never moves focus and never commits to the action records - focus and Use are separate calls (see [method grab_focus]). Handlers can tell the scripted origin: the pulse carries [constant InputEvent.DEVICE_ID_EMULATION].
 			</description>
 		</method>
-		<!-- @KESH_CHANGE - END -->
 		<method name="warp_mouse">
 			<return type="void" />
 			<param index="0" name="position" type="Vector2" />
@@ -1467,6 +1427,58 @@
 		</constant>
 		<constant name="MOUSE_BEHAVIOR_ENABLED" value="2" enum="MouseBehaviorRecursive">
 			Allows the control to receive mouse input, depending on the [member mouse_filter]. This can be used to ignore the parent's [member mouse_behavior_recursive]. [method get_mouse_filter_with_override] will return the [member mouse_filter].
+		</constant>
+		<constant name="INTENT_USE" value="0" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_DOUBLE_USE" value="1" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_TRIPLE_USE" value="2" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_COMMIT" value="3" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_CONTEXT_MENU" value="4" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_NAVIGATE_NEXT" value="5" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_NAVIGATE_PREVIOUS" value="6" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_NAVIGATE_UP" value="7" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_NAVIGATE_DOWN" value="8" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_NAVIGATE_LEFT" value="9" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_NAVIGATE_RIGHT" value="10" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_SCROLL_UP" value="11" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_SCROLL_DOWN" value="12" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_SCROLL_LEFT" value="13" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_SCROLL_RIGHT" value="14" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_STEP_UP" value="15" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_STEP_DOWN" value="16" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_STEP_LEFT" value="17" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_STEP_RIGHT" value="18" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_ZOOM" value="19" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_CANCEL" value="20" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_SHOW_TOOLTIP" value="21" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_HIDE_TOOLTIP" value="22" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_HOVER_START" value="23" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_HOVER_END" value="24" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_COUNT" value="25" enum="KeshWidgetIntent">
 		</constant>
 		<constant name="NOTIFICATION_RESIZED" value="40">
 			Sent when the node changes size. Use [member size] to get the new size.

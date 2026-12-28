@@ -43,6 +43,9 @@
 #include "editor/docks/filesystem_dock.h"
 #include "editor/editor_interface.h"
 #include "editor/editor_node.h"
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: the resident editor Game the PM/editor boot hosts by class name
+#include "editor/kesh_editor_game.h"
+// @KESH_CHANGE - END
 #include "editor/editor_string_names.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/export/editor_export_platform.h"
@@ -192,6 +195,11 @@ void register_editor_types() {
 	GDREGISTER_CLASS(EditorScriptPicker);
 	GDREGISTER_ABSTRACT_CLASS(EditorUndoRedoManager);
 	GDREGISTER_CLASS(EditorContextMenuPlugin);
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: the editor Game pair, hosted by PM/editor boot through the kesh_editor/* settings
+	GDREGISTER_CLASS(KeshEditorGame);
+	GDREGISTER_CLASS(KeshEditorGameDirector);
+// @KESH_CHANGE - END
 
 	GDREGISTER_ABSTRACT_CLASS(FileSystemDock);
 	GDREGISTER_VIRTUAL_CLASS(EditorFileSystemImportFormatSupportQuery);

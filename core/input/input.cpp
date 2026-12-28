@@ -933,8 +933,7 @@ bool Input::is_device_heard(const Ref<InputEvent> &p_event) const {
 	if (p_event.is_null()) {
 		return false;
 	}
-	const SceneTree *tree = SceneTree::get_singleton();
-	const Ref<KeshGame> game = (tree != nullptr) ? tree->get_current_game() : Ref<KeshGame>();
+	const Ref<KeshGame> game = KeshGame::get_current(); // process law: hearing belongs to the seats, and the seats live in the Current Game
 	if (game.is_null()) {
 		return false; // no Game, no seat: hardware may still answer doors, but nothing here can trigger an Action
 	}
@@ -1156,7 +1155,9 @@ bool Input::dispatch_routing_pass(const Ref<InputEvent> &p_event, Window *p_wind
 		return false;
 	}
 
-	const Ref<KeshGame> game = tree->get_current_game();
+	// Dispatch resolves the carrier's pinned host first and the process Current Game otherwise; there is no fallback to lean on -
+	// no Game means nothing drains, claims or sweeps, and the device-agnostic legs answer exactly as they do in a game.
+	const Ref<KeshGame> game = (p_window != nullptr && p_window->get_host_game().is_valid()) ? p_window->get_host_game() : KeshGame::get_current();
 	KeshInputBindingHolder *hooks = nullptr;
 	if (game.is_valid()) {
 		game->drain_pending_player_mutations(); // the drain's one home (start of the next pass): stacks, default edits, InputBindings edits, seat changes
@@ -1278,23 +1279,29 @@ bool Input::dispatch_routing_pass(const Ref<InputEvent> &p_event, Window *p_wind
 			// own Player's seats. A DISABLED seat's leg is skipped: its
 			// events committed like everyone else's and nothing notifies it -
 			// game-input disabling is the Player's own property, no Viewport
-			// is consulted.
-			for (const Ref<KeshActionEvent> &action_event : sweep->action_events) {
-				if (action_event->is_processed()) {
-					continue; // answered by the UI loop above
-				}
-				const Ref<KeshInputAction> action = action_event->get_binding().action;
-				if (action.is_null()) {
-					continue;
-				}
-				const KeshInputAction::Filter filter = action->get_filter();
-				if (filter != KeshInputAction::Filter::GAME && filter != KeshInputAction::Filter::BOTH) {
-					continue; // Filter is notification eligibility, never a halt
-				}
-				const Ref<KeshPlayer> player = action_event->get_player();
-				if (player.is_valid() && !player->is_game_input_disabled()) {
-					set_query_context(player.ptr(), &sweep->transaction); // broadcast polls answer from the announcing Player, never a sibling
-					player->broadcast_notify(action_event); // shotgun broadcast; the holder already marked an answered event
+			// is consulted. The carrier tower's declaration gates this whole leg: a plain tower resolves, claims and
+			// notifies UI like everyone else, and Game mechanics answer only where its host stamped game-ness
+			// (game boot stamps its root). A towerless dispatch is the Frame Refresh pump's carrier form: the tick is
+			// born of the resolved Game's own Players, so no declaration exists to consult and the legs answer.
+			const bool game_legs_open = (p_window == nullptr) || p_window->is_game_viewport();
+			if (game_legs_open) {
+				for (const Ref<KeshActionEvent> &action_event : sweep->action_events) {
+					if (action_event->is_processed()) {
+						continue; // answered by the UI loop above
+					}
+					const Ref<KeshInputAction> action = action_event->get_binding().action;
+					if (action.is_null()) {
+						continue;
+					}
+					const KeshInputAction::Filter filter = action->get_filter();
+					if (filter != KeshInputAction::Filter::GAME && filter != KeshInputAction::Filter::BOTH) {
+						continue; // Filter is notification eligibility, never a halt
+					}
+					const Ref<KeshPlayer> player = action_event->get_player();
+					if (player.is_valid() && !player->is_game_input_disabled()) {
+						set_query_context(player.ptr(), &sweep->transaction); // broadcast polls answer from the announcing Player, never a sibling
+						player->broadcast_notify(action_event); // shotgun broadcast; the holder already marked an answered event
+					}
 				}
 			}
 		}
@@ -3080,6 +3087,12 @@ Input::Input() {
 	ignore_joypad_on_unfocused_application = GLOBAL_DEF_RST_BASIC("input_devices/joypads/ignore_joypad_on_unfocused_application", false);
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: action scan directories default
 	GLOBAL_DEF("kesh_input/action_scan_dirs", PackedStringArray());
+// @KESH_CHANGE - END
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: the hosted Game's home classes, consulted at boot - Main::start reads the game pair in game mode and the editor pair for the Project Manager and the editor
+	GLOBAL_DEF("kesh_game/game_class", "KeshGame");
+	GLOBAL_DEF("kesh_game/director_class", "KeshGameDirector");
+	GLOBAL_DEF("kesh_editor/game_class", "KeshEditorGame");
+	GLOBAL_DEF("kesh_editor/director_class", "KeshEditorGameDirector");
 // @KESH_CHANGE - END
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: device lifecycle rides the legacy funnel's deferred emit to reach the main thread
 	connect(SNAME("joy_connection_changed"), callable_mp(this, &Input::on_joy_connection_changed), CONNECT_DEFERRED);

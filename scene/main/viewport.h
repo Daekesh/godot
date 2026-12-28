@@ -44,6 +44,7 @@ class CanvasLayer;
 class Control;
 class Label;
 // @KESH_CHANGE [DIVERGENCE] #ConsumerLedger - BEGIN: the lane's seat helpers name the Player whose record carries the Use debt
+class KeshGame;
 class KeshPlayer;
 // @KESH_CHANGE - END
 class SceneTreeTimer;
@@ -312,8 +313,10 @@ private:
 	bool propagate_shortcuts_to_parent = false;
 	bool shortcut_use_focus_owner = true;
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: per-Viewport input-mode gates (the Routing Sequence's seat table retired - hooks live on the current Game's KeshInputBindings; the game mode retired to the Player's mute)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: per-Viewport input-mode gates and tower declarations (the Routing Sequence's seat table retired - hooks live on the current Game's KeshInputBindings; the game mode retired to the Player's mute)
 	UIInputMode ui_input_mode = UI_INPUT_MODE_ENABLED;
+	bool game_viewport = false; // the tower's own declaration of game-ness: Game-mechanics legs answer only where stamped; hosting code stamps it (a fresh tower is a plain one)
+	Ref<KeshGame> host_game; // the Game this tower pins for dispatch; null answers the process Current Game (the slot is for tool windows and multi-Game processes)
 // @KESH_CHANGE - END
 
 	Ref<World2D> world_2d;
@@ -802,13 +805,16 @@ public:
 	void set_handle_input_locally(bool p_enable);
 	bool is_handling_input_locally() const;
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: game-role routing surface: role and mode (Viewports are Player-ignorant - links, rosters, queries and per-Viewport seats are all retired; hooks are the current Game's global table; GameInputMode retired, the game-loop mute is the Player's)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: routing surface: mode and per-tower declarations (Viewports are Player-ignorant - links, rosters, queries and per-Viewport seats are all retired; hooks are the current Game's global table; GameInputMode retired, the game-loop mute is the Player's)
 	UIInputMode get_ui_input_mode() const;
 	void set_ui_input_mode(UIInputMode p_ui_input_mode);
 
-	bool is_game_viewport() const; // derived from the tree's game-role flag; only these Viewports take the new consume path
+	bool is_game_viewport() const; // the tower's own stored declaration: Game-mechanics legs answer only where stamped; every tower routes whether stamped or not
+	void set_game_viewport(bool p_game_viewport); // hosting law: the code that hosts a Game's content stamps its towers (game boot stamps its root)
+
+	Ref<KeshGame> get_host_game() const;
+	void set_host_game(const Ref<KeshGame> &p_game); // pin a Game for this tower's dispatch; null answers the process Current Game
 	bool routing_focus_path(const Ref<InputEvent> &p_event); // engine-internal: the focus-path callee the central pass calls on the provided Window - the widget hand-off and the focus owner's typing lane
-	bool _is_routing_game_input() const; // engine-internal: the compound game-role predicate shared by the consume gate and the deprecated push_unhandled_input bypass
 // @KESH_CHANGE - END
 
 	void set_propagate_shortcuts_to_parent(bool p_enable);
