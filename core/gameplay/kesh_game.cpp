@@ -399,6 +399,9 @@ void KeshGame::_bind_methods()
 	ClassDB::bind_method(D_METHOD("get_director"), &KeshGame::get_director);
 	ClassDB::bind_method(D_METHOD("set_director", "director"), &KeshGame::set_director);
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "director", PROPERTY_HINT_RESOURCE_TYPE, "KeshGameDirector"), "set_director", "get_director");
+	// The birth Director must not become the class default: ClassDB warns
+	// wherever it reads a cached default holding a live object (doc scan, revert).
+	ADD_PROPERTY_DEFAULT("director", Ref<KeshGameDirector>());
 	// The door's ask: the asking device and the join code row that matched.
 	// A seat is whatever the Game does next (create a Player, adopt a User...);
 	// the door only ever asks once per device until something resolves it.
