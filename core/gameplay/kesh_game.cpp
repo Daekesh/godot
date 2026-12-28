@@ -511,6 +511,9 @@ void KeshGame::_bind_methods()
 	ClassDB::bind_method(D_METHOD("get_director"), &KeshGame::get_director);
 	ClassDB::bind_method(D_METHOD("set_director", "director"), &KeshGame::set_director);
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "director", PROPERTY_HINT_RESOURCE_TYPE, "KeshGameDirector"), "set_director", "get_director");
+	// The birth Director must not become the class default: ClassDB warns
+	// wherever it reads a cached default holding a live object (doc scan, revert).
+	ADD_PROPERTY_DEFAULT("director", Ref<KeshGameDirector>());
 	ClassDB::bind_method(D_METHOD("get_viewport"), &KeshGame::get_viewport);
 	ClassDB::bind_method(D_METHOD("set_viewport", "viewport"), &KeshGame::set_viewport);
 	ClassDB::bind_method(D_METHOD("get_input_tower"), &KeshGame::get_input_tower);
