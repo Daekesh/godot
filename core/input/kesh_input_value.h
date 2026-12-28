@@ -23,13 +23,29 @@ enum class KeshInputDeviceSet : int64_t
 };
 VARIANT_ENUM_CAST(KeshInputDeviceSet); // scripts speak it as ints; KeshKeys binds the named constants
 
+// Which part of the axis an AXIS-set source is: the whole axis, or one end of it.
+// FULL owns zeros in the extent bits, so every code written before this facet exists
+// reads as FULL bit-for-bit - stored configs need no migration.
+enum class KeshInputAxisExtent : int64_t
+{
+	FULL     = 0,
+	POSITIVE = 1,
+	NEGATIVE = 2,
+	MAX,
+};
+VARIANT_ENUM_CAST(KeshInputAxisExtent); // scripts speak it as ints; KeshKeys binds the named constants
+
 // The encoding's one home: the Set owns the code's high byte, the index its low
-// byte. Producers encode, the pumps decode - nothing else does bit arithmetic.
+// byte, the Axis Extent two bits above the Set. Producers encode, the pumps decode
+// - nothing else does bit arithmetic.
 constexpr int64_t KESH_SOURCE_SET_SHIFT = 8;
 constexpr int64_t KESH_SOURCE_INDEX_MASK = 0xFF;
+constexpr int64_t KESH_SOURCE_EXTENT_SHIFT = 16;
+constexpr int64_t KESH_SOURCE_EXTENT_MASK = 0x3;
 
-static _FORCE_INLINE_ int64_t kesh_encode_source_code(KeshInputDeviceSet p_set, int64_t p_index) {
-	return (static_cast<int64_t>(p_set) << KESH_SOURCE_SET_SHIFT) | (p_index & KESH_SOURCE_INDEX_MASK);
+static _FORCE_INLINE_ int64_t kesh_encode_source_code(KeshInputDeviceSet p_set, int64_t p_index, KeshInputAxisExtent p_extent = KeshInputAxisExtent::FULL) {
+	return (static_cast<int64_t>(p_extent) << KESH_SOURCE_EXTENT_SHIFT) |
+			(static_cast<int64_t>(p_set) << KESH_SOURCE_SET_SHIFT) | (p_index & KESH_SOURCE_INDEX_MASK);
 }
 
 static _FORCE_INLINE_ KeshInputDeviceSet kesh_decode_source_set(int64_t p_code) {
@@ -38,6 +54,17 @@ static _FORCE_INLINE_ KeshInputDeviceSet kesh_decode_source_set(int64_t p_code) 
 
 static _FORCE_INLINE_ int64_t kesh_decode_source_index(int64_t p_code) {
 	return p_code & KESH_SOURCE_INDEX_MASK;
+}
+
+static _FORCE_INLINE_ KeshInputAxisExtent kesh_decode_source_axis_extent(int64_t p_code) {
+	return static_cast<KeshInputAxisExtent>((p_code >> KESH_SOURCE_EXTENT_SHIFT) & KESH_SOURCE_EXTENT_MASK);
+}
+
+// The whole-axis identity. Producers that speak no direction (the Game door's trigger
+// codes, as_text, the key tables) keep encoding FULL and their consumers strip here,
+// so an extent never leaks into a lane that has no direction to answer.
+static _FORCE_INLINE_ int64_t kesh_strip_source_axis_extent(int64_t p_code) {
+	return p_code & ~(KESH_SOURCE_EXTENT_MASK << KESH_SOURCE_EXTENT_SHIFT);
 }
 
 // The Input Source noun: physical identity only (keycode, mouse button, encoded
@@ -97,6 +124,32 @@ static _FORCE_INLINE_ bool operator==(const KeshInputChord &p_a, const KeshInput
 }
 static _FORCE_INLINE_ bool operator!=(const KeshInputChord &p_a, const KeshInputChord &p_b) {
 	return !(p_a == p_b);
+}
+
+// The one collision law of Binding Uniqueness: a chord collides with itself, and a
+// whole axis collides with either end of that same axis - one promise covers the same
+// ground. The two ends never collide (Up and Down are distinct promises), and a
+// modifier difference keeps the promises in separate slots, exactly as it does for
+// exact chords at establishment.
+static _FORCE_INLINE_ bool kesh_chords_collide(const KeshInputChord &p_a, const KeshInputChord &p_b) {
+	if (p_a == p_b) {
+		return true;
+	}
+	if (p_a.required_modifiers != p_b.required_modifiers) {
+		return false;
+	}
+	if (p_a.source.type != KeshDeviceType::GAMEPAD || p_b.source.type != KeshDeviceType::GAMEPAD) {
+		return false;
+	}
+	if (kesh_decode_source_set(p_a.source.code) != KeshInputDeviceSet::AXIS ||
+			kesh_decode_source_set(p_b.source.code) != KeshInputDeviceSet::AXIS) {
+		return false;
+	}
+	if (kesh_decode_source_index(p_a.source.code) != kesh_decode_source_index(p_b.source.code)) {
+		return false;
+	}
+	return kesh_decode_source_axis_extent(p_a.source.code) == KeshInputAxisExtent::FULL ||
+			kesh_decode_source_axis_extent(p_b.source.code) == KeshInputAxisExtent::FULL;
 }
 
 // Participation gate + response shape. Closed set: growth is new FIELDS,

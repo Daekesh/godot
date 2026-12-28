@@ -55,7 +55,11 @@ public:
 	// the engine-side lane). get_key's Dictionary carries device, set, code,
 	// name, label, description, axis_halves and aliases; empty when the code
 	// is unregistered. Descriptions read translated, labels and names stay
-	// source text - upstream's own split for these strings.
+	// source text - upstream's own split for these strings. The name doors
+	// speak the axis grains: an extent-bearing gamepad AXIS code reads as its
+	// half (the registered half-display, or the base name plus a generic
+	// direction word). is_registered and get_key keep exact-code semantics:
+	// the tables register whole axes.
 	bool is_key_registered(int p_device, int64_t p_code) const; // bound as is_registered
 	Dictionary get_key(int p_device, int64_t p_code) const;
 	String get_key_label(int p_device, int64_t p_code) const;

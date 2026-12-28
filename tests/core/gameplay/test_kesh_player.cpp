@@ -1600,4 +1600,228 @@ TEST_CASE("[Kesh][Player] The scripted presence trio reads the Player's own trut
 	CHECK_FALSE(player->is_action_just_pressed("kesh_pj_trio")); // the pressed edge left with the state
 }
 
+// A source-form Axis End row: presence on one grain of one pad Axis.
+static KeshBindingConfig end_config(int64_t p_axis, KeshInputAxisExtent p_extent) {
+	KeshBindingConfig config;
+	config.set_source(KeshInputSource { KeshDeviceType::GAMEPAD, kesh_encode_source_code(KeshInputDeviceSet::AXIS, p_axis, p_extent) });
+	return config;
+}
+
+TEST_CASE("[Kesh][Player] a stick presses the End it moved toward and displaces the opposite End") {
+	KeshActionRegistry registry;
+	registry.register_action(make_action("kesh_pj_up"), "test");
+	registry.register_action(make_action("kesh_pj_down"), "test");
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	String error;
+
+	Ref<KeshActionList> list;
+	list.instantiate();
+	list->add_entry("kesh_pj_up", Array {
+			KeshInputBindings::config_to_dict(end_config(static_cast<int64_t>(JoyAxis::LEFT_Y), KeshInputAxisExtent::NEGATIVE)),
+	});
+	list->add_entry("kesh_pj_down", Array {
+			KeshInputBindings::config_to_dict(end_config(static_cast<int64_t>(JoyAxis::LEFT_Y), KeshInputAxisExtent::POSITIVE)),
+	});
+	REQUIRE(bindings.register_list(list, error)); // the two Ends coexist: distinct promises
+
+	Ref<KeshGame> game;
+	game.instantiate();
+	game->set_input_bindings(&bindings);
+	game->set_action_registry(&registry);
+	Ref<KeshPlayer> player = game->create_player(0);
+	player->add_action_list(list, 0);
+	game->drain_pending_player_mutations();
+
+	KeshActionStateTransaction warm;
+	player->resolve_event(motion_event(1, 0.0f), warm); // rest releases every identity: both rows' waits are spent
+
+	KeshActionStateTransaction push;
+	Vector<Ref<KeshActionEvent>> answered = player->resolve_event(motion_event(1, -0.8f), push);
+	REQUIRE(answered.size() == 1); // the End press; the whole-axis identity has no row to speak
+	CHECK(answered[0]->get_action_name() == "kesh_pj_up");
+	CHECK(answered[0]->is_pressed());
+	push.commit(100);
+	CHECK(player->is_state_pressed("kesh_pj_up"));
+	CHECK_FALSE(player->is_state_pressed("kesh_pj_down"));
+
+	// The swing is displacement: one pass retires up and activates down, because a
+	// poll can deliver -0.9 then +0.8 with no rest event between - and the two Ends
+	// of one Axis are never live at once.
+	answered = player->resolve_event(motion_event(1, 0.8f), push);
+	REQUIRE(answered.size() == 2);
+	CHECK_FALSE(answered[0]->is_pressed()); // the displaced End speaks first
+	CHECK(answered[0]->get_action_name() == "kesh_pj_up");
+	CHECK(answered[1]->is_pressed());
+	CHECK(answered[1]->get_action_name() == "kesh_pj_down");
+	push.commit(101);
+	CHECK_FALSE(player->is_state_pressed("kesh_pj_up"));
+	CHECK(player->is_state_pressed("kesh_pj_down"));
+
+	// Crossing back into rest retires the held End through the release-all lane;
+	// the identities that hold nothing answer in silence.
+	KeshActionStateTransaction rest;
+	answered = player->resolve_event(motion_event(1, 0.05f), rest);
+	REQUIRE(answered.size() == 1);
+	CHECK_FALSE(answered[0]->is_pressed());
+	CHECK(answered[0]->get_action_name() == "kesh_pj_down");
+	rest.commit(102);
+	CHECK_FALSE(player->is_state_pressed("kesh_pj_down"));
+}
+
+TEST_CASE("[Kesh][Player] a crossing into rest releases every identity of the Axis") {
+	KeshActionRegistry registry;
+	registry.register_action(make_action("kesh_pj_hold"), "test");
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	String error;
+
+	Ref<KeshActionList> list;
+	list.instantiate();
+	list->add_entry("kesh_pj_hold", Array {
+			KeshInputBindings::config_to_dict(stick_config(static_cast<int>(JoyAxis::LEFT_X), KeshBindingSettings::DEFAULT_DEADZONE, 1.0)),
+	});
+	REQUIRE(bindings.register_list(list, error));
+
+	Ref<KeshGame> game;
+	game.instantiate();
+	game->set_input_bindings(&bindings);
+	game->set_action_registry(&registry);
+	Ref<KeshPlayer> player = game->create_player(0);
+	player->add_action_list(list, 0);
+	game->drain_pending_player_mutations();
+
+	KeshActionStateTransaction warm;
+	player->resolve_event(motion_event(0, 0.0f), warm);
+
+	KeshActionStateTransaction push;
+	// Only two identities press outside the gate (End + whole), and only the whole
+	// row exists: the End press is silent and the whole row answers exactly as it
+	// did before the grains existed.
+	Vector<Ref<KeshActionEvent>> answered = player->resolve_event(motion_event(0, -0.9f), push);
+	REQUIRE(answered.size() == 1);
+	CHECK(answered[0]->get_action_name() == "kesh_pj_hold");
+	push.commit(100);
+	CHECK(player->is_state_pressed("kesh_pj_hold"));
+
+	// Inside the gate the event presses nothing and releases all three identities;
+	// the whole row's retirement is the one voice, exactly as before.
+	answered = player->resolve_event(motion_event(0, -0.05f), push);
+	REQUIRE(answered.size() == 1);
+	CHECK_FALSE(answered[0]->is_pressed());
+	push.commit(101);
+	CHECK_FALSE(player->is_state_pressed("kesh_pj_hold"));
+}
+
+TEST_CASE("[Kesh][Player] the value follows the grain: Ends answer positive and the whole Axis keeps the sign") {
+	KeshActionRegistry registry;
+	registry.register_action(make_axis_action("kesh_pj_grain"), "test"); // authored End legs on LEFT_X
+	registry.register_action(make_axis_action("kesh_pj_walk"), "test"); // whole-axis row on RIGHT_X
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	String error;
+
+	// The S6 authoring shape: each End leg carries its own direction vector, so the
+	// sign the Action composes is authored, never physical (an invert-controls change
+	// is a mapping edit on this row).
+	KeshBindingConfig authored;
+	KeshLogicalAxis legs;
+	legs.add_input(KeshInputSource { KeshDeviceType::GAMEPAD,
+			kesh_encode_source_code(KeshInputDeviceSet::AXIS, static_cast<int64_t>(JoyAxis::LEFT_X), KeshInputAxisExtent::NEGATIVE) },
+			Vector2(-1.0, 0.0));
+	legs.add_input(KeshInputSource { KeshDeviceType::GAMEPAD,
+			kesh_encode_source_code(KeshInputDeviceSet::AXIS, static_cast<int64_t>(JoyAxis::LEFT_X), KeshInputAxisExtent::POSITIVE) },
+			Vector2(1.0, 0.0));
+	authored.set_axis(legs);
+
+	Ref<KeshActionList> list;
+	list.instantiate();
+	list->add_entry("kesh_pj_grain", Array { KeshInputBindings::config_to_dict(authored) });
+	list->add_entry("kesh_pj_walk", Array {
+			KeshInputBindings::config_to_dict(stick_config(static_cast<int>(JoyAxis::RIGHT_X), KeshBindingSettings::DEFAULT_DEADZONE, 1.0)),
+	});
+	REQUIRE(bindings.register_list(list, error));
+
+	Ref<KeshGame> game;
+	game.instantiate();
+	game->set_input_bindings(&bindings);
+	game->set_action_registry(&registry);
+	Ref<KeshPlayer> player = game->create_player(0);
+	player->add_action_list(list, 0);
+	game->drain_pending_player_mutations();
+
+	KeshActionStateTransaction warm;
+	player->resolve_event(motion_event(0, 0.0f), warm); // spend the grain row's wait (both legs)
+	player->resolve_event(motion_event(2, 0.0f), warm); // and the whole row's
+
+	KeshActionStateTransaction push;
+	Vector<Ref<KeshActionEvent>> answered = player->resolve_event(motion_event(0, -0.8f), push);
+	REQUIRE(answered.size() == 1);
+	// The End contributes the magnitude |v|; only the authored vector can make the
+	// fold negative. A raw that leaked the physical sign would compose +0.8 here.
+	CHECK(player->compose_action_value("kesh_pj_grain").x == doctest::Approx(-0.8));
+	push.commit(100);
+
+	// The swing: the displaced leg's deactivation says what it was saying (-0.8),
+	// and the new activation carries the authored +0.6.
+	answered = player->resolve_event(motion_event(0, 0.6f), push);
+	REQUIRE(answered.size() == 2);
+	CHECK(answered[0]->get_value().x == doctest::Approx(-0.8)); // e6 over the displaced leg
+	CHECK(answered[1]->get_value().x == doctest::Approx(0.6));
+	CHECK(player->compose_action_value("kesh_pj_grain").x == doctest::Approx(0.6));
+	push.commit(101);
+
+	// The whole-axis row keeps the signed physical value verbatim, both ways.
+	answered = player->resolve_event(motion_event(2, -0.5f), push);
+	REQUIRE(answered.size() == 1);
+	CHECK(player->compose_action_value("kesh_pj_walk").x == doctest::Approx(-0.5));
+	answered = player->resolve_event(motion_event(2, 0.5f), push); // value motion over the held row stays silent
+	CHECK(answered.size() == 0);
+	CHECK(player->compose_action_value("kesh_pj_walk").x == doctest::Approx(0.5));
+	push.commit(102);
+}
+
+TEST_CASE("[Kesh][Player] a still stick keeps its End warm") {
+	KeshActionRegistry registry;
+	Ref<KeshInputAction> hop = make_action("kesh_pj_hop");
+	hop->set_responder(true); // the re-fire law's door: a responder already answering hears the repeat
+	registry.register_action(hop, "test");
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	String error;
+
+	Ref<KeshActionList> list;
+	list.instantiate();
+	list->add_entry("kesh_pj_hop", Array {
+			KeshInputBindings::config_to_dict(end_config(static_cast<int64_t>(JoyAxis::LEFT_Y), KeshInputAxisExtent::NEGATIVE)),
+	});
+	REQUIRE(bindings.register_list(list, error));
+
+	Ref<KeshGame> game;
+	game.instantiate();
+	game->set_input_bindings(&bindings);
+	game->set_action_registry(&registry);
+	Ref<KeshPlayer> player = game->create_player(0);
+	player->add_action_list(list, 0);
+	game->drain_pending_player_mutations();
+
+	KeshActionStateTransaction warm;
+	player->resolve_event(motion_event(1, 0.0f), warm);
+
+	KeshActionStateTransaction push;
+	REQUIRE(player->resolve_event(motion_event(1, -0.8f), push).size() == 1);
+	push.commit(100);
+
+	// A pump tick at the same reading: the stillness marker is the pump's own stamp.
+	// The repeat must reach the End row (the responder re-fires) while the
+	// whole-axis identity stays silent - the Frame Refresh law speaking to grains.
+	Ref<InputEventJoypadMotion> still = motion_event(1, -0.8f);
+	still->set_pump_repeat(true);
+	Vector<Ref<KeshActionEvent>> answered = player->resolve_event(still, push);
+	REQUIRE(answered.size() == 1);
+	CHECK(answered[0]->get_action_name() == "kesh_pj_hop");
+	CHECK(answered[0]->is_pressed());
+	CHECK(player->is_state_pressed("kesh_pj_hop"));
+}
+
 } // namespace TestKeshPlayer

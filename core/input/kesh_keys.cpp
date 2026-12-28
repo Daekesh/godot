@@ -11,6 +11,35 @@
 
 namespace {
 
+// The grain law the name doors speak: an Axis End is a nameable grain, so a gamepad
+// AXIS code carrying an extent resolves on its whole-axis record - the registered
+// half-display where the axis has halves, the base display plus a generic direction
+// word where it has none (a known axis must never read as Unknown). Empty return =
+// not an end code (or the axis is unregistered): the caller reads the exact code as
+// always. The exact-code doors (is_registered, get_key) skip this law: the tables
+// register whole axes.
+String axis_end_text(const KeshKeys &p_keys, int64_t p_code, bool p_for_label) {
+	const KeshInputAxisExtent extent = kesh_decode_source_axis_extent(p_code);
+	if (extent != KeshInputAxisExtent::POSITIVE && extent != KeshInputAxisExtent::NEGATIVE) {
+		return String();
+	}
+	const KeshKeyData *key = p_keys.find(KeshKeyDevice::GAMEPAD, kesh_strip_source_axis_extent(p_code));
+	if (key == nullptr) {
+		return String();
+	}
+	if (key->axis_halves != nullptr) {
+		const char *half = key->axis_halves[extent == KeshInputAxisExtent::POSITIVE ? 1 : 0];
+		return p_for_label ? String::utf8(half) : RTR(half);
+	}
+	const char *base = key->label;
+	if (!p_for_label && key->description != nullptr) {
+		base = key->description;
+	}
+	const char *direction = extent == KeshInputAxisExtent::POSITIVE ? "positive end" : "negative end";
+	const String word = p_for_label ? String(direction) : RTR(direction); // labels stay source text, descriptions read translated
+	return String::utf8(base) + " (" + word + ")";
+}
+
 Dictionary make_key_dictionary(const KeshKeyData &p_data)
 {
 	Dictionary key;
@@ -164,12 +193,24 @@ Dictionary KeshKeys::get_key(int p_device, int64_t p_code) const
 
 String KeshKeys::get_key_label(int p_device, int64_t p_code) const
 {
+	if ((KeshKeyDevice)p_device == KeshKeyDevice::GAMEPAD) {
+		const String grain = axis_end_text(*this, p_code, true);
+		if (!grain.is_empty()) {
+			return grain;
+		}
+	}
 	const KeshKeyData *key = find((KeshKeyDevice)p_device, p_code);
 	return key != nullptr ? String::utf8(key->label) : String();
 }
 
 String KeshKeys::get_key_description(int p_device, int64_t p_code) const
 {
+	if ((KeshKeyDevice)p_device == KeshKeyDevice::GAMEPAD) {
+		const String grain = axis_end_text(*this, p_code, false);
+		if (!grain.is_empty()) {
+			return grain;
+		}
+	}
 	const KeshKeyData *key = find((KeshKeyDevice)p_device, p_code);
 	if (key == nullptr || key->description == nullptr) {
 		return String();
@@ -224,4 +265,9 @@ void KeshKeys::_bind_methods()
 
 	BIND_ENUM_CONSTANT_EXT(KeshInputDeviceSet::AXIS, AXIS);
 	BIND_ENUM_CONSTANT_EXT(KeshInputDeviceSet::BUTTON, BUTTON);
+
+	BIND_ENUM_CONSTANT_EXT(KeshInputAxisExtent::FULL, AXIS_EXTENT_FULL);
+	BIND_ENUM_CONSTANT_EXT(KeshInputAxisExtent::POSITIVE, AXIS_EXTENT_POSITIVE);
+	BIND_ENUM_CONSTANT_EXT(KeshInputAxisExtent::NEGATIVE, AXIS_EXTENT_NEGATIVE);
+	BIND_ENUM_CONSTANT_EXT(KeshInputAxisExtent::MAX, AXIS_EXTENT_MAX); // the exposure law: an exposed family is exposed whole, MAX included
 }

@@ -93,5 +93,17 @@
 		<constant name="BUTTON" value="1" enum="KeshInputDeviceSet">
 			The code numbers a digital button or key.
 		</constant>
+		<constant name="AXIS_EXTENT_FULL" value="0" enum="KeshInputAxisExtent">
+			The whole Axis: a source carrying this extent answers with the signed value of the Axis.
+		</constant>
+		<constant name="AXIS_EXTENT_POSITIVE" value="1" enum="KeshInputAxisExtent">
+			One end of an Axis - the positive end. A source carrying this extent answers only while the Axis is held into this end, and its magnitude reads positive.
+		</constant>
+		<constant name="AXIS_EXTENT_NEGATIVE" value="2" enum="KeshInputAxisExtent">
+			One end of an Axis - the negative end. A source carrying this extent answers only while the Axis is held into this end, and its magnitude reads positive.
+		</constant>
+		<constant name="AXIS_EXTENT_MAX" value="3" enum="KeshInputAxisExtent">
+			Number of Axis Extents. An end-of-enum sentinel, not an extent to query.
+		</constant>
 	</constants>
 </class>

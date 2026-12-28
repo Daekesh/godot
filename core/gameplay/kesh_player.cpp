@@ -121,7 +121,14 @@ KeshAxisContribution contribution_axis_from_event(const Ref<InputEvent> &p_event
 	axis.raw = 1.0; // digital press: presence is the answer
 	Ref<InputEventJoypadMotion> motion = p_event;
 	if (motion.is_valid()) {
-		axis.raw = motion->get_axis_value();
+		// The value follows the grain the row promised: an Axis End answers with the
+		// magnitude toward its end, always positive - direction belongs to the row's
+		// authored Multiplier, so an invert-controls change stays a mapping edit.
+		// The Whole Axis answers with the signed physical value verbatim.
+		const bool end_grain = p_chord.source.type == KeshDeviceType::GAMEPAD &&
+				kesh_decode_source_set(p_chord.source.code) == KeshInputDeviceSet::AXIS &&
+				kesh_decode_source_axis_extent(p_chord.source.code) != KeshInputAxisExtent::FULL;
+		axis.raw = end_grain ? Math::abs(motion->get_axis_value()) : motion->get_axis_value();
 	}
 
 	const KeshBindingSettings &settings = p_binding.config.get_settings();
@@ -652,35 +659,20 @@ Vector<Ref<KeshActionEvent>> KeshPlayer::resolve_event(const Ref<InputEvent> &p_
 		return resolved; // this event kind carries no chord
 	}
 
-	const KeshBinding *binding = binding_table.find(chord);
-	const bool exact_winner = (binding != nullptr && binding->action.is_valid());
-	const StringName action = exact_winner ? binding->action->get_action_name() : StringName();
+	// The lane below runs once per identity the event speaks; an Axis motion speaks
+	// several (the axis identity law at the foot of this function). Slot arbitration in
+	// the resolution table keeps at most one row per axis per grain, so two identities
+	// of one event can never both hold a row on the same axis.
 
-	if (pressed && KeshPlayerPrivate::event_reads_as_repeat(p_event)) {
-		// Fresh Press is repeat-immune: unchanged state never establishes and
-		// never provisions. A responder already answering the Action re-fires - the
-		// notice touches no state; a non-responder never sees the repeat at all.
-		if (exact_winner && binding->action->is_responder() && is_state_pressed(action)) {
-			const Vector2 fired_value = KeshPlayerPrivate::is_value_asset(binding->action) ? compose_action_value(action) : Vector2();
-			resolved.push_back(KeshActionEvent::create(action, Ref<KeshPlayer>(this), p_event, *binding, true, true,
-					fired_value)); // a re-fire is not value-blind
-		}
-		return resolved;
-	}
-
-	if (!pressed) {
-		if (!kesh_retires_on(chord.source, pressed)) {
-			return resolved; // a Source with no rest: a value reading never speaks to the ledger, the state, or the wait (spec:351-353)
-		}
-		// The deactivation lane: release is information, never a contended
-		// resource, so it applies to the committed state right now and the
-		// retirement notifies exactly like the activation did. After establishment
-		// only member-release matters: every contribution whose chord holds the
-		// released Source as its base OR as a required modifier retires, whatever
-		// other modifiers the release event itself carries - so a release that lost
-		// its own exact Binding still speaks to the ledger, a late modifier can
-		// never strand a contribution, and no conversion ever happens.
-		const KeshInputSource released = chord.source;
+	// The deactivation lane: release is information, never a contended
+	// resource, so it applies to the committed state right now and the
+	// retirement notifies exactly like the activation did. After establishment
+	// only member-release matters: every contribution whose chord holds the
+	// released Source as its base OR as a required modifier retires, whatever
+	// other modifiers the release event itself carries - so a release that lost
+	// its own exact Binding still speaks to the ledger, a late modifier can
+	// never strand a contribution, and no conversion ever happens.
+	const auto retire_held = [&](const KeshInputSource &released) -> bool {
 		Vector<KeshInputChord> retiring;
 		for (const KeyValue<KeshInputChord, EstablishedContribution> &entry : contributions) {
 			bool member = entry.value.chord.source == released;
@@ -691,132 +683,193 @@ Vector<Ref<KeshActionEvent>> KeshPlayer::resolve_event(const Ref<InputEvent> &p_
 				retiring.push_back(entry.key);
 			}
 		}
-
-		if (!retiring.is_empty()) {
-			// The binding tells the Action's state; the state decides what to
-			// broadcast. The notice rides the active-to-inactive transition, and the
-			// LAST contribution decides it: another live contribution of the
-			// same Action - a second chord still held - keeps the state active and
-			// silent, and a contribution that never activated retires in silence.
-			HashMap<StringName, KeshBinding> retiring_answered; // Action -> first retiring row: the notice carrier
-			HashMap<StringName, Vector2> retiring_value; // Action -> the retiring contribution's own folded value (e6)
-			for (const KeshInputChord &established : retiring) {
-				const EstablishedContribution contribution = contributions[established]; // copy: the entry goes away with the retirement
-				contributions.erase(established);
-				if (contribution.binding.action.is_valid() && !retiring_answered.has(contribution.binding.action->get_action_name())) {
-					retiring_answered.insert(contribution.binding.action->get_action_name(), contribution.binding);
-					Vector<KeshAxisContribution> single;
-					single.push_back(contribution.axis);
-					retiring_value.insert(contribution.binding.action->get_action_name(),
-							KeshPlayerPrivate::clamp_to_range(kesh_fold_axis_values(single),
-								contribution.binding.action)); // what this contribution itself was saying, inside the declared range
-				}
-			}
-			for (const KeyValue<StringName, KeshBinding> &entry : retiring_answered) {
-				const bool value_domain = KeshPlayerPrivate::is_value_asset(entry.value.action);
-				if (!value_domain && contributions_hold_action(entry.key)) {
-					continue; // presence: another chord still holds this Action active
-				}
-
-				Vector2 composed;
-				bool new_active = contributions_hold_action(entry.key);
-				if (value_domain) {
-					composed = compose_action_value(entry.key);
-					if (KeshPlayerPrivate::derives_edges_from_value(entry.value.action)) {
-						new_active = composed != Vector2() || (new_active && entry.value.action->is_active_if_any_contribution());
-					} // else UNSIGNED: presence law - holding answers, release of a held row says nothing
-					update_state_value(entry.key, composed);
-				}
-
-				if (new_active && !p_transaction.queries_activation(this, entry.key)) {
-					// The release un-cancelled the composition: still an activation, so it is provisioned like any other.
-					p_transaction.provision_activation(this, entry.key);
-					resolved.push_back(KeshActionEvent::create(entry.key, Ref<KeshPlayer>(this), p_event, entry.value, true, false, composed));
-				} else if (!new_active && edge_committed(entry.key, false, Engine::get_singleton()->get_frames_drawn())) {
-					// e6: the deactivation carries the RETIRING contribution's value, not the emptied fold.
-					const Vector2 *departing = value_domain ? retiring_value.getptr(entry.key) : nullptr;
-					resolved.push_back(KeshActionEvent::create(entry.key, Ref<KeshPlayer>(this), p_event, entry.value, false, false,
-							departing != nullptr ? *departing : Vector2()));
-				}
-			}
-			return resolved;
+		if (retiring.is_empty()) {
+			return false;
 		}
 
-		// Nothing was established on this Source's chord: the release still spends the row's round trip when the exact
-		// chord wins a Binding (the warm-up releases and the fresh-press wait), retiring nothing that was never pressed
-		// - and it spends that wait in silence: with no active state there is no deactivation edge, so the state machine
-		// broadcasts nothing. A repeat-marked release is excluded: a still tick redelivers rest and rest says nothing
-		// new - only a crossing speaks.
-		if (exact_winner && !KeshPlayerPrivate::event_reads_as_repeat(p_event)) {
-			fresh_press_actions.erase(action); // the chord made a full round trip: Fresh Press is satisfied
-			if (!contributions_hold_action(action) && release_committed(action, Engine::get_singleton()->get_frames_drawn())) {
-				Vector2 retired_value;
-				if (kesh_activity_type_of(chord.source) == KeshInputActivityType::INSTANTANEOUS && KeshPlayerPrivate::is_value_asset(binding->action)) {
-					// e6 over a contribution that was never kept: the tail carries the tick's own value.
+		// The binding tells the Action's state; the state decides what to
+		// broadcast. The notice rides the active-to-inactive transition, and the
+		// LAST contribution decides it: another live contribution of the
+		// same Action - a second chord still held - keeps the state active and
+		// silent, and a contribution that never activated retires in silence.
+		HashMap<StringName, KeshBinding> retiring_answered; // Action -> first retiring row: the notice carrier
+		HashMap<StringName, Vector2> retiring_value; // Action -> the retiring contribution's own folded value (e6)
+		for (const KeshInputChord &established : retiring) {
+			const EstablishedContribution contribution = contributions[established]; // copy: the entry goes away with the retirement
+			contributions.erase(established);
+			if (contribution.binding.action.is_valid() && !retiring_answered.has(contribution.binding.action->get_action_name())) {
+				retiring_answered.insert(contribution.binding.action->get_action_name(), contribution.binding);
+				Vector<KeshAxisContribution> single;
+				single.push_back(contribution.axis);
+				retiring_value.insert(contribution.binding.action->get_action_name(),
+						KeshPlayerPrivate::clamp_to_range(kesh_fold_axis_values(single),
+							contribution.binding.action)); // what this contribution itself was saying, inside the declared range
+			}
+		}
+		for (const KeyValue<StringName, KeshBinding> &entry : retiring_answered) {
+			const bool value_domain = KeshPlayerPrivate::is_value_asset(entry.value.action);
+			if (!value_domain && contributions_hold_action(entry.key)) {
+				continue; // presence: another chord still holds this Action active
+			}
+
+			Vector2 composed;
+			bool new_active = contributions_hold_action(entry.key);
+			if (value_domain) {
+				composed = compose_action_value(entry.key);
+				if (KeshPlayerPrivate::derives_edges_from_value(entry.value.action)) {
+					new_active = composed != Vector2() || (new_active && entry.value.action->is_active_if_any_contribution());
+				} // else UNSIGNED: presence law - holding answers, release of a held row says nothing
+				update_state_value(entry.key, composed);
+			}
+
+			if (new_active && !p_transaction.queries_activation(this, entry.key)) {
+				// The release un-cancelled the composition: still an activation, so it is provisioned like any other.
+				p_transaction.provision_activation(this, entry.key);
+				resolved.push_back(KeshActionEvent::create(entry.key, Ref<KeshPlayer>(this), p_event, entry.value, true, false, composed));
+			} else if (!new_active && edge_committed(entry.key, false, Engine::get_singleton()->get_frames_drawn())) {
+				// e6: the deactivation carries the RETIRING contribution's value, not the emptied fold.
+				const Vector2 *departing = value_domain ? retiring_value.getptr(entry.key) : nullptr;
+				resolved.push_back(KeshActionEvent::create(entry.key, Ref<KeshPlayer>(this), p_event, entry.value, false, false,
+						departing != nullptr ? *departing : Vector2()));
+			}
+		}
+		return true;
+	};
+
+	const auto resolve_identity = [&](const KeshInputChord &chord, bool pressed) {
+		const KeshBinding *binding = binding_table.find(chord);
+		const bool exact_winner = (binding != nullptr && binding->action.is_valid());
+		const StringName action = exact_winner ? binding->action->get_action_name() : StringName();
+
+		if (pressed && KeshPlayerPrivate::event_reads_as_repeat(p_event)) {
+			// Fresh Press is repeat-immune: unchanged state never establishes and
+			// never provisions. A responder already answering the Action re-fires - the
+			// notice touches no state; a non-responder never sees the repeat at all.
+			if (exact_winner && binding->action->is_responder() && is_state_pressed(action)) {
+				const Vector2 fired_value = KeshPlayerPrivate::is_value_asset(binding->action) ? compose_action_value(action) : Vector2();
+				resolved.push_back(KeshActionEvent::create(action, Ref<KeshPlayer>(this), p_event, *binding, true, true,
+						fired_value)); // a re-fire is not value-blind
+			}
+			return;
+		}
+
+		if (!pressed) {
+			if (!kesh_retires_on(chord.source, pressed)) {
+				return; // a Source with no rest: a value reading never speaks to the ledger, the state, or the wait (spec:351-353)
+			}
+			if (retire_held(chord.source)) {
+				return;
+			}
+
+			// Nothing was established on this Source's chord: the release still spends the row's round trip when the exact
+			// chord wins a Binding (the warm-up releases and the fresh-press wait), retiring nothing that was never pressed
+			// - and it spends that wait in silence: with no active state there is no deactivation edge, so the state machine
+			// broadcasts nothing. A repeat-marked release is excluded: a still tick redelivers rest and rest says nothing
+			// new - only a crossing speaks.
+			if (exact_winner && !KeshPlayerPrivate::event_reads_as_repeat(p_event)) {
+				fresh_press_actions.erase(action); // the chord made a full round trip: Fresh Press is satisfied
+				if (!contributions_hold_action(action) && release_committed(action, Engine::get_singleton()->get_frames_drawn())) {
+					Vector2 retired_value;
+					if (kesh_activity_type_of(chord.source) == KeshInputActivityType::INSTANTANEOUS && KeshPlayerPrivate::is_value_asset(binding->action)) {
+						// e6 over a contribution that was never kept: the tail carries the tick's own value.
+						Vector<KeshAxisContribution> single;
+						single.push_back(KeshPlayerPrivate::contribution_axis_from_event(p_event, chord, *binding));
+						retired_value = KeshPlayerPrivate::clamp_to_range(kesh_fold_axis_values(single), binding->action);
+					}
+					resolved.push_back(KeshActionEvent::create(action, Ref<KeshPlayer>(this), p_event, *binding, false, false, retired_value));
+				}
+			}
+			return;
+		}
+
+		if (!exact_winner) {
+			return; // nothing answers the press, or the winning row's asset died mid-pass
+		}
+
+		if (kesh_activity_type_of(chord.source) == KeshInputActivityType::INSTANTANEOUS) {
+			// Each tick is an activation pulse: the ledger never holds it, so a discarded pass leaves literally nothing
+			// behind, and the tail retires the edge through the round-trip lane above. The pulse precedes the Fresh Press
+			// guard because an instantaneous Source is never held across registration: every tick is fresh intent (the
+			// Fresh Press wait speaks to held chords).
+			if (!p_transaction.queries_activation(this, action)) {
+				p_transaction.provision_activation(this, action); // the pulse is provisioned like any other activation
+				Vector2 pulse_value;
+				if (KeshPlayerPrivate::is_value_asset(binding->action)) {
 					Vector<KeshAxisContribution> single;
 					single.push_back(KeshPlayerPrivate::contribution_axis_from_event(p_event, chord, *binding));
-					retired_value = KeshPlayerPrivate::clamp_to_range(kesh_fold_axis_values(single), binding->action);
+					pulse_value = KeshPlayerPrivate::clamp_to_range(kesh_fold_axis_values(single), binding->action);
 				}
-				resolved.push_back(KeshActionEvent::create(action, Ref<KeshPlayer>(this), p_event, *binding, false, false, retired_value));
+				resolved.push_back(KeshActionEvent::create(action, Ref<KeshPlayer>(this), p_event, *binding, true, false, pulse_value));
+			}
+			return; // a second tick on an active Action is redelivered state: silent
+		}
+
+		if (fresh_press_actions.has(action)) {
+			return; // a chord that came back while held stays silent until released and pressed again
+		}
+
+		const EstablishedContribution established { chord, *binding, KeshPlayerPrivate::contribution_axis_from_event(p_event, chord, *binding) };
+		contributions.insert(chord, established); // establishment: the ledger decides membership release from here
+
+		const bool value_domain = KeshPlayerPrivate::is_value_asset(binding->action);
+		Vector2 composed;
+		bool new_active = true; // the presence law: an establishing press answers - Bool, UNSIGNED and the flag home
+		if (value_domain) {
+			composed = compose_action_value(action);
+			if (KeshPlayerPrivate::derives_edges_from_value(binding->action)) {
+				new_active = composed != Vector2() || (binding->action->is_active_if_any_contribution() && contributions_hold_action(action));
+			} // else UNSIGNED: the press always answers (spec: never the reverse) and the value still rides along
+			update_state_value(action, composed); // value is information: it lands whether or not an edge follows
+		}
+
+		if (new_active && !p_transaction.queries_activation(this, action)) {
+			p_transaction.provision_activation(this, action); // provisional until the commit boundary - value-derived edges included
+			resolved.push_back(KeshActionEvent::create(action, Ref<KeshPlayer>(this), p_event, *binding, true, false,
+					composed)); // "down" rides the inactive-to-active edge
+		} else if (!new_active && p_transaction.queries_activation(this, action)) {
+			// The press cancelled the composition: a cross-edge licensed because at
+			// least two live contributions compose the zero - a lone contribution
+			// never does, exact zero is never live. Deactivation is immediate.
+			if (edge_committed(action, false, Engine::get_singleton()->get_frames_drawn())) {
+				resolved.push_back(KeshActionEvent::create(action, Ref<KeshPlayer>(this), p_event, *binding, false, false, composed));
 			}
 		}
+		// A fresh press with the answer unchanged (still active, composing the same
+		// as before) is a new contribution the ledger adopts in silence.
+	};
+
+	Ref<InputEventJoypadMotion> motion = p_event;
+	if (motion.is_null()) {
+		resolve_identity(chord, pressed);
 		return resolved;
 	}
 
-	if (!exact_winner) {
-		return resolved; // nothing answers the press, or the winning row's asset died mid-pass
-	}
-
-	if (kesh_activity_type_of(chord.source) == KeshInputActivityType::INSTANTANEOUS) {
-		// Each tick is an activation pulse: the ledger never holds it, so a discarded pass leaves literally nothing
-		// behind, and the tail retires the edge through the round-trip lane above. The pulse precedes the Fresh Press
-		// guard because an instantaneous Source is never held across registration: every tick is fresh intent (the
-		// Fresh Press wait speaks to held chords).
-		if (!p_transaction.queries_activation(this, action)) {
-			p_transaction.provision_activation(this, action); // the pulse is provisioned like any other activation
-			Vector2 pulse_value;
-			if (KeshPlayerPrivate::is_value_asset(binding->action)) {
-				Vector<KeshAxisContribution> single;
-				single.push_back(KeshPlayerPrivate::contribution_axis_from_event(p_event, chord, *binding));
-				pulse_value = KeshPlayerPrivate::clamp_to_range(kesh_fold_axis_values(single), binding->action);
-			}
-			resolved.push_back(KeshActionEvent::create(action, Ref<KeshPlayer>(this), p_event, *binding, true, false, pulse_value));
-		}
-		return resolved; // a second tick on an active Action is redelivered state: silent
-	}
-
-	if (fresh_press_actions.has(action)) {
-		return resolved; // a chord that came back while held stays silent until released and pressed again
-	}
-
-	const EstablishedContribution established { chord, *binding, KeshPlayerPrivate::contribution_axis_from_event(p_event, chord, *binding) };
-	contributions.insert(chord, established); // establishment: the ledger decides membership release from here
-
-	const bool value_domain = KeshPlayerPrivate::is_value_asset(binding->action);
-	Vector2 composed;
-	bool new_active = true; // the presence law: an establishing press answers - Bool, UNSIGNED and the flag home
-	if (value_domain) {
-		composed = compose_action_value(action);
-		if (KeshPlayerPrivate::derives_edges_from_value(binding->action)) {
-			new_active = composed != Vector2() || (binding->action->is_active_if_any_contribution() && contributions_hold_action(action));
-		} // else UNSIGNED: the press always answers (spec: never the reverse) and the value still rides along
-		update_state_value(action, composed); // value is information: it lands whether or not an edge follows
-	}
-
-	if (new_active && !p_transaction.queries_activation(this, action)) {
-		p_transaction.provision_activation(this, action); // provisional until the commit boundary - value-derived edges included
-		resolved.push_back(KeshActionEvent::create(action, Ref<KeshPlayer>(this), p_event, *binding, true, false,
-				composed)); // "down" rides the inactive-to-active edge
-	} else if (!new_active && p_transaction.queries_activation(this, action)) {
-		// The press cancelled the composition: a cross-edge licensed because at
-		// least two live contributions compose the zero - a lone contribution
-		// never does, exact zero is never live. Deactivation is immediate.
-		if (edge_committed(action, false, Engine::get_singleton()->get_frames_drawn())) {
-			resolved.push_back(KeshActionEvent::create(action, Ref<KeshPlayer>(this), p_event, *binding, false, false, composed));
+	// The axis identity law. Outside the participation gate the event presses its axis
+	// end - the sign of the value is the end it speaks - and presses the whole axis
+	// too: whichever grain's row survived the slot arbitration answers, never both.
+	// Inside the gate it presses nothing and releases every identity of the axis, so a
+	// crossing into rest retires an end row exactly like a whole-axis row. Displacement
+	// is the same release lane aimed at the opposite end before the press establishes:
+	// a poll can deliver -0.9 then +0.8 with no rest event between, and two ends of one
+	// axis are never live at once (the displaced row retires by the ordinary rules).
+	const int64_t axis_index = kesh_decode_source_index(chord.source.code);
+	if (pressed) {
+		const KeshInputAxisExtent spoken = motion->get_axis_value() < 0.0 ? KeshInputAxisExtent::NEGATIVE : KeshInputAxisExtent::POSITIVE;
+		KeshInputChord end = chord;
+		end.source.code = kesh_encode_source_code(KeshInputDeviceSet::AXIS, axis_index, spoken);
+		KeshInputChord opposite = end;
+		opposite.source.code = kesh_encode_source_code(KeshInputDeviceSet::AXIS, axis_index,
+				spoken == KeshInputAxisExtent::NEGATIVE ? KeshInputAxisExtent::POSITIVE : KeshInputAxisExtent::NEGATIVE);
+		retire_held(opposite.source);
+		resolve_identity(end, true);
+		resolve_identity(chord, true); // the whole-axis identity: this axis's row when no End claimed the slot
+	} else {
+		for (const KeshInputAxisExtent extent : { KeshInputAxisExtent::POSITIVE, KeshInputAxisExtent::NEGATIVE, KeshInputAxisExtent::FULL }) {
+			KeshInputChord identity = chord;
+			identity.source.code = kesh_encode_source_code(KeshInputDeviceSet::AXIS, axis_index, extent);
+			resolve_identity(identity, false);
 		}
 	}
-	// A fresh press with the answer unchanged (still active, composing the same
-	// as before) is a new contribution the ledger adopts in silence.
 	return resolved;
 }
 
@@ -847,24 +900,34 @@ void KeshPlayer::collect_pump_ticks(Vector<Ref<InputEvent>> &r_ticks)
 
 	// The Axes this Player's winning Bindings cover - physical pad legs only,
 	// keyboard legs live on their own press events - deduplicated to one tick
-	// per Axis however many rows cover it.
+	// per Axis however many rows cover it. The covered grains: Logical Axis
+	// legs, and source-form rows whose Source is itself a gamepad Axis (Whole
+	// or End - stillness must reach an End row's repeats too). The dedupe keys
+	// on the extent-stripped code, so one physical Axis is one tick however
+	// many grains bind it.
 	Vector<KeshInputSource> covered;
 	binding_table.for_each_winning_binding([&covered](const KeshInputChord &p_chord, const KeshBinding &p_binding) {
-		if (!p_binding.config.is_axis()) {
-			return;
-		}
-		const KeshLogicalAxis &axis = p_binding.config.get_axis();
-		for (int i = 0; i < axis.get_input_count(); i++) {
-			const KeshInputSource &source = axis.get_input(i).input;
-			if (source.type != KeshDeviceType::GAMEPAD) {
-				continue;
+		Vector<KeshInputSource> legs;
+		if (p_binding.config.is_axis()) {
+			const KeshLogicalAxis &axis = p_binding.config.get_axis();
+			for (int i = 0; i < axis.get_input_count(); i++) {
+				legs.push_back(axis.get_input(i).input);
 			}
+		} else {
+			legs.push_back(p_binding.config.get_source());
+		}
+		for (const KeshInputSource &source : legs) {
+			if (source.type != KeshDeviceType::GAMEPAD || kesh_decode_source_set(source.code) != KeshInputDeviceSet::AXIS) {
+				continue; // only pollable pad Axes tick; pad Buttons and keyboard legs answer on their own events
+			}
+			KeshInputSource whole = source;
+			whole.code = kesh_strip_source_axis_extent(source.code);
 			bool seen = false;
 			for (const KeshInputSource &existing : covered) {
-				seen = seen || (existing == source);
+				seen = seen || (existing == whole);
 			}
 			if (!seen) {
-				covered.push_back(source);
+				covered.push_back(whole);
 			}
 		}
 	});

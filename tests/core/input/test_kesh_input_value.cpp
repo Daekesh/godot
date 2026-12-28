@@ -7,6 +7,7 @@ TEST_FORCE_LINK(test_kesh_input_value)
 #include "core/input/input_enums.h"
 #include "core/input/input_map.h"
 #include "core/input/kesh_input_value.h"
+#include "core/os/keyboard.h" // Key::CTRL for the modifier-slot collision
 #include "core/templates/hash_map.h"
 #include "tests/test_tools.h"
 
@@ -308,6 +309,69 @@ TEST_CASE("[Kesh][InputValue] gamepad Index Sets keep buttons and axes apart") {
 	KeshInputChord axis_chord;
 	axis_chord.source = KeshInputSource { KeshDeviceType::GAMEPAD, axis_code };
 	CHECK_FALSE(button_chord == axis_chord); // A and left-stick X are no longer the same input
+}
+
+TEST_CASE("[Kesh][InputValue] the Axis Extent rides the code without moving the Set or the Index") {
+	// FULL is zeros in the extent bits: every code the two-argument encoder writes
+	// is the pre-facet code bit-for-bit, so stored source_codes need no migration.
+	const int64_t whole = kesh_encode_source_code(KeshInputDeviceSet::AXIS, static_cast<int64_t>(JoyAxis::LEFT_Y));
+	CHECK(whole == static_cast<int64_t>(JoyAxis::LEFT_Y)); // a stored source_code of 1 still loads as LEFT_Y
+	CHECK(kesh_decode_source_axis_extent(whole) == KeshInputAxisExtent::FULL);
+
+	for (const int64_t index : { 0, 1, 4, 9 }) {
+		for (const KeshInputAxisExtent extent : { KeshInputAxisExtent::FULL, KeshInputAxisExtent::POSITIVE, KeshInputAxisExtent::NEGATIVE }) {
+			const int64_t code = kesh_encode_source_code(KeshInputDeviceSet::AXIS, index, extent);
+			CHECK(kesh_decode_source_axis_extent(code) == extent);
+			CHECK(kesh_decode_source_index(code) == index); // the extent never disturbs the Index
+			CHECK(kesh_decode_source_set(code) == KeshInputDeviceSet::AXIS); // ...or the Set
+			CHECK(kesh_strip_source_axis_extent(code) == kesh_encode_source_code(KeshInputDeviceSet::AXIS, index));
+		}
+	}
+
+	// Buttons answer only whole, and the strip is their identity: the lanes that
+	// speak no direction meet every code at its whole-axis form.
+	const int64_t button = kesh_encode_source_code(KeshInputDeviceSet::BUTTON, static_cast<int64_t>(JoyButton::A));
+	CHECK(kesh_decode_source_axis_extent(button) == KeshInputAxisExtent::FULL);
+	CHECK(kesh_strip_source_axis_extent(button) == button);
+	CHECK(button == 256 + static_cast<int64_t>(JoyButton::A)); // the pre-facet BUTTON code is untouched
+}
+
+TEST_CASE("[Kesh][InputChord] whole and end of one axis collide; two ends never") {
+	auto pad_chord = [](int64_t p_axis, KeshInputAxisExtent p_extent, const KeshInputSource *p_mod = nullptr) {
+		KeshInputChord chord;
+		chord.source = make_source(KeshDeviceType::GAMEPAD, kesh_encode_source_code(KeshInputDeviceSet::AXIS, p_axis, p_extent));
+		if (p_mod != nullptr) {
+			chord.required_modifiers.push_back(*p_mod);
+		}
+		return chord;
+	};
+	const int64_t left_y = static_cast<int64_t>(JoyAxis::LEFT_Y);
+	const KeshInputChord whole = pad_chord(left_y, KeshInputAxisExtent::FULL);
+	const KeshInputChord positive = pad_chord(left_y, KeshInputAxisExtent::POSITIVE);
+	const KeshInputChord negative = pad_chord(left_y, KeshInputAxisExtent::NEGATIVE);
+
+	CHECK(kesh_chords_collide(whole, whole)); // exact equality still collides
+	CHECK(kesh_chords_collide(whole, positive)); // one promise covers the same ground
+	CHECK(kesh_chords_collide(negative, whole));
+	CHECK_FALSE(kesh_chords_collide(positive, negative)); // the two Ends are distinct promises
+
+	const KeshInputChord other_axis = pad_chord(static_cast<int64_t>(JoyAxis::LEFT_X), KeshInputAxisExtent::FULL);
+	CHECK_FALSE(kesh_chords_collide(whole, other_axis)); // different Axes are different slots
+
+	const KeshInputSource ctrl { KeshDeviceType::KEYBOARD_MOUSE, static_cast<int64_t>(Key::CTRL) };
+	const KeshInputChord modified = pad_chord(left_y, KeshInputAxisExtent::FULL, &ctrl);
+	CHECK_FALSE(kesh_chords_collide(whole, modified)); // a modified promise is its own slot
+
+	// The law is gamepad-Axis-shaped: keyboard siblings and pad Buttons collide by
+	// exact equality only.
+	KeshInputChord key_a;
+	key_a.source = make_source(KeshDeviceType::KEYBOARD_MOUSE, 65);
+	KeshInputChord key_b;
+	key_b.source = make_source(KeshDeviceType::KEYBOARD_MOUSE, 66);
+	CHECK_FALSE(kesh_chords_collide(key_a, key_b));
+	KeshInputChord real_button;
+	real_button.source = make_source(KeshDeviceType::GAMEPAD, kesh_encode_source_code(KeshInputDeviceSet::BUTTON, static_cast<int64_t>(JoyButton::A)));
+	CHECK_FALSE(kesh_chords_collide(real_button, whole)); // the BUTTON set speaks no grains
 }
 
 } // namespace TestKeshInputValue

@@ -29,8 +29,18 @@ Vector<KeshInputChord> chords_of(const KeshBindingConfig &p_config) {
 
 String describe_source(const KeshInputSource &p_source) {
 	if (p_source.type == KeshDeviceType::GAMEPAD) {
-		const bool button = kesh_decode_source_set(p_source.code) == KeshInputDeviceSet::BUTTON;
-		return vformat("gamepad %s %d", button ? "button" : "axis", kesh_decode_source_index(p_source.code));
+		const KeshInputDeviceSet set = kesh_decode_source_set(p_source.code);
+		if (set == KeshInputDeviceSet::BUTTON) {
+			return vformat("gamepad button %d", kesh_decode_source_index(p_source.code));
+		}
+		// Uniqueness errors must tell a whole-axis row and an end row apart - the
+		// two are the collision a rebind most often stumbles into.
+		const KeshInputAxisExtent extent = kesh_decode_source_axis_extent(p_source.code);
+		if (extent == KeshInputAxisExtent::POSITIVE || extent == KeshInputAxisExtent::NEGATIVE) {
+			return vformat("gamepad axis %d %s end", kesh_decode_source_index(p_source.code),
+					extent == KeshInputAxisExtent::POSITIVE ? "positive" : "negative");
+		}
+		return vformat("gamepad axis %d", kesh_decode_source_index(p_source.code));
 	}
 	return vformat("type %d code %d", static_cast<int>(p_source.type), p_source.code);
 }
@@ -83,11 +93,41 @@ String axis_shape_refusal(const Ref<KeshInputAction> &p_action, const KeshBindin
 	return String();
 }
 
-// The combined authoring refusal every door speaks: the range law first, then
-// the shape law. Empty = the row is lawful.
+// The axis grain law: a source-form end row answers "the stick moves toward this end",
+// which is presence-shaped. An Axis-shaped Action needs a signed value, and a one-sided
+// raw is lawful only behind a Multiplier leg that authors the direction - so an end row
+// on an Axis asset must be authored as a Logical Axis (coercion is never implicit).
+String axis_end_shape_refusal(const Ref<KeshInputAction> &p_action, const KeshBindingConfig &p_config) {
+	if (!p_action.is_valid() || p_config.is_axis()) {
+		return String();
+	}
+	const KeshInputSource &source = p_config.get_source();
+	if (source.type != KeshDeviceType::GAMEPAD || kesh_decode_source_set(source.code) != KeshInputDeviceSet::AXIS) {
+		return String();
+	}
+	const KeshInputAxisExtent extent = kesh_decode_source_axis_extent(source.code);
+	if (extent != KeshInputAxisExtent::POSITIVE && extent != KeshInputAxisExtent::NEGATIVE) {
+		return String();
+	}
+	const KeshInputAction::Type type = p_action->get_type();
+	if (type == KeshInputAction::Type::AXIS_1D || type == KeshInputAction::Type::AXIS_2D) {
+		return vformat("Binding shape: in action '%s', the %s end of gamepad axis %d answers an Axis Action only through a "
+				"Multiplier leg; the binding is refused.",
+				String(p_action->get_action_name()), extent == KeshInputAxisExtent::POSITIVE ? "positive" : "negative",
+				kesh_decode_source_index(source.code));
+	}
+	return String();
+}
+
+// The combined authoring refusal every door speaks: the range law first, then the
+// shape laws. Empty = the row is lawful.
 String row_refusal(const Ref<KeshInputAction> &p_action, const KeshBindingConfig &p_config) {
 	const String range = unsigned_axis_refusal(p_action, p_config);
-	return range.is_empty() ? axis_shape_refusal(p_action, p_config) : range;
+	if (!range.is_empty()) {
+		return range;
+	}
+	const String shape = axis_shape_refusal(p_action, p_config);
+	return shape.is_empty() ? axis_end_shape_refusal(p_action, p_config) : shape;
 }
 
 Vector<String> alphabetical_builtin_names(const HashMap<String, List<Ref<InputEvent>>> &p_builtins) {
@@ -154,6 +194,18 @@ bool KeshInputBindings::config_from_dict(const Dictionary &p_dict, KeshBindingCo
 			source_set == KeshInputDeviceSet::AXIS || source_set == KeshInputDeviceSet::BUTTON;
 	ERR_FAIL_COND_V_MSG(!gamepad_set_known, false,
 			vformat("Binding config gamepad source code %d names no known Index Set.", source_code_int));
+
+	// The extent bits belong to the gamepad's encoding only: single-space devices
+	// carry upstream's own codes, whose high bits are theirs. Garbage extent (the
+	// MAX pattern) and end grains on non-AXIS sets are authoring errors, refused
+	// like an unknown Set.
+	const KeshInputAxisExtent source_extent = kesh_decode_source_axis_extent(source_code_int);
+	const bool extent_known = source_extent == KeshInputAxisExtent::FULL ||
+			source_extent == KeshInputAxisExtent::POSITIVE || source_extent == KeshInputAxisExtent::NEGATIVE;
+	const bool extent_fits_its_set = source_extent == KeshInputAxisExtent::FULL || source_set == KeshInputDeviceSet::AXIS;
+	const bool extent_lawful = source_device != KeshDeviceType::GAMEPAD || (extent_known && extent_fits_its_set);
+	ERR_FAIL_COND_V_MSG(!extent_lawful, false,
+			vformat("Binding config gamepad source code %d carries an Axis Extent its Index Set cannot hold.", source_code_int));
 
 	KeshBindingConfig config;
 	config.set_source(KeshInputSource { source_device, source_code_int });
@@ -272,6 +324,7 @@ void KeshInputBindings::load_builtin() {
 
 			const Ref<InputEventKey> key = event;
 			const Ref<InputEventJoypadButton> pad_button = event;
+			const Ref<InputEventJoypadMotion> pad_motion = event;
 			if (key.is_valid()) {
 				Key physical = key->get_physical_keycode();
 				config.set_source(KeshInputSource { KeshDeviceType::KEYBOARD_MOUSE,
@@ -294,6 +347,17 @@ void KeshInputBindings::load_builtin() {
 			} else if (pad_button.is_valid()) {
 				const int64_t button_index = static_cast<int64_t>(pad_button->get_button_index());
 				config.set_source(KeshInputSource { KeshDeviceType::GAMEPAD, kesh_encode_source_code(KeshInputDeviceSet::BUTTON, button_index) });
+			} else if (pad_motion.is_valid() && pad_motion->get_axis_value() != 0.0) {
+				// Upstream's analog legs carry their direction in the sign; that direction
+				// is a grain of the Source identity, so each leg lands as an Axis End row
+				// on the Bool ui actions (an end answers presence; the strength rides the
+				// value layer).
+				const int64_t axis_index = static_cast<int64_t>(pad_motion->get_axis());
+				const KeshInputAxisExtent extent = pad_motion->get_axis_value() < 0.0
+						? KeshInputAxisExtent::NEGATIVE
+						: KeshInputAxisExtent::POSITIVE;
+				config.set_source(KeshInputSource { KeshDeviceType::GAMEPAD,
+						kesh_encode_source_code(KeshInputDeviceSet::AXIS, axis_index, extent) });
 			} else {
 				if (!unsupported_kinds.has(builtin_name)) {
 					unsupported_kinds.push_back(builtin_name); // every analog leg of this action is skipped
@@ -490,7 +554,7 @@ bool KeshInputBindings::check_binding_unique(const Ref<KeshActionList> &p_list, 
 			}
 			for (const KeshInputChord &stored_chord : KeshInputBindingsPrivate::chords_of(stored)) {
 				for (const KeshInputChord &candidate : candidates) {
-					if (stored_chord == candidate) {
+					if (kesh_chords_collide(stored_chord, candidate)) {
 						r_error = vformat("Binding Uniqueness: in action list '%s' at Player Index %d, the InputChord (%s) is already "
 					"carried by action '%s'; it cannot also carry '%s'.",
 								list_label, p_config.get_player_index(), KeshInputBindingsPrivate::describe_chord(candidate), other.action, p_action);
@@ -773,7 +837,7 @@ bool KeshInputBindings::validate_loaded_rows(const ListRows &p_rows, String &r_e
 					}
 					for (const KeshInputChord &other_chord : KeshInputBindingsPrivate::chords_of(other_config)) {
 						for (const KeshInputChord &chord : chords) {
-							if (other_chord == chord) {
+							if (kesh_chords_collide(other_chord, chord)) {
 								r_error = vformat("Binding Uniqueness: in action list '%s' at Player Index %d, the InputChord (%s) is carried by "
 						"both action '%s' and action '%s'.",
 										list_label, candidate_config.get_player_index(), KeshInputBindingsPrivate::describe_chord(chord), other.action, candidate.action);

@@ -6,6 +6,7 @@ TEST_FORCE_LINK(test_kesh_binding_resolution)
 
 #include "core/gameplay/kesh_game.h"
 #include "core/gameplay/kesh_player.h"
+#include "core/input/input_enums.h" // JoyAxis for the Axis-grain slots
 #include "core/input/kesh_action_list.h"
 #include "core/input/kesh_action_registry.h"
 #include "core/input/kesh_input_bindings.h"
@@ -56,6 +57,20 @@ static KeshInputChord chord_for(int p_code) {
 
 static String winner_of(const Ref<KeshPlayer> &p_player, int p_code) {
 	const KeshBinding *binding = p_player->get_binding_table().find(chord_for(p_code));
+	return binding != nullptr && binding->action.is_valid() ? String(binding->action->get_action_name()) : String();
+}
+
+static KeshBindingConfig pad_config(int64_t p_code) {
+	KeshBindingConfig config;
+	config.set_source(KeshInputSource { KeshDeviceType::GAMEPAD, p_code });
+	config.set_player_index(0);
+	return config;
+}
+
+static String pad_winner_of(const Ref<KeshPlayer> &p_player, int64_t p_code) {
+	KeshInputChord chord;
+	chord.source = KeshInputSource { KeshDeviceType::GAMEPAD, p_code };
+	const KeshBinding *binding = p_player->get_binding_table().find(chord);
 	return binding != nullptr && binding->action.is_valid() ? String(binding->action->get_action_name()) : String();
 }
 
@@ -189,6 +204,62 @@ TEST_CASE("[Kesh][BindingResolution] the Stack reads the bindings sliced at the 
 	CHECK(winner_of(two, 9) == "kesh_br_slice");
 	CHECK(winner_of(two, 10) == "kesh_br_slice");
 	CHECK(winner_of(two, 8).is_empty());
+}
+
+TEST_CASE("[Kesh][BindingResolution] across lists, one Axis is one slot") {
+	KeshActionRegistry registry;
+	registry.register_action(make_action("kesh_br_whole"), "test");
+	registry.register_action(make_action("kesh_br_ends"), "test");
+	registry.register_action(make_action("kesh_br_other"), "test");
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	String error;
+
+	const int64_t left_x = static_cast<int64_t>(JoyAxis::LEFT_X);
+	const int64_t whole = kesh_encode_source_code(KeshInputDeviceSet::AXIS, left_x);
+	const int64_t negative = kesh_encode_source_code(KeshInputDeviceSet::AXIS, left_x, KeshInputAxisExtent::NEGATIVE);
+	const int64_t positive = kesh_encode_source_code(KeshInputDeviceSet::AXIS, left_x, KeshInputAxisExtent::POSITIVE);
+	const int64_t right_x = static_cast<int64_t>(JoyAxis::RIGHT_X);
+
+	Ref<KeshActionList> ends = make_list("kesh_br_ends", { pad_config(negative), pad_config(positive) });
+	Ref<KeshActionList> whole_list = make_list("kesh_br_whole", { pad_config(whole) });
+	Ref<KeshActionList> other = make_list("kesh_br_other", { pad_config(right_x) });
+	REQUIRE(bindings.register_list(ends, error)); // cross-list contention is lawful: it is arbitration's to settle
+	REQUIRE(bindings.register_list(whole_list, error));
+	REQUIRE(bindings.register_list(other, error));
+
+	Ref<KeshGame> game;
+	game.instantiate();
+	game->set_input_bindings(&bindings);
+	game->set_action_registry(&registry);
+	Ref<KeshPlayer> player = game->create_player(0);
+
+	player->add_action_list(ends, 0); // the elder claim
+	const Ref<KeshInputStackEntry> whole_handle = player->add_action_list(whole_list, 1);
+	player->add_action_list(other, 0);
+	game->drain_pending_player_mutations();
+
+	// The better claim owns the slot; the loser is absent from the table.
+	CHECK(pad_winner_of(player, whole) == "kesh_br_whole");
+	CHECK(pad_winner_of(player, negative).is_empty());
+	CHECK(pad_winner_of(player, positive).is_empty());
+	CHECK(pad_winner_of(player, right_x) == "kesh_br_other"); // the law is per-Axis: the neighbor keeps answering
+
+	// Flip: with the tie now the Ends' (equal Priority, earlier claim) the Whole Axis
+	// row is absent entirely - beaten, not merged - and the two Ends coexist.
+	whole_handle->set_priority(0);
+	game->drain_pending_player_mutations();
+	CHECK(pad_winner_of(player, whole).is_empty());
+	CHECK(pad_winner_of(player, negative) == "kesh_br_ends");
+	CHECK(pad_winner_of(player, positive) == "kesh_br_ends");
+
+	// Arbitration reads the Stack, never the stored bindings: raising the whole row
+	// back over the Ends restores it bit-for-bit, and the Ends go absent again.
+	whole_handle->set_priority(2);
+	game->drain_pending_player_mutations();
+	CHECK(pad_winner_of(player, whole) == "kesh_br_whole");
+	CHECK(pad_winner_of(player, negative).is_empty());
+	CHECK(pad_winner_of(player, positive).is_empty());
 }
 
 } // namespace TestKeshBindingResolution

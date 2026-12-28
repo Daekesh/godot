@@ -565,4 +565,149 @@ TEST_CASE("[Kesh][InputBindings] the dict door refuses half-spoken gamepad codes
 	CHECK(config.is_axis());
 }
 
+TEST_CASE("[Kesh][InputBindings] the dict door refuses impossible Axis Extents") {
+	auto pad_row = [](int64_t p_source_code) {
+		Dictionary row;
+		row[KeshSourceDict::source_type()] = static_cast<int>(KeshDeviceType::GAMEPAD);
+		row[KeshSourceDict::source_code()] = p_source_code;
+		row["modifiers"] = Array();
+		row["player_index"] = 0;
+		row["deadzone"] = 0.2;
+		row["sensitivity"] = 1.0;
+		row["axis"] = Array();
+		return row;
+	};
+	KeshBindingConfig config;
+
+	// An End grain belongs to the AXIS set only: a BUTTON code wearing a grain
+	// speaks a shape the pump can never poll.
+	const int64_t button = kesh_encode_source_code(KeshInputDeviceSet::BUTTON, static_cast<int64_t>(JoyButton::A));
+	const int64_t button_as_end = button | (static_cast<int64_t>(KeshInputAxisExtent::POSITIVE) << KESH_SOURCE_EXTENT_SHIFT);
+	CHECK_FALSE(KeshInputBindings::config_from_dict(pad_row(button_as_end), config));
+
+	// The MAX pattern squeezed into the extent bits is garbage, not a fourth grain.
+	const int64_t axis_garbage = static_cast<int64_t>(JoyAxis::LEFT_Y) | (static_cast<int64_t>(KeshInputAxisExtent::MAX) << KESH_SOURCE_EXTENT_SHIFT);
+	CHECK_FALSE(KeshInputBindings::config_from_dict(pad_row(axis_garbage), config));
+
+	// The lawful grains: an End of the AXIS set loads, and its code round-trips
+	// the door without moving.
+	const int64_t axis_end = kesh_encode_source_code(KeshInputDeviceSet::AXIS, static_cast<int64_t>(JoyAxis::LEFT_Y), KeshInputAxisExtent::NEGATIVE);
+	REQUIRE(KeshInputBindings::config_from_dict(pad_row(axis_end), config));
+	CHECK(config.get_source().code == axis_end);
+	CHECK(!config.is_axis()); // source-form: the End row answers presence
+
+	// The extent bits are the gamepad's encoding only: a keyboard code owns its
+	// high bits, so the same bit pattern arrives as a legal code there.
+	Dictionary key_row;
+	key_row[KeshSourceDict::source_type()] = static_cast<int>(KeshDeviceType::KEYBOARD_MOUSE);
+	key_row[KeshSourceDict::source_code()] = 65 | (3 << 16); // the MAX pattern, worn by a keyboard
+	key_row["modifiers"] = Array();
+	key_row["player_index"] = 0;
+	key_row["deadzone"] = 0.2;
+	key_row["sensitivity"] = 1.0;
+	key_row["axis"] = Array();
+	CHECK(KeshInputBindings::config_from_dict(key_row, config));
+}
+
+TEST_CASE("[Kesh][InputBindings] Binding Uniqueness: a whole axis and its ends are one promise") {
+	KeshActionRegistry registry;
+	registry.register_action(make_action("kesh_ib_up"), "test");
+	registry.register_action(make_action("kesh_ib_move"), "test");
+	registry.register_action(make_action("kesh_ib_down"), "test");
+	registry.register_action(make_action("kesh_ib_carry"), "test");
+	registry.register_action(make_action("kesh_ib_carry_end"), "test");
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	String error;
+
+	auto pad_config = [](int64_t p_code) {
+		KeshBindingConfig config;
+		config.set_source(KeshInputSource { KeshDeviceType::GAMEPAD, p_code });
+		config.set_player_index(0);
+		return config;
+	};
+	const int64_t left_y = static_cast<int64_t>(JoyAxis::LEFT_Y);
+	const int64_t whole = kesh_encode_source_code(KeshInputDeviceSet::AXIS, left_y);
+	const int64_t up = kesh_encode_source_code(KeshInputDeviceSet::AXIS, left_y, KeshInputAxisExtent::NEGATIVE);
+	const int64_t down = kesh_encode_source_code(KeshInputDeviceSet::AXIS, left_y, KeshInputAxisExtent::POSITIVE);
+
+	// The door reads STORED rows, and a pair is stored only once it is touched:
+	// an authored default alone leaves it reading an empty list, where every
+	// refusal below would pass vacuously. add_binding is the idiom the one-chord
+	// case uses to put a row where the door can see it.
+	Ref<KeshActionList> list = make_list("kesh_ib_up");
+	list->add_entry("kesh_ib_move", Array());
+	list->add_entry("kesh_ib_down", Array());
+	REQUIRE(bindings.register_list(list, error));
+	bindings.add_binding(list, "kesh_ib_up", pad_config(up));
+	REQUIRE(bindings.get_bindings(list, "kesh_ib_up", 0).size() == 1); // the incumbent is really there
+
+	// Binding the whole axis to a second action is the duplicated promise the
+	// refusal law speaks: rejected, naming the incumbent row and the candidate's
+	// chord - which now says which grain it is.
+	CHECK_FALSE(bindings.check_binding_unique(list, "kesh_ib_move", pad_config(whole), error));
+	CHECK(error.contains("kesh_ib_up"));
+	CHECK(error.contains("gamepad axis 1"));
+
+	// The reverse direction speaks the same law: with the whole axis held, the
+	// End is the duplicated promise, and the refusal names the grain it carries.
+	Ref<KeshActionList> holds_whole = make_list("kesh_ib_carry");
+	holds_whole->add_entry("kesh_ib_carry_end", Array());
+	REQUIRE(bindings.register_list(holds_whole, error));
+	bindings.add_binding(holds_whole, "kesh_ib_carry", pad_config(whole));
+	REQUIRE(bindings.get_bindings(holds_whole, "kesh_ib_carry", 0).size() == 1);
+	CHECK_FALSE(bindings.check_binding_unique(holds_whole, "kesh_ib_carry_end", pad_config(up), error));
+	CHECK(error.contains("kesh_ib_carry"));
+	CHECK(error.contains("gamepad axis 1 negative end"));
+
+	// The two ends of one axis coexist: distinct promises (the ui_up/ui_down
+	// shape the engine's own list now carries).
+	CHECK(bindings.check_binding_unique(list, "kesh_ib_down", pad_config(down), error));
+
+	// And a grain on a different axis is a different slot entirely.
+	CHECK(bindings.check_binding_unique(list, "kesh_ib_move",
+			pad_config(kesh_encode_source_code(KeshInputDeviceSet::AXIS, static_cast<int64_t>(JoyAxis::LEFT_X), KeshInputAxisExtent::NEGATIVE)), error));
+}
+
+TEST_CASE("[Kesh][SceneTree][InputBindings] the engine ui list carries the sticks") {
+	KeshActionRegistry registry;
+	registry.load_builtin(); // the ui_* set, engine builtins first
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+	bindings.load_builtin();
+
+	Ref<KeshActionList> ui = bindings.get_ui_list();
+	REQUIRE(ui.is_valid());
+
+	struct GrainLeg {
+		const char *action;
+		int64_t axis;
+		KeshInputAxisExtent extent;
+	};
+	const GrainLeg legs[] = {
+		{ "ui_up", (int64_t)JoyAxis::LEFT_Y, KeshInputAxisExtent::NEGATIVE },
+		{ "ui_down", (int64_t)JoyAxis::LEFT_Y, KeshInputAxisExtent::POSITIVE },
+		{ "ui_left", (int64_t)JoyAxis::LEFT_X, KeshInputAxisExtent::NEGATIVE },
+		{ "ui_right", (int64_t)JoyAxis::LEFT_X, KeshInputAxisExtent::POSITIVE },
+	};
+	for (const GrainLeg &leg : legs) {
+		// The analog leg is no longer skipped: each ui direction carries key,
+		// d-pad and stick, the stick leg as its Axis End row.
+		const Vector<KeshBindingConfig> rows = bindings.get_bindings(ui, StringName(leg.action), 0);
+		REQUIRE(rows.size() == 3);
+		bool grain_seen = false;
+		for (const KeshBindingConfig &config : rows) {
+			const KeshInputSource &source = config.get_source();
+			if (source.type != KeshDeviceType::GAMEPAD || kesh_decode_source_set(source.code) != KeshInputDeviceSet::AXIS) {
+				continue; // the key and d-pad legs ride their own spaces
+			}
+			grain_seen = true;
+			CHECK(kesh_decode_source_index(source.code) == leg.axis);
+			CHECK(kesh_decode_source_axis_extent(source.code) == leg.extent);
+			CHECK(config.get_player_index() == 0); // ui defaults stay index-0
+		}
+		CHECK(grain_seen);
+	}
+}
+
 } // namespace TestKeshInputBindings

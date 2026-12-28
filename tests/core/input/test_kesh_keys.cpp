@@ -181,4 +181,61 @@ TEST_CASE("[Kesh][Keys] scripts reach the registry as the KeshKeys singleton")
 	memdelete(ghost);
 }
 
+TEST_CASE("[Kesh][Keys] an Axis End names its half, and the extent family is exposed whole")
+{
+	KeshKeys *keys = KeshKeys::get_singleton();
+	const int64_t left_y = (int64_t)JoyAxis::LEFT_Y;
+	const int64_t up_code = kesh_encode_source_code(KeshInputDeviceSet::AXIS, left_y, KeshInputAxisExtent::NEGATIVE);
+	const int64_t down_code = kesh_encode_source_code(KeshInputDeviceSet::AXIS, left_y, KeshInputAxisExtent::POSITIVE);
+
+	// The grain reads the way the remap widget reads it: the registered half
+	// display, sign-for-sign (LEFT_Y negative is physically Up).
+	CHECK(keys->get_key_description((int)KeshKeyDevice::GAMEPAD, up_code) == "Left Stick Up, Joystick 0 Up");
+	CHECK(keys->get_key_description((int)KeshKeyDevice::GAMEPAD, down_code) == "Left Stick Down, Joystick 0 Down");
+	CHECK(keys->get_key_label((int)KeshKeyDevice::GAMEPAD, up_code) == "Left Stick Up, Joystick 0 Up");
+
+	// The whole-axis doors answer exactly as before: an extent never leaks into
+	// the lanes that speak no direction, and the exact-code doors keep their
+	// whole-code semantics.
+	CHECK(keys->get_key_description((int)KeshKeyDevice::GAMEPAD, left_y) == "Left Stick Y-Axis, Joystick 0 Y-Axis");
+	CHECK(keys->is_registered(KeshKeyDevice::GAMEPAD, left_y)); // the whole axis is the registered record
+	CHECK(!keys->is_registered(KeshKeyDevice::GAMEPAD, up_code)); // the end itself is not a table entry
+	CHECK(keys->get_key((int)KeshKeyDevice::GAMEPAD, up_code).is_empty());
+
+	// A known axis with no registered halves falls back to the base display plus
+	// a generic direction word (never Unknown); probed on a ghost table so the
+	// Engine singleton's counts stay put.
+	Object *probe_obj = ClassDB::instantiate("KeshKeys");
+	KeshKeys *probe = Object::cast_to<KeshKeys>(probe_obj);
+	REQUIRE(probe != nullptr);
+	KeshKeyData probe_axis;
+	probe_axis.device = KeshKeyDevice::GAMEPAD;
+	probe_axis.set = KeshInputDeviceSet::AXIS;
+	probe_axis.code = kesh_encode_source_code(KeshInputDeviceSet::AXIS, 63);
+	probe_axis.name = "PROBE_AXIS";
+	probe_axis.label = "Probe Axis";
+	probe_axis.description = "Probe Axis Description"; // axis_halves stays null: the fallback's fixture
+	probe->register_key(probe_axis);
+	CHECK(probe->get_key_description((int)KeshKeyDevice::GAMEPAD,
+			kesh_encode_source_code(KeshInputDeviceSet::AXIS, 63, KeshInputAxisExtent::NEGATIVE)) == "Probe Axis Description (negative end)");
+	CHECK(probe->get_key_label((int)KeshKeyDevice::GAMEPAD,
+			kesh_encode_source_code(KeshInputDeviceSet::AXIS, 63, KeshInputAxisExtent::POSITIVE)) == "Probe Axis (positive end)");
+	memdelete(probe_obj);
+
+	// An end of an unknown axis stays unknown.
+	CHECK(keys->get_key_description((int)KeshKeyDevice::GAMEPAD,
+			kesh_encode_source_code(KeshInputDeviceSet::AXIS, 63, KeshInputAxisExtent::NEGATIVE)) == "");
+
+	// The exposure law: the whole family is bound, MAX sentinel included.
+	bool ok = false;
+	CHECK(ClassDB::get_integer_constant("KeshKeys", "AXIS_EXTENT_FULL", &ok) == (int64_t)KeshInputAxisExtent::FULL);
+	CHECK(ok);
+	CHECK(ClassDB::get_integer_constant("KeshKeys", "AXIS_EXTENT_POSITIVE", &ok) == (int64_t)KeshInputAxisExtent::POSITIVE);
+	CHECK(ok);
+	CHECK(ClassDB::get_integer_constant("KeshKeys", "AXIS_EXTENT_NEGATIVE", &ok) == (int64_t)KeshInputAxisExtent::NEGATIVE);
+	CHECK(ok);
+	CHECK(ClassDB::get_integer_constant("KeshKeys", "AXIS_EXTENT_MAX", &ok) == (int64_t)KeshInputAxisExtent::MAX);
+	CHECK(ok);
+}
+
 } // namespace TestKeshKeys

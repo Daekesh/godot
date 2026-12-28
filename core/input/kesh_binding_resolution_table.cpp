@@ -12,6 +12,7 @@ void KeshBindingResolutionTable::rebuild(const KeshInputStack &p_stack, KeshInpu
 	if (p_registry == nullptr) {
 		return; // no actions registered: nothing can answer
 	}
+	int claim_seq = 0; // arrival sequence across the whole rebuild: the elder witness for ties
 	for (int e = 0; e < p_stack.get_entry_count(); e++) {
 		const Ref<KeshInputStackEntry> entry = p_stack.get_entry_at(e);
 		if (entry.is_null() || !entry->is_enabled()) {
@@ -46,15 +47,85 @@ void KeshBindingResolutionTable::rebuild(const KeshInputStack &p_stack, KeshInpu
 					if (current != nullptr) {
 						current->binding = binding;
 						current->priority = entry->get_priority();
+						current->claim_order = claim_seq++;
 					} else {
 						Winner fresh;
 						fresh.binding = binding;
 						fresh.priority = entry->get_priority();
+						fresh.claim_order = claim_seq++;
 						winners.insert(chord, fresh);
 					}
 				}
 			}
 		}
+	}
+
+	// The axis slot law (see the class comment): whole and end of one axis, under equal
+	// modifiers, are one promise's slot. Compare each axis's grain claims among the
+	// settled winners and drop the loser; same-grain contention was already decided
+	// above, and the two Ends never compare with each other.
+	struct GrainClaim
+	{
+		int order = -1; // -1: this grain claims no slot
+		int priority = 0;
+	};
+
+	struct AxisSlot
+	{
+		KeshInputChord full_chord;
+		GrainClaim full;
+		KeshInputChord end_chords[2]; // [POSITIVE], [NEGATIVE]
+		GrainClaim ends[2];
+	};
+
+	HashMap<KeshInputChord, AxisSlot> axis_slots;
+	for (const KeyValue<KeshInputChord, Winner> &E : winners) {
+		const KeshInputSource &source = E.key.source;
+		if (source.type != KeshDeviceType::GAMEPAD || kesh_decode_source_set(source.code) != KeshInputDeviceSet::AXIS) {
+			continue;
+		}
+		const KeshInputAxisExtent extent = kesh_decode_source_axis_extent(source.code);
+		KeshInputChord slot_key = E.key;
+		slot_key.source.code = kesh_strip_source_axis_extent(source.code); // mods stay part of the key
+		AxisSlot &slot = axis_slots[slot_key];
+		if (extent == KeshInputAxisExtent::FULL) {
+			slot.full_chord = E.key;
+			slot.full = { E.value.claim_order, E.value.priority };
+		} else if (extent == KeshInputAxisExtent::POSITIVE || extent == KeshInputAxisExtent::NEGATIVE) {
+			const int end = extent == KeshInputAxisExtent::POSITIVE ? 0 : 1;
+			slot.end_chords[end] = E.key;
+			slot.ends[end] = { E.value.claim_order, E.value.priority };
+		}
+	}
+
+	// The better claim owns the slot: strictly higher Priority, or equal Priority and
+	// the earlier claim - the same law the chord loop above applies.
+	const auto claims_better = [](const GrainClaim &p_a, const GrainClaim &p_b) {
+		if (p_a.order < 0 || p_b.order < 0) {
+			return false; // a claim that is not in the table wins nothing
+		}
+		return p_a.priority > p_b.priority || (p_a.priority == p_b.priority && p_a.order < p_b.order);
+	};
+
+	Vector<KeshInputChord> doomed;
+	for (const KeyValue<KeshInputChord, AxisSlot> &E : axis_slots) {
+		const AxisSlot &slot = E.value;
+		if (slot.full.order < 0) {
+			continue; // ends-only axis: both Ends keep their slots
+		}
+		if (claims_better(slot.ends[0], slot.full) || claims_better(slot.ends[1], slot.full)) {
+			doomed.push_back(slot.full_chord); // the Whole Axis loses the axis entirely
+		} else {
+			if (claims_better(slot.full, slot.ends[0])) {
+				doomed.push_back(slot.end_chords[0]);
+			}
+			if (claims_better(slot.full, slot.ends[1])) {
+				doomed.push_back(slot.end_chords[1]);
+			}
+		}
+	}
+	for (const KeshInputChord &chord : doomed) {
+		winners.erase(chord);
 	}
 }
 

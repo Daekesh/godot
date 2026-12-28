@@ -8,7 +8,4 @@
 	</description>
 	<tutorials>
 	</tutorials>
-	<members>
-		<member name="director" type="KeshGameDirector" setter="set_director" getter="get_director" overrides="KeshGame" />
-	</members>
 </class>

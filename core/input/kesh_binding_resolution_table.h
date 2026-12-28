@@ -14,8 +14,12 @@ class KeshInputBindings;
 // (subtraction is harder than rebuilding) from the Stack crossed with the
 // InputBindings sliced at the Player's Index. When entries claim the same
 // chord, the higher Priority wins; a tie keeps whichever entry joined the
-// Stack first. The Player Index is implicit: one table per Player, and
-// cross-Player contention cannot exist on one Window (Index Exclusivity).
+// Stack first. A Whole Axis and an Axis End of one axis (equal modifiers) are
+// one slot: after the chord claims settle, the better of the two claims keeps
+// the axis and the loser's claim is dropped - a beaten Whole Axis is absent
+// entirely, and the two Ends never drop each other. The Player Index is
+// implicit: one table per Player, and cross-Player contention cannot exist on
+// one Window (Index Exclusivity).
 class KeshBindingResolutionTable
 {
 public:
@@ -42,6 +46,7 @@ private:
 	{
 		KeshBinding binding;
 		int priority = 0;
+		int claim_order = 0; // rebuild's arrival sequence: the elder witness the tie laws read
 	};
 
 	HashMap<KeshInputChord, Winner> winners;
