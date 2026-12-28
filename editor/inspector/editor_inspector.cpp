@@ -1263,7 +1263,7 @@ void EditorProperty::gui_input(const Ref<InputEvent> &p_event) {
 		select();
 
 		if (keying_rect.has_point(mpos)) {
-			accept_event();
+			p_event->consume();
 			emit_signal(SNAME("property_keyed"), property, use_keying_next());
 
 			if (use_keying_next()) {
@@ -1286,12 +1286,12 @@ void EditorProperty::gui_input(const Ref<InputEvent> &p_event) {
 			}
 		}
 		if (delete_rect.has_point(mpos)) {
-			accept_event();
+			p_event->consume();
 			emit_signal(SNAME("property_deleted"), property);
 		}
 
 		if (revert_rect.has_point(mpos)) {
-			accept_event();
+			p_event->consume();
 			get_viewport()->gui_release_focus();
 			bool is_valid_revert = false;
 			Variant revert_value = EditorPropertyRevert::get_property_revert_value(object, property, &is_valid_revert);
@@ -1301,7 +1301,7 @@ void EditorProperty::gui_input(const Ref<InputEvent> &p_event) {
 		}
 
 		if (check_rect.has_point(mpos)) {
-			accept_event();
+			p_event->consume();
 			if (!checked && Object::cast_to<Control>(object) && property_path.begins_with("theme_override_")) {
 				List<PropertyInfo> pinfo;
 				object->get_property_list(&pinfo);
@@ -1317,7 +1317,7 @@ void EditorProperty::gui_input(const Ref<InputEvent> &p_event) {
 			emit_signal(SNAME("property_checked"), property, checked);
 		}
 	} else if (mb.is_valid() && mb->is_pressed() && mb->get_button_index() == MouseButton::RIGHT) {
-		accept_event();
+		p_event->consume();
 		_update_popup();
 		menu->set_position(get_screen_position() + get_local_mouse_position());
 		menu->reset_size();
@@ -1361,25 +1361,25 @@ void EditorProperty::shortcut_input(const Ref<InputEvent> &p_event) {
 
 	if (ED_IS_SHORTCUT("property_editor/copy_value", p_event)) {
 		menu_option(MENU_COPY_VALUE);
-		accept_event();
+		p_event->consume();
 	} else if (!is_read_only() && ED_IS_SHORTCUT("property_editor/paste_value", p_event)) {
 		menu_option(MENU_PASTE_VALUE);
-		accept_event();
+		p_event->consume();
 	} else if (!internal && ED_IS_SHORTCUT("property_editor/copy_property_path", p_event)) {
 		menu_option(MENU_COPY_PROPERTY_PATH);
-		accept_event();
+		p_event->consume();
 	} else if (EditorContextMenuPluginManager::get_singleton()) {
 		const Callable custom_callback = EditorContextMenuPluginManager::get_singleton()->match_custom_shortcut(EditorContextMenuPlugin::CONTEXT_SLOT_INSPECTOR_PROPERTY, p_event);
 		if (custom_callback.is_valid()) {
 #ifndef DISABLE_DEPRECATED
 			if (p_event->get_meta("_legacy_shortcut", false)) {
 				EditorContextMenuPluginManager::get_singleton()->invoke_callback(custom_callback, this);
-				accept_event();
+				p_event->consume();
 				return;
 			}
 #endif
 			EditorContextMenuPluginManager::get_singleton()->invoke_callback(custom_callback, _get_context_data());
-			accept_event();
+			p_event->consume();
 		}
 	}
 }
@@ -1644,11 +1644,9 @@ void EditorProperty::menu_option(int p_option) {
 			queue_redraw();
 		} break;
 		case MENU_DELETE: {
-			accept_event();
 			emit_signal(SNAME("property_deleted"), property);
 		} break;
 		case MENU_REVERT_VALUE: {
-			accept_event();
 			get_viewport()->gui_release_focus();
 			bool is_valid_revert = false;
 			Variant revert_value = EditorPropertyRevert::get_property_revert_value(object, property, &is_valid_revert);
@@ -2700,7 +2698,7 @@ void EditorInspectorSection::gui_input(const Ref<InputEvent> &p_event) {
 	Ref<InputEventKey> k = p_event;
 	if (k.is_valid() && k->is_pressed()) {
 		if (foldable && can_click_unfold && k->is_action("ui_accept", true)) {
-			accept_event();
+			p_event->consume();
 
 			bool should_unfold = !object->editor_is_section_unfolded(section);
 			if (should_unfold) {
@@ -2723,7 +2721,7 @@ void EditorInspectorSection::gui_input(const Ref<InputEvent> &p_event) {
 			}
 		}
 
-		accept_event();
+		p_event->consume();
 
 		bool is_valid_revert = false;
 		if (can_revert && revert_rect.has_point(pos)) {
@@ -2749,7 +2747,7 @@ void EditorInspectorSection::gui_input(const Ref<InputEvent> &p_event) {
 			}
 		}
 	} else if (mb.is_valid() && mb->is_pressed() && mb->get_button_index() == MouseButton::RIGHT) {
-		accept_event();
+		p_event->consume();
 		_update_popup();
 		menu->set_position(get_screen_position() + get_local_mouse_position());
 		menu->reset_size();
@@ -3168,14 +3166,14 @@ void EditorInspectorArray::_panel_gui_input(Ref<InputEvent> p_event, int p_index
 
 		if (array_elements[p_index].panel->has_focus() && key.is_pressed() && key.get_keycode() == Key::KEY_DELETE) {
 			_move_element(begin_array_index + p_index, -1);
-			array_elements[p_index].panel->accept_event();
+			p_event->consume(array_elements[p_index].panel);
 		}
 	}
 
 	Ref<InputEventMouseButton> mb = p_event;
 	if (mb.is_valid()) {
 		if (movable && mb->get_button_index() == MouseButton::RIGHT) {
-			array_elements[p_index].panel->accept_event();
+			p_event->consume(array_elements[p_index].panel);
 			popup_array_index_pressed = begin_array_index + p_index;
 			rmb_popup->set_item_disabled(OPTION_MOVE_UP, popup_array_index_pressed == 0);
 			rmb_popup->set_item_disabled(OPTION_MOVE_DOWN, popup_array_index_pressed == count - 1);

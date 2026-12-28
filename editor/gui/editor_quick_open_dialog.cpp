@@ -350,7 +350,7 @@ void EditorQuickOpenDialog::shortcut_input(const Ref<InputEvent> &p_event) {
 		search_box->grab_focus();
 	}
 
-	set_input_as_handled();
+	p_event->consume(this);
 }
 
 void EditorQuickOpenDialog::_search_box_text_changed(const String &p_query) {
@@ -918,7 +918,7 @@ void QuickOpenResultContainer::handle_search_box_input(const Ref<InputEvent> &p_
 		if (move_selection) {
 			_move_selection_index(key_event->get_keycode());
 			queue_redraw();
-			accept_event();
+			p_ie->consume();
 		}
 	}
 }

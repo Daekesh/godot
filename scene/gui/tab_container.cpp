@@ -421,6 +421,12 @@ Vector<Control *> TabContainer::_get_tab_controls() const {
 	return controls;
 }
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the answer the forwarded bar borrows: the eligibility its payload gate reads
+bool TabContainer::can_drag(const Point2 &p_point) const {
+	return drag_to_rearrange_enabled;
+}
+// @KESH_CHANGE - END
+
 Variant TabContainer::_get_drag_data_fw(const Point2 &p_point, Control *p_from_control) {
 	if (!drag_to_rearrange_enabled) {
 		return Variant();

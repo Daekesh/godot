@@ -168,7 +168,7 @@ void EditorLog::shortcut_input(const Ref<InputEvent> &p_event) {
 		if (ED_IS_SHORTCUT("editor/open_search", p_event)) {
 			search_box->grab_focus();
 			search_box->select_all();
-			accept_event();
+			p_event->consume();
 		}
 	}
 }

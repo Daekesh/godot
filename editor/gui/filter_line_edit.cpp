@@ -48,7 +48,7 @@ void FilterLineEdit::gui_input(const Ref<InputEvent> &p_event) {
 	// Redirect navigational key events to the control.
 	if (key->is_action(SNAME("ui_up"), true) || key->is_action(SNAME("ui_down"), true) || key->is_action(SNAME("ui_page_up")) || key->is_action(SNAME("ui_page_down"))) {
 		forward_control->gui_input(key);
-		accept_event();
+		p_event->consume();
 		return;
 	}
 	LineEdit::gui_input(p_event);

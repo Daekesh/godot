@@ -135,7 +135,7 @@ TEST_CASE("[SceneTree][KeshGame] the hand-off forwards the very event object dow
 	// (The nested-focus reachability law is pinned beside this: one push, both proven.)
 	SceneTree *tree = SceneTree::get_singleton();
 	Window *root = tree->get_root().ptr();
-	tree->set_is_game_tree(true);
+	tree->get_root()->set_game_viewport(true);
 
 	KeshActionRegistry registry;
 	KeshInputBindings bindings;
@@ -182,7 +182,7 @@ TEST_CASE("[SceneTree][KeshGame] the hand-off forwards the very event object dow
 	root->remove_child(world);
 	memdelete(world); // the probe goes with its Viewport
 	tree->set_current_game(Ref<KeshGame>());
-	tree->set_is_game_tree(false);
+	tree->get_root()->set_game_viewport(false);
 }
 
 TEST_CASE("[SceneTree][KeshGame] the Index law keeps no Window and no device qualifier: disjoint devices still strike") {
@@ -191,7 +191,7 @@ TEST_CASE("[SceneTree][KeshGame] the Index law keeps no Window and no device qua
 	// separate towers change nothing: the law has no qualifier to hide behind.
 	SceneTree *tree = SceneTree::get_singleton();
 	Window *root = tree->get_root().ptr();
-	tree->set_is_game_tree(true);
+	tree->get_root()->set_game_viewport(true);
 
 	Ref<KeshGame> game;
 	game.instantiate();
@@ -234,7 +234,7 @@ TEST_CASE("[SceneTree][KeshGame] the Index law keeps no Window and no device qua
 	root->remove_child(tower);
 	memdelete(tower);
 	tree->set_current_game(Ref<KeshGame>());
-	tree->set_is_game_tree(false);
+	tree->get_root()->set_game_viewport(false);
 }
 
 } // namespace TestKeshViewportWidgets

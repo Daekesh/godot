@@ -3607,7 +3607,7 @@ void Node::_call_input(const Ref<InputEvent> &p_event) {
 	if (p_event->get_device() != InputEvent::DEVICE_ID_INTERNAL) {
 		GDVIRTUAL_CALL(_input, p_event);
 	}
-	if (!is_inside_tree() || !get_viewport() || get_viewport()->is_input_handled()) {
+	if (!is_inside_tree() || p_event->is_consumed()) { // the event carries its answer: the walk's stage door reads it, not the tower
 		return;
 	}
 	input(p_event);
@@ -3617,7 +3617,7 @@ void Node::_call_shortcut_input(const Ref<InputEvent> &p_event) {
 	if (p_event->get_device() != InputEvent::DEVICE_ID_INTERNAL) {
 		GDVIRTUAL_CALL(_shortcut_input, p_event);
 	}
-	if (!is_inside_tree() || !get_viewport() || get_viewport()->is_input_handled()) {
+	if (!is_inside_tree() || p_event->is_consumed()) { // the event carries its answer: the walk's stage door reads it, not the tower
 		return;
 	}
 	shortcut_input(p_event);
@@ -3627,7 +3627,7 @@ void Node::_call_unhandled_input(const Ref<InputEvent> &p_event) {
 	if (p_event->get_device() != InputEvent::DEVICE_ID_INTERNAL) {
 		GDVIRTUAL_CALL(_unhandled_input, p_event);
 	}
-	if (!is_inside_tree() || !get_viewport() || get_viewport()->is_input_handled()) {
+	if (!is_inside_tree() || p_event->is_consumed()) { // the event carries its answer: the walk's stage door reads it, not the tower
 		return;
 	}
 	unhandled_input(p_event);
@@ -3637,7 +3637,7 @@ void Node::_call_unhandled_key_input(const Ref<InputEvent> &p_event) {
 	if (p_event->get_device() != InputEvent::DEVICE_ID_INTERNAL) {
 		GDVIRTUAL_CALL(_unhandled_key_input, p_event);
 	}
-	if (!is_inside_tree() || !get_viewport() || get_viewport()->is_input_handled()) {
+	if (!is_inside_tree() || p_event->is_consumed()) { // the event carries its answer: the walk's stage door reads it, not the tower
 		return;
 	}
 	unhandled_key_input(p_event);

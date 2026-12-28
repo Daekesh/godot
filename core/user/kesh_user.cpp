@@ -6,7 +6,6 @@
 #include "core/gameplay/kesh_game.h"
 #include "core/object/class_db.h"
 #include "core/os/time.h"
-#include "scene/main/scene_tree.h" // the wait consults the hosted Game's Director (Input's own dispatch reaches the tree the same way)
 
 namespace {
 
@@ -59,11 +58,9 @@ void KeshUser::deactivate(KeshUserDeactivationReason p_reason) {
 	commit_device_swap(Ref<KeshDeviceInstance>());
 	// Every Deactivation announces itself on the current Game with its reason: the prompt law's news - "Reconnect
 	// Device", not "Press Start".
-	if (SceneTree::get_singleton() != nullptr) {
-		const Ref<KeshGame> game = SceneTree::get_singleton()->get_current_game();
-		if (game.is_valid()) {
-			game->emit_signal(KeshGameSignal::user_deactivated(), Ref<KeshUser>(this), (int)p_reason);
-		}
+	const Ref<KeshGame> game = KeshGame::get_current(); // process law: the current Game stands whether or not a tree does
+	if (game.is_valid()) {
+		game->emit_signal(KeshGameSignal::user_deactivated(), Ref<KeshUser>(this), (int)p_reason);
 	}
 }
 
@@ -80,11 +77,9 @@ bool KeshUser::is_device_reconnection_waiter(double p_window_seconds) const {
 
 bool KeshUser::is_waiting_for_device_reconnection() const {
 	Ref<KeshGameDirector> director;
-	if (SceneTree::get_singleton() != nullptr) {
-		const Ref<KeshGame> game = SceneTree::get_singleton()->get_current_game();
-		if (game.is_valid()) {
-			director = game->get_director();
-		}
+	const Ref<KeshGame> game = KeshGame::get_current(); // process law: the Director who speaks the reconnect window governs the current Game
+	if (game.is_valid()) {
+		director = game->get_director();
 	}
 	if (director.is_null()) {
 		return false; // no lane policy present: nothing could receive the device, so nothing waits

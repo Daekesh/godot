@@ -156,7 +156,7 @@ void ProjectExportDialog::shortcut_input(const Ref<InputEvent> &p_event) {
 		if (ED_IS_SHORTCUT("editor/open_search", p_event)) {
 			options_filter->grab_focus();
 			options_filter->select_all();
-			options_filter->accept_event();
+			p_event->consume(options_filter);
 		}
 	}
 }

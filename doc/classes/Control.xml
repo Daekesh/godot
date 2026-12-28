@@ -10,7 +10,7 @@
 		[b]User Interface nodes and input[/b]
 		Godot propagates input events via viewports. Each [Viewport] is responsible for propagating [InputEvent]s to their child nodes. As the [member SceneTree.root] is a [Window], this already happens automatically for all UI elements in your game.
 		Input events are propagated through the [SceneTree] from the root node to all child nodes by calling [method Node._input]. For UI elements specifically, it makes more sense to override the virtual method [method _gui_input], which filters out unrelated input events, such as by checking z-order, [member mouse_filter], focus, or if the event was inside of the control's bounding box.
-		Call [method accept_event] so no other node receives the event. Once you accept an input, it becomes handled so [method Node._unhandled_input] will not process it.
+		Call [method InputEvent.consume] on the event so no other node receives it. Once an event is consumed, it stops propagating and [method Node._unhandled_input] will not process it.
 		[b]Consumer interface[/b]
 		Control implements the input Consumer interface: the virtual methods [code]_consume_raw[/code], [code]_consume_input[/code], [code]_consume_action[/code] and [code]_propagate_input[/code] (documented on [KeshRefCountedConsumer]) answer on Control-derived scripts too, and the Focus Path asks the internally focused Control's [method propagate_input] before the Viewport's own lanes hear.
 		Only one [Control] node can be in focus. Only the node in focus will receive events. To get the focus, call [method grab_focus]. [Control] nodes lose focus when another node grabs it, or if you hide the node in focus. Focus will not be represented visually if gained via mouse/touch input, only appearing with keyboard/gamepad input (for accessibility), or via [method grab_focus].
@@ -32,6 +32,27 @@
 				Return the description of the keyboard shortcuts and other contextual help for this control.
 			</description>
 		</method>
+		<method name="_can_drag" qualifiers="virtual const">
+			<return type="bool" />
+			<param index="0" name="at_position" type="Vector2" />
+			<description>
+				Godot calls this method to ask whether a drag may begin from [param at_position] on this control; [param at_position] is local to this control. Return [code]true[/code] to consent: the held press becomes a drag session owned by this control.
+				This is a drag's begin gate: the session starts from the first held motion (or from a still hold of [member Viewport.gui_drag_time_threshold] seconds) when the consent is given, and no payload is needed for it. The payload comes second — Godot asks [method _get_drag_data] afterwards, and only a payload found on the consenting control's parent chain turns the hold into a data transfer.
+				[b]Note:[/b] The C++ [code]can_drag[/code] virtual answers for built-in controls; this script method overrides it, in both directions.
+				[codeblocks]
+				[gdscript]
+				func _can_drag(at_position):
+					return my_list.is_item_at_position(at_position)
+				[/gdscript]
+				[csharp]
+				public override bool _CanDrag(Vector2 atPosition)
+				{
+					return MyList.IsItemAtPosition(atPosition);
+				}
+				[/csharp]
+				[/codeblocks]
+			</description>
+		</method>
 		<method name="_can_drop_data" qualifiers="virtual const">
 			<return type="bool" />
 			<param index="0" name="at_position" type="Vector2" />
@@ -39,23 +60,26 @@
 			<description>
 				Godot calls this method to test if [param data] from a control's [method _get_drag_data] can be dropped at [param at_position]. [param at_position] is local to this control.
 				This method should only be used to test the data. Process the data in [method _drop_data].
-				[b]Note:[/b] If the drag was initiated by a keyboard shortcut or [method accessibility_drag], [param at_position] is set to [constant Vector2.INF], and the currently selected item/text position should be used as the drop position.
-				[codeblocks]
-				[gdscript]
-				func _can_drop_data(position, data):
-					# Check position if it is relevant to you
-					# Otherwise, just check data
-					return typeof(data) == TYPE_DICTIONARY and data.has("expected")
-				[/gdscript]
-				[csharp]
-				public override bool _CanDropData(Vector2 atPosition, Variant data)
-				{
-					// Check position if it is relevant to you
-					// Otherwise, just check data
-					return data.VariantType == Variant.Type.Dictionary &amp;&amp; data.AsGodotDictionary().ContainsKey("expected");
-				}
-				[/csharp]
-				[/codeblocks]
+			</description>
+		</method>
+		<method name="_consume_action" qualifiers="virtual const">
+			<return type="bool" />
+			<param index="0" name="action_event" type="KeshActionEvent" />
+			<param index="1" name="context" type="KeshActionContext" />
+			<description>
+			</description>
+		</method>
+		<method name="_consume_input" qualifiers="virtual const">
+			<return type="bool" />
+			<param index="0" name="event" type="InputEvent" />
+			<description>
+			</description>
+		</method>
+		<method name="_consume_raw" qualifiers="virtual const">
+			<return type="bool" />
+			<param index="0" name="event" type="InputEvent" />
+			<param index="1" name="window" type="Variant" />
+			<description>
 			</description>
 		</method>
 		<method name="_drop_data" qualifiers="virtual">
@@ -64,27 +88,6 @@
 			<param index="1" name="data" type="Variant" />
 			<description>
 				Godot calls this method to pass you the [param data] from a control's [method _get_drag_data] result. Godot first calls [method _can_drop_data] to test if [param data] is allowed to drop at [param at_position] where [param at_position] is local to this control.
-				[b]Note:[/b] If the drag was initiated by a keyboard shortcut or [method accessibility_drag], [param at_position] is set to [constant Vector2.INF], and the currently selected item/text position should be used as the drop position.
-				[codeblocks]
-				[gdscript]
-				func _can_drop_data(position, data):
-					return typeof(data) == TYPE_DICTIONARY and data.has("color")
-
-				func _drop_data(position, data):
-					var color = data["color"]
-				[/gdscript]
-				[csharp]
-				public override bool _CanDropData(Vector2 atPosition, Variant data)
-				{
-					return data.VariantType == Variant.Type.Dictionary &amp;&amp; data.AsGodotDictionary().ContainsKey("color");
-				}
-
-				public override void _DropData(Vector2 atPosition, Variant data)
-				{
-					Color color = data.AsGodotDictionary()["color"].AsColor();
-				}
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="_get_accessibility_container_name" qualifiers="virtual const">
@@ -108,23 +111,6 @@
 			<description>
 				Godot calls this method to get data that can be dragged and dropped onto controls that expect drop data. Returns [code]null[/code] if there is no data to drag. Controls that want to receive drop data should implement [method _can_drop_data] and [method _drop_data]. [param at_position] is local to this control. Drag may be forced with [method force_drag].
 				A preview that will follow the mouse that should represent the data can be set with [method set_drag_preview]. A good time to set the preview is in this method.
-				[b]Note:[/b] If the drag was initiated by a keyboard shortcut or [method accessibility_drag], [param at_position] is set to [constant Vector2.INF], and the currently selected item/text position should be used as the drag position.
-				[codeblocks]
-				[gdscript]
-				func _get_drag_data(position):
-					var mydata = make_data() # This is your custom method generating the drag data.
-					set_drag_preview(make_preview(mydata)) # This is your custom method generating the preview of the drag data.
-					return mydata
-				[/gdscript]
-				[csharp]
-				public override Variant _GetDragData(Vector2 atPosition)
-				{
-					var myData = MakeData(); // This is your custom method generating the drag data.
-					SetDragPreview(MakePreview(myData)); // This is your custom method generating the preview of the drag data.
-					return myData;
-				}
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="_get_maximum_size" qualifiers="virtual const">
@@ -163,7 +149,7 @@
 			<return type="void" />
 			<param index="0" name="event" type="InputEvent" />
 			<description>
-				Virtual method to be implemented by the user. Override this method to handle and accept inputs on UI elements. See also [method accept_event].
+				Virtual method to be implemented by the user. Override this method to handle and accept inputs on UI elements. See also [method InputEvent.consume].
 				[b]Example:[/b] Click on the control to print a message:
 				[codeblocks]
 				[gdscript]
@@ -249,6 +235,12 @@
 				[/codeblocks]
 			</description>
 		</method>
+		<method name="_propagate_input" qualifiers="virtual const">
+			<return type="bool" />
+			<param index="0" name="event" type="InputEvent" />
+			<description>
+			</description>
+		</method>
 		<method name="_structured_text_parser" qualifiers="virtual const">
 			<return type="Vector3i[]" />
 			<param index="0" name="args" type="Array" />
@@ -256,25 +248,6 @@
 			<description>
 				User defined BiDi algorithm override function.
 				Returns an [Array] of [Vector3i] text ranges and text base directions, in the left-to-right order. Ranges should cover full source [param text] without overlaps. BiDi algorithm will be used on each range separately.
-			</description>
-		</method>
-		<method name="accept_event">
-			<return type="void" />
-			<description>
-				Marks an input event as handled. Once you accept an input event, it stops propagating, even to nodes listening to [method Node._unhandled_input] or [method Node._unhandled_key_input].
-				[b]Note:[/b] This does not affect the methods in [Input], only the way events are propagated.
-			</description>
-		</method>
-		<method name="accessibility_drag">
-			<return type="void" />
-			<description>
-				Starts drag-and-drop operation without using a mouse.
-			</description>
-		</method>
-		<method name="accessibility_drop">
-			<return type="void" />
-			<description>
-				Ends drag-and-drop operation without using a mouse.
 			</description>
 		</method>
 		<method name="add_theme_color_override">
@@ -1107,14 +1080,12 @@
 				Invalidates the minimum size cache in this node and in parent nodes up to top level. Intended to be used with [method get_minimum_size] when the return value is changed. Setting [member custom_minimum_size] directly calls this method automatically.
 			</description>
 		</method>
-		<!-- @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: scripted Use (spec input-mouse MR12/OQ7) -->
 		<method name="use">
 			<return type="void" />
 			<description>
 				Delivers a [code]ui_use[/code] press-and-release pair directly to this [Control]'s own input door, as if the pointer had clicked it. This call is address-only: it never moves focus and never commits to the action records - focus and Use are separate calls (see [method grab_focus]). Handlers can tell the scripted origin: the pulse carries [constant InputEvent.DEVICE_ID_EMULATION].
 			</description>
 		</method>
-		<!-- @KESH_CHANGE - END -->
 		<method name="warp_mouse">
 			<return type="void" />
 			<param index="0" name="position" type="Vector2" />
@@ -1456,6 +1427,58 @@
 		</constant>
 		<constant name="MOUSE_BEHAVIOR_ENABLED" value="2" enum="MouseBehaviorRecursive">
 			Allows the control to receive mouse input, depending on the [member mouse_filter]. This can be used to ignore the parent's [member mouse_behavior_recursive]. [method get_mouse_filter_with_override] will return the [member mouse_filter].
+		</constant>
+		<constant name="INTENT_USE" value="0" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_DOUBLE_USE" value="1" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_TRIPLE_USE" value="2" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_COMMIT" value="3" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_CONTEXT_MENU" value="4" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_NAVIGATE_NEXT" value="5" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_NAVIGATE_PREVIOUS" value="6" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_NAVIGATE_UP" value="7" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_NAVIGATE_DOWN" value="8" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_NAVIGATE_LEFT" value="9" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_NAVIGATE_RIGHT" value="10" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_SCROLL_UP" value="11" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_SCROLL_DOWN" value="12" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_SCROLL_LEFT" value="13" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_SCROLL_RIGHT" value="14" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_STEP_UP" value="15" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_STEP_DOWN" value="16" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_STEP_LEFT" value="17" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_STEP_RIGHT" value="18" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_ZOOM" value="19" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_CANCEL" value="20" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_SHOW_TOOLTIP" value="21" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_HIDE_TOOLTIP" value="22" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_HOVER_START" value="23" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_HOVER_END" value="24" enum="KeshWidgetIntent">
+		</constant>
+		<constant name="INTENT_COUNT" value="25" enum="KeshWidgetIntent">
 		</constant>
 		<constant name="NOTIFICATION_RESIZED" value="40">
 			Sent when the node changes size. Use [member size] to get the new size.

@@ -216,7 +216,6 @@ void ColorPicker::_notification(int p_what) {
 					if (current_shape == SHAPE_NONE) {
 						shapes[get_current_shape_index()]->echo_multiplier = 1;
 					}
-					accept_event();
 					set_process_internal(false);
 					return;
 				}
@@ -234,7 +233,6 @@ void ColorPicker::_notification(int p_what) {
 							input->is_action_pressed("ui_down") - input->is_action_pressed("ui_up"));
 
 					shapes[get_current_shape_index()]->update_cursor(color_change_vector, true);
-					accept_event();
 				}
 				return;
 			}

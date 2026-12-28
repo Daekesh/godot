@@ -236,7 +236,7 @@ LineEdit *SpinBox::get_line_edit() {
 
 void SpinBox::_line_edit_input(const Ref<InputEvent> &p_event) {
 	if (drag.enabled) {
-		line_edit->accept_event();
+		p_event->consume(line_edit);
 	}
 }
 
@@ -448,6 +448,12 @@ void SpinBox::cancel_hold() {
 		queue_redraw(); // a canceled hold dies with no step, like a release outside
 	}
 }
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the spin box consents: a held scrub is a session on every device
+bool SpinBox::can_drag(const Point2 &p_point) const {
+	return is_editable();
+}
+// @KESH_CHANGE - END
 // @KESH_CHANGE - END
 
 void SpinBox::_line_edit_editing_toggled(bool p_toggled_on) {

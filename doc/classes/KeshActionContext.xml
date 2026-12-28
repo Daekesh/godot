@@ -6,33 +6,34 @@
 	<description>
 		Born at the post-commit press broadcast, gone when the retirement walk drains it. Consumers registered here ride exactly that span: each one hears the retirement beside the seats. A frozen record (retired) refuses registrations; its identity is stable across the whole span, repeats included.
 	</description>
-	<tutorials></tutorials>
+	<tutorials>
+	</tutorials>
 	<methods>
-		<method name="get_action_name">
+		<method name="get_action_name" qualifiers="const">
+			<return type="StringName" />
 			<description>
 				The Action whose held span this record is.
 			</description>
-			<return type="StringName" />
 		</method>
-		<method name="get_entry_count">
+		<method name="get_entry_count" qualifiers="const">
+			<return type="int" />
 			<description>
 				The number of Consumers registered onto this span.
 			</description>
-			<return type="int" />
 		</method>
-		<method name="is_registered">
+		<method name="is_registered" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="consumer" type="Object" />
 			<description>
 				Whether [param consumer]'s Consumer rides this span.
 			</description>
-			<param index="0" type="Object" name="consumer" />
-			<return type="bool" />
 		</method>
 		<method name="register">
+			<return type="bool" />
+			<param index="0" name="consumer" type="Object" />
 			<description>
 				Registers a Consumer onto this span. [param consumer] must implement the Consumer interface (extend [KeshRefCountedConsumer], or be a [Control]); a [code]null[/code] answer, an interface-less object, and a frozen record are all refused with a warning. Registering an Object already on the span succeeds silently (identity dedupe). Returns [code]true[/code] on success.
 			</description>
-			<param index="0" type="Object" name="consumer" />
-			<return type="bool" />
 		</method>
 	</methods>
 </class>

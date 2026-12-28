@@ -4020,7 +4020,7 @@ void FileSystemDock::_tree_gui_input(Ref<InputEvent> p_event) {
 				return;
 			}
 		}
-		accept_event();
+		p_event->consume();
 	}
 }
 
@@ -4119,7 +4119,7 @@ void FileSystemDock::_file_list_gui_input(Ref<InputEvent> p_event) {
 				return;
 			}
 		}
-		accept_event();
+		p_event->consume();
 	}
 
 	const Ref<InputEventMouseButton> mb = p_event;

@@ -33,6 +33,9 @@
 #include "core/config/engine.h"
 #include "core/input/input.h"
 #include "core/object/class_db.h"
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: cancel_hold retires the pairing's gesture through the viewport's kill door
+#include "scene/main/viewport.h"
+// @KESH_CHANGE - END
 #include "scene/theme/theme_db.h"
 #include "servers/display/accessibility_server.h"
 
@@ -79,7 +82,7 @@ void Slider::gui_input(const Ref<InputEvent> &p_event) {
 			set_value(get_value() - (custom_step >= 0 ? custom_step : get_step()));
 		}
 
-		accept_event();
+		p_event->consume();
 	} else if (p_event->is_action_pressed("ui_right", true)) {
 		if (orientation != HORIZONTAL) {
 			return;
@@ -98,7 +101,7 @@ void Slider::gui_input(const Ref<InputEvent> &p_event) {
 			set_value(get_value() + (custom_step >= 0 ? custom_step : get_step()));
 		}
 
-		accept_event();
+		p_event->consume();
 	} else if (p_event->is_action_pressed("ui_up", true)) {
 		if (orientation != VERTICAL) {
 			return;
@@ -111,7 +114,7 @@ void Slider::gui_input(const Ref<InputEvent> &p_event) {
 		}
 		play_theme_sound(Math::is_equal_approx(get_value(), get_min()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
 		set_value(get_value() + (custom_step >= 0 ? custom_step : get_step()));
-		accept_event();
+		p_event->consume();
 	} else if (p_event->is_action_pressed("ui_down", true)) {
 		if (orientation != VERTICAL) {
 			return;
@@ -124,15 +127,15 @@ void Slider::gui_input(const Ref<InputEvent> &p_event) {
 		}
 		play_theme_sound(Math::is_equal_approx(get_value(), get_max()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
 		set_value(get_value() - (custom_step >= 0 ? custom_step : get_step()));
-		accept_event();
+		p_event->consume();
 	} else if (p_event->is_action("ui_home", true) && p_event->is_pressed()) {
 		play_theme_sound(Math::is_equal_approx(get_value(), get_min()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
 		set_value(get_min());
-		accept_event();
+		p_event->consume();
 	} else if (p_event->is_action("ui_end", true) && p_event->is_pressed()) {
 		play_theme_sound(Math::is_equal_approx(get_value(), get_max()) ? theme_cache.value_change_rejected_sound : theme_cache.value_changed_sound);
 		set_value(get_max());
-		accept_event();
+		p_event->consume();
 	}
 }
 // @KESH_CHANGE - END
@@ -206,9 +209,22 @@ bool Slider::on_event(const Ref<InputEventMouseButton> &p_event) {
 }
 
 bool Slider::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
-	if (!editable || !grab.active) {
-		return false; // outside a grab the slider moves nothing: the motion walks on
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the session owns held truth: a pointerless hold pairs itself on its first step
+	const bool session_owner = _is_drag_session_owner();
+	if (!editable || (!grab.active && !session_owner)) {
+		return false; // outside a grab or a session the slider moves nothing: the motion walks on
 	}
+
+	if (session_owner && !grab.active && p_motion->get_device() == InputEvent::DEVICE_ID_EMULATION) {
+		// The session's own authored step pairs the hold: a real hover motion never does, whatever the session reads.
+		grab.pos = orientation == VERTICAL ? p_motion->get_position().y : p_motion->get_position().x;
+		grab.value_before_dragging = get_as_ratio();
+		grab.uvalue = get_as_ratio();
+		grab.active = true; // signal pairing only: the session above already answers who is held
+		play_theme_sound(theme_cache.drag_started_sound);
+		emit_signal(SNAME("drag_started"));
+	}
+// @KESH_CHANGE - END
 
 	Size2i size = get_size();
 	Ref<Texture2D> grabber = theme_cache.grabber_hl_icon;
@@ -233,7 +249,18 @@ void Slider::cancel_hold() {
 	if (grab.active) {
 		grab.active = false; // the grabbed hold dies silently: no drag-ended follows a canceled drag (BaseButton's cancel idiom)
 		queue_redraw();
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the session beside the flag retires here: a surviving grab would re-hold
+		if (get_viewport() != nullptr) {
+			get_viewport()->gui_kill_drag_gesture(this);
+		}
+// @KESH_CHANGE - END
 	}
+}
+// @KESH_CHANGE - END
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the slider answers Can-Drag: its scrub is the drag, carried on every device
+bool Slider::can_drag(const Point2 &p_point) const {
+	return editable;
 }
 // @KESH_CHANGE - END
 
@@ -300,6 +327,21 @@ void Slider::_notification(int p_what) {
 			mouse_inside = false;
 			queue_redraw();
 		} break;
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: a press-less hold ends with its session: ended rides success, cancel dies silent
+		case NOTIFICATION_DRAG_END: {
+			if (grab.active) {
+				const bool successful = Input::get_singleton()->get_drag_repository().is_last_successful();
+				grab.active = false;
+				queue_redraw();
+				if (successful) {
+					const bool value_changed = !Math::is_equal_approx((double)grab.value_before_dragging, get_as_ratio());
+					play_theme_sound(theme_cache.drag_ended_sound);
+					emit_signal(SNAME("drag_ended"), value_changed);
+				}
+			}
+		} break;
+// @KESH_CHANGE - END
 
 		case NOTIFICATION_VISIBILITY_CHANGED:
 		case NOTIFICATION_EXIT_TREE: {

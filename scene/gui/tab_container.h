@@ -157,6 +157,10 @@ private:
 	void _drag_move_tab(int p_from_index, int p_to_index);
 	void _drag_move_tab_from(TabBar *p_from_tabbar, int p_from_index, int p_to_index);
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the container's rearrange law answers for its forwarded bar
+	virtual bool can_drag(const Point2 &p_point) const override;
+// @KESH_CHANGE - END
+
 	void _popup_button_hovered(bool p_hover);
 	void _popup_button_pressed();
 

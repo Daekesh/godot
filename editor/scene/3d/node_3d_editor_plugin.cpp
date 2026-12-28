@@ -3367,7 +3367,7 @@ void Node3DEditor::PreviewSunEnvPopup::shortcut_input(const Ref<InputEvent> &p_e
 		}
 
 		if (handled) {
-			set_input_as_handled();
+			p_event->consume(this);
 		}
 	}
 }

@@ -5035,7 +5035,6 @@ void EditorHelpBitTooltip::_notification(int p_what) {
 			if (is_inside_tree()) {
 				if (Input::get_singleton()->is_action_just_pressed(SNAME("ui_cancel"), true)) {
 					queue_free();
-					get_parent_viewport()->set_input_as_handled();
 				} else if (Input::get_singleton()->is_any_key_pressed()) {
 					if (!_is_shortcut_pressed) {
 						queue_free();
@@ -5522,7 +5521,7 @@ void FindBar::input(const Ref<InputEvent> &p_event) {
 
 		if (rich_text_label->has_focus() || (focus_owner && is_ancestor_of(focus_owner))) {
 			_hide_bar();
-			accept_event();
+			p_event->consume();
 		}
 	}
 }

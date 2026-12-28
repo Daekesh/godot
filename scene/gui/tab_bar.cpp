@@ -242,7 +242,8 @@ void TabBar::gui_input(const Ref<InputEvent> &p_event) {
 			_update_scroll_button_highlight(pos);
 		}
 
-		if (get_viewport()->gui_is_dragging() && can_drop_data(pos, get_viewport()->gui_get_drag_data())) {
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the drop hilite follows armed transfers: a bare grab is not a payload overhead
+		if (get_viewport()->gui_is_drag_armed() && can_drop_data(pos, get_viewport()->gui_get_drag_data())) {
 			if (!dragging_valid_tab) {
 				// Play the sound only once when the drag operation begins.
 				play_theme_sound(theme_cache.drag_started_sound);
@@ -251,6 +252,7 @@ void TabBar::gui_input(const Ref<InputEvent> &p_event) {
 			dragging_valid_tab = true;
 			queue_redraw();
 		}
+// @KESH_CHANGE - END
 
 		if (scrolling_enabled && buttons_visible && touch_dragging_starting && !dragging_valid_tab) {
 			Vector2 motion = drag->get_relative();
@@ -423,7 +425,7 @@ void TabBar::gui_input(const Ref<InputEvent> &p_event) {
 				set_process_internal(true);
 			}
 			if (is_layout_rtl() ? _select_previous_available(true) : _select_next_available(true)) {
-				accept_event();
+				p_event->consume();
 			}
 		} else if (p_event->is_action("ui_left", true)) {
 			grab_focus();
@@ -434,7 +436,7 @@ void TabBar::gui_input(const Ref<InputEvent> &p_event) {
 				set_process_internal(true);
 			}
 			if (is_layout_rtl() ? _select_next_available(true) : _select_previous_available(true)) {
-				accept_event();
+				p_event->consume();
 			}
 		}
 	}
@@ -449,7 +451,8 @@ bool TabBar::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
 		_update_scroll_button_highlight(pos);
 	}
 
-	if (get_viewport()->gui_is_dragging() && can_drop_data(pos, get_viewport()->gui_get_drag_data())) {
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the drop hilite follows armed transfers: a bare grab is not a payload overhead
+	if (get_viewport()->gui_is_drag_armed() && can_drop_data(pos, get_viewport()->gui_get_drag_data())) {
 		if (!dragging_valid_tab) {
 			// Play the sound only once when the drag operation begins.
 			play_theme_sound(theme_cache.drag_started_sound);
@@ -457,6 +460,7 @@ bool TabBar::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
 		dragging_valid_tab = true;
 		queue_redraw();
 	}
+// @KESH_CHANGE - END
 
 	if (!tabs.is_empty()) {
 		_update_hover();
@@ -606,6 +610,11 @@ void TabBar::cancel_hold() {
 		cb_pressing = false;
 		tab_pressing = -1;
 		queue_redraw(); // the held icon press dies silently: no tab_button_pressed or tab_close_pressed follows a canceled hold (BaseButton's cancel idiom)
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the cancel retires the pairing's gesture: the bar's grab dies with its flag
+		if (get_viewport() != nullptr) {
+			get_viewport()->gui_kill_drag_gesture(this);
+		}
+// @KESH_CHANGE - END
 	}
 }
 // @KESH_CHANGE - END
@@ -796,7 +805,9 @@ void TabBar::_notification(int p_what) {
 			Vector2 size = get_size();
 
 			if (tabs.is_empty()) {
-				if (dragging_valid_tab) {
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the owning bar's hilite answers the armed session: its motion legs stay quiet
+				if (dragging_valid_tab || (_is_drag_session_owner() && get_viewport()->gui_is_drag_armed())) {
+// @KESH_CHANGE - END
 					_draw_tab_drop(get_canvas_item());
 				}
 
@@ -872,7 +883,9 @@ void TabBar::_notification(int p_what) {
 				}
 			}
 
-			if (dragging_valid_tab) {
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the owning bar's hilite answers the armed session: its motion legs stay quiet
+			if (dragging_valid_tab || (_is_drag_session_owner() && get_viewport()->gui_is_drag_armed())) {
+// @KESH_CHANGE - END
 				_draw_tab_drop(get_canvas_item());
 			}
 		} break;
@@ -1900,6 +1913,22 @@ void TabBar::remove_tab(int p_idx) {
 		emit_signal(SNAME("tab_changed"), current);
 	}
 }
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the door answers with rearrange eligibility: a disabled bar refuses begin
+bool TabBar::can_drag(const Point2 &p_point) const {
+	if (drag_to_rearrange_enabled) {
+		return true;
+	}
+	// A forwarded bar's drag law lives with the owner that receives the forwarding (TabContainer): its door
+	// answers, in the owner's own coordinates.
+	Control *forwarded = get_drag_forwarding_owner();
+	if (forwarded != nullptr) {
+		const Transform2D to_owner = forwarded->get_global_transform_with_canvas().affine_inverse();
+		return forwarded->can_drag(to_owner.xform(get_global_transform_with_canvas().xform(p_point)));
+	}
+	return false;
+}
+// @KESH_CHANGE - END
 
 Variant TabBar::get_drag_data(const Point2 &p_point) {
 	if (!can_start_drag_drop) {

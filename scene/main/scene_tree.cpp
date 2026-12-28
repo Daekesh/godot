@@ -692,9 +692,10 @@ void SceneTree::iteration_end() {
 
 bool SceneTree::process(double p_time) {
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: the Frame Refresh pump runs once per frame - each seated Player's covered pad Axes answer with a synthetic tick (a still value repeat-marked) pushed through the Player's seat, the normal consume path (the mutation drain is NOT here: its one home is the consume-pass head); the same tick rolls the Reconnect waits (a lapse announces once)
-	if (current_game.is_valid()) {
-		current_game->advance_device_reconnection_waits(); // the input-process tick's visibility duty
-		const TypedArray<KeshPlayer> players = current_game->get_players();
+	const Ref<KeshGame> pumped_game = KeshGame::get_current(); // process law: the frame pump serves the Current Game, whichever boot hosted it
+	if (pumped_game.is_valid()) {
+		pumped_game->advance_device_reconnection_waits(); // the input-process tick's visibility duty
+		const TypedArray<KeshPlayer> players = pumped_game->get_players();
 		for (int i = 0; i < players.size(); i++) {
 			Ref<KeshPlayer> player = players[i];
 			if (player.is_null()) {
@@ -965,9 +966,10 @@ void SceneTree::_notification(int p_notification) {
 				Input::get_singleton()->release_pressed_events();
 			}
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: the new pipeline releases its held input on focus-out too
-			if (game_tree && p_notification == NOTIFICATION_APPLICATION_FOCUS_OUT && current_game.is_valid()) {
-				current_game->release_all_actions(); // held contributions retire, notices speak, Fresh Press arms for the return
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: the new pipeline releases its held input on focus-out too (the tree's game-role gate retired: whoever hosts a Game releases its held contributions)
+			const Ref<KeshGame> focus_game = KeshGame::get_current();
+			if (p_notification == NOTIFICATION_APPLICATION_FOCUS_OUT && focus_game.is_valid()) {
+				focus_game->release_all_actions(); // held contributions retire, notices speak, Fresh Press arms for the return
 			}
 // @KESH_CHANGE - END
 
@@ -1503,8 +1505,8 @@ void SceneTree::_call_input_pause(const StringName &p_group, CallInputType p_cal
 	Vector<ObjectID> no_context_node_ids; // Nodes may be deleted due to this shortcut input.
 
 	for (int i = gr_node_count - 1; i >= 0; i--) {
-		if (p_viewport->is_input_handled()) {
-			break;
+		if (p_input->is_consumed()) {
+			break; // the walk ends where an answer lands on the event
 		}
 
 		Node *n = gr_nodes[i];
@@ -1516,6 +1518,7 @@ void SceneTree::_call_input_pause(const StringName &p_group, CallInputType p_cal
 			continue;
 		}
 
+		p_input->set_current_offer(n->get_instance_id()); // the walk names the node it is asking, so a parameterless answer there declares its acceptor
 		switch (p_call_type) {
 			case CALL_INPUT_TYPE_INPUT:
 				n->_call_input(p_input);
@@ -1546,11 +1549,12 @@ void SceneTree::_call_input_pause(const StringName &p_group, CallInputType p_cal
 	}
 
 	for (const ObjectID &id : no_context_node_ids) {
-		if (p_viewport->is_input_handled()) {
+		if (p_input->is_consumed()) {
 			break;
 		}
 		Node *n = ObjectDB::get_instance<Node>(id);
 		if (n) {
+			p_input->set_current_offer(n->get_instance_id());
 			n->_call_shortcut_input(p_input);
 		}
 	}
@@ -1944,78 +1948,38 @@ bool SceneTree::is_multiplayer_poll_enabled() const {
 
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: current-Game hosting: the swap retires Players, binding edits wake the tower, and the Viewport link crosses to core here
 Ref<KeshGame> SceneTree::get_current_game() const {
-	return current_game;
+	return KeshGame::get_current();
 }
 
 void SceneTree::set_current_game(const Ref<KeshGame> &p_game) {
-	if (current_game == p_game) {
-		return;
-	}
-	if (current_game.is_valid()) {
-		current_game->game_swapped(); // the swap law: the old Game's Players retire, its Users do not
-	}
-	current_game = p_game;
-
-	Input *input = Input::get_singleton();
-	if (input == nullptr) {
-		return; // no config layer yet, so nothing can wake the tower this early
-	}
-	const Callable handler = callable_mp(this, &SceneTree::on_input_bindings_changed);
-	const Callable loss_handler = callable_mp(this, &SceneTree::on_input_device_lost);
-	const Callable arrival_handler = callable_mp(this, &SceneTree::on_input_device_connected);
-	if (current_game.is_valid()) {
-		if (!input->is_connected(KeshInputSignal::input_bindings_changed(), handler)) {
-			input->connect(KeshInputSignal::input_bindings_changed(), handler);
-		}
-		if (!input->is_connected(KeshInputSignal::device_disconnected(), loss_handler)) {
-			input->connect(KeshInputSignal::device_disconnected(), loss_handler); // the Game is the one door from Input's news to the Users
-		}
-		if (!input->is_connected(KeshInputSignal::device_connected(), arrival_handler)) {
-			input->connect(KeshInputSignal::device_connected(), arrival_handler); // the Reconnect lane answers arrival the same one-door way
-		}
-	} else {
-		if (input->is_connected(KeshInputSignal::input_bindings_changed(), handler)) {
-			input->disconnect(KeshInputSignal::input_bindings_changed(), handler);
-		}
-		if (input->is_connected(KeshInputSignal::device_disconnected(), loss_handler)) {
-			input->disconnect(KeshInputSignal::device_disconnected(), loss_handler);
-		}
-		if (input->is_connected(KeshInputSignal::device_connected(), arrival_handler)) {
-			input->disconnect(KeshInputSignal::device_connected(), arrival_handler);
-		}
-	}
+	KeshGame::set_current(p_game); // the process slot's law is the Game's own: the swap and the Input-news wiring live there
 }
 
 void SceneTree::ensure_current_game() {
-	if (current_game.is_null()) {
-		set_current_game(Ref<KeshGame>(memnew(KeshGame))); // SceneTree is Game's friend: game mode boots with one empty Game
+	if (KeshGame::get_current().is_null()) {
+		KeshGame::set_current(Ref<KeshGame>(memnew(KeshGame))); // the boot lever never replaces a standing Game
 	}
 }
 
 void SceneTree::on_input_bindings_changed() {
-	if (current_game.is_valid()) {
-		current_game->mark_all_input_dirty();
+	const Ref<KeshGame> game = KeshGame::get_current();
+	if (game.is_valid()) {
+		game->mark_all_input_dirty();
 	}
 }
 
 void SceneTree::on_input_device_lost(const Ref<KeshDeviceInstance> &p_device) {
-	if (current_game.is_valid()) {
-		current_game->handle_device_lost(p_device); // Device-Loss Deactivation and its Join Pending cleanup live in the Game
+	const Ref<KeshGame> game = KeshGame::get_current();
+	if (game.is_valid()) {
+		game->handle_device_lost(p_device); // Device-Loss Deactivation and its Join Pending cleanup live in the Game
 	}
 }
 
 void SceneTree::on_input_device_connected(const Ref<KeshDeviceInstance> &p_device) {
-	if (current_game.is_valid()) {
-		current_game->device_reconnection_step(p_device); // the Reconnect lane: every Director - the waiting seat re-pairs AT CONNECT, before any press
+	const Ref<KeshGame> game = KeshGame::get_current();
+	if (game.is_valid()) {
+		game->device_reconnection_step(p_device); // the Reconnect lane: every Director - the waiting seat re-pairs AT CONNECT, before any press
 	}
-}
-
-bool SceneTree::is_game_tree() const {
-	return game_tree;
-}
-
-void SceneTree::set_is_game_tree(bool p_is_game_tree) {
-	game_tree = p_is_game_tree;
 }
 // @KESH_CHANGE - END
 

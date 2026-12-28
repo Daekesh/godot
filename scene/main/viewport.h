@@ -44,6 +44,7 @@ class CanvasLayer;
 class Control;
 class Label;
 // @KESH_CHANGE [DIVERGENCE] #ConsumerLedger - BEGIN: the lane's seat helpers name the Player whose record carries the Use debt
+class KeshGame;
 class KeshPlayer;
 // @KESH_CHANGE - END
 class SceneTreeTimer;
@@ -306,12 +307,16 @@ private:
 #endif // !defined(PHYSICS_2D_DISABLED) || !defined(PHYSICS_3D_DISABLED)
 
 	bool handle_input_locally = true;
-	bool local_input_handled = false;
+// @KESH_CHANGE [DIVERGENCE] [Feature: input answer] #InputAnswer - BEGIN: the Last-Delivery Pointer - the tower's one piece of delivery state, and it stores no answers (the answer rides the event, InputEvent::consume): the handling door reads this delivery's event
+	Ref<InputEvent> last_delivery_event;
+// @KESH_CHANGE - END
 	bool propagate_shortcuts_to_parent = false;
 	bool shortcut_use_focus_owner = true;
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: per-Viewport input-mode gates (the Routing Sequence's seat table retired - hooks live on the current Game's KeshInputBindings; the game mode retired to the Player's mute)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: per-Viewport input-mode gates and tower declarations (the Routing Sequence's seat table retired - hooks live on the current Game's KeshInputBindings; the game mode retired to the Player's mute)
 	UIInputMode ui_input_mode = UI_INPUT_MODE_ENABLED;
+	bool game_viewport = false; // the tower's own declaration of game-ness: Game-mechanics legs answer only where stamped; hosting code stamps it (a fresh tower is a plain one)
+	Ref<KeshGame> host_game; // the Game this tower pins for dispatch; null answers the process Current Game (the slot is for tool windows and multi-Game processes)
 // @KESH_CHANGE - END
 
 	Ref<World2D> world_2d;
@@ -326,6 +331,9 @@ private:
 	bool disable_3d = false;
 
 	static void _propagate_drag_notification(Node *p_node, int p_what);
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag session] #InputDrag - BEGIN: the walk that opens and closes the engine-wide drag session starts at the tree root, so every tower hears it
+	Node *_drag_notify_root();
+// @KESH_CHANGE - END
 
 	void _update_global_transform();
 
@@ -427,21 +435,27 @@ private:
 // @KESH_CHANGE - END
 		Point2 drag_accum;
 		bool drag_attempted = false;
-		Variant drag_data; // Only used in root-Viewport and SubViewports, that are not children of a SubViewportContainer.
-		ObjectID drag_preview_id;
-		String drag_description;
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: press anchor and hold clock: a still hold asks too; the re-ask budget rides here
+		Point2 drag_press_pos;
+		bool drag_reasked = false;
+		Ref<SceneTreeTimer> drag_hold_timer;
+		bool drag_hold_pointerless = false;
+		ObjectID drag_hold_player;
+// @KESH_CHANGE - END
+		// CODE REMOVED: drag_data, drag_preview_id, drag_description - the drag session repository on the Input singleton holds the payload, the preview identity and the description engine-wide.
 		Ref<SceneTreeTimer> tooltip_timer;
 		double tooltip_delay = 0.0;
 		bool roots_order_dirty = false;
 		List<Control *> roots;
 		HashSet<ObjectID> canvas_parents_with_dirty_order;
 		int canvas_sort_index = 0; //for sorting items with canvas as root
-		bool dragging = false; // Is true in the viewport in which dragging started while dragging is active.
-		bool global_dragging = false; // Is true while dragging is active. Only used in root-Viewport and SubViewports that are not children of a SubViewportContainer.
-		bool drag_successful = false;
+		// CODE REMOVED: dragging, global_dragging, drag_successful - the drag session repository answers active, source tower and outcome engine-wide, and every tower's gui_* accessor delegates to it.
 		Control *target_control = nullptr; // Control that the mouse is over in the innermost nested Viewport. Only used in root-Viewport and SubViewports, that are not children of a SubViewportContainer.
 		bool embed_subwindows_hint = false;
-		int drag_threshold = 10;
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: four pixels and half a second, both per-Window overridable as before
+		int drag_threshold = 4;
+		double drag_time_threshold = 0.5;
+// @KESH_CHANGE - END
 
 		Window *subwindow_focused = nullptr;
 		Window *currently_dragged_subwindow = nullptr;
@@ -526,7 +540,7 @@ private:
 	void _gui_cancel_tooltip();
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: tooltip dwell producer
 	void _gui_update_tooltip_dwell(Control *p_over); // engine-internal: keys the dwell timer on the tooltip owner's identity, not the hover leaf
-	void _update_mouse_cursor_shape(Control *p_over); // engine-internal: resolves the cursor shape from the hover chain and hands it to the DisplayServer
+	DisplayServerEnums::CursorShape _update_mouse_cursor_shape(Control *p_over); // engine-internal: resolves the cursor shape from the hover chain, hands it to the DisplayServer unless a session mutes the set, and returns it
 // @KESH_CHANGE - END
 	void _gui_show_tooltip();
 	void _gui_show_tooltip_at(const Point2i &p_pos);
@@ -535,9 +549,30 @@ private:
 	void _gui_hide_control(Control *p_control);
 	void _gui_update_mouse_over();
 
-	void _gui_force_drag_start();
-	void _gui_force_drag_cancel();
+// @KESH_CHANGE [IMPROVEMENT] [Feature: physics picking feed] #PhysicsPicking - BEGIN: the picking feed's door, opened on the events the routed lanes leave unanswered
+#if !defined(PHYSICS_2D_DISABLED) || !defined(PHYSICS_3D_DISABLED)
+	void _feed_physics_picking(const Ref<InputEvent> &p_event);
+#endif
+// @KESH_CHANGE - END
+
+	// CODE REMOVED: _gui_force_drag_start and _gui_force_drag_cancel - begin is single-step on the session repository, so the probe-first dance and its rollback retire.
 	void _gui_force_drag(Control *p_base, const Variant &p_data, Control *p_control);
+// @KESH_CHANGE [IMPROVEMENT] [Feature: drag session] #InputDrag - BEGIN: the session's held-motion answer (preview follow + drop-hover walk), kept whole
+	void _session_motion_respond(const Point2 &p_mpos);
+// @KESH_CHANGE - END
+// CODE REMOVED: _drag_gesture_attempt - the payload-crossing gesture splits into the Can-Drag door's consent begin and the arm effects, so a bare grab can open before any payload exists.
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: motion, timer, edge and command all run the same law through these doors
+	void _drag_begin(Control *p_owner, const Point2 &p_origin, bool p_pointerless, ObjectID p_routing_player);
+	void _drag_consent_begin(Control *p_candidate, const Point2 &p_origin, bool p_pointerless, ObjectID p_routing_player);
+	void _drag_payload_ride(Control *p_from, const Point2 &p_origin);
+	void _drag_arm_effects(Control *p_base, Control *p_preview, const Point2 &p_at);
+	void _drag_retire_effects(bool p_successful);
+	void _drag_verb_close();
+	void _drag_hold_convert();
+	void _drag_hold_timer_start(bool p_pointerless, ObjectID p_routing_player);
+	void _drag_hold_timer_end();
+	bool _session_movement_answer(const Ref<InputEvent> &p_event);
+// @KESH_CHANGE - END
 	void _gui_set_drag_preview(Control *p_base, Control *p_control);
 	Control *_gui_get_drag_preview();
 
@@ -547,7 +582,6 @@ private:
 	void _gui_control_grab_focus(Control *p_control, bool p_hide_focus = false);
 	void _gui_grab_click_focus(Control *p_control);
 	void _post_gui_grab_click_focus();
-	void _gui_accept_event();
 
 	bool _gui_drop(Control *p_at_control, Point2 p_at_pos, bool p_just_check);
 
@@ -763,25 +797,34 @@ public:
 	void set_snap_2d_vertices_to_pixel(bool p_enable);
 	bool is_snap_2d_vertices_to_pixel_enabled() const;
 
-	void set_input_as_handled();
+// @KESH_CHANGE [DIVERGENCE] [Feature: input answer] #InputAnswer - BEGIN: the ambient answer slot is retired - set_input_as_handled, reset_input_handled and the accept-event climb are gone, and an answer is stamped on the event itself (InputEvent::consume); the handling door survives as the rip suites' witness and answers from the Last-Delivery Pointer
 	bool is_input_handled() const;
+	Ref<InputEvent> get_last_delivery_event() const { return last_delivery_event; }
+// @KESH_CHANGE - END
 
 	void set_handle_input_locally(bool p_enable);
 	bool is_handling_input_locally() const;
 
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: game-role routing surface: role and mode (Viewports are Player-ignorant - links, rosters, queries and per-Viewport seats are all retired; hooks are the current Game's global table; GameInputMode retired, the game-loop mute is the Player's)
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: routing surface: mode and per-tower declarations (Viewports are Player-ignorant - links, rosters, queries and per-Viewport seats are all retired; hooks are the current Game's global table; GameInputMode retired, the game-loop mute is the Player's)
 	UIInputMode get_ui_input_mode() const;
 	void set_ui_input_mode(UIInputMode p_ui_input_mode);
 
-	bool is_game_viewport() const; // derived from the tree's game-role flag; only these Viewports take the new consume path
+	bool is_game_viewport() const; // the tower's own stored declaration: Game-mechanics legs answer only where stamped; every tower routes whether stamped or not
+	void set_game_viewport(bool p_game_viewport); // hosting law: the code that hosts a Game's content stamps its towers (game boot stamps its root)
+
+	Ref<KeshGame> get_host_game() const;
+	void set_host_game(const Ref<KeshGame> &p_game); // pin a Game for this tower's dispatch; null answers the process Current Game
 	bool routing_focus_path(const Ref<InputEvent> &p_event); // engine-internal: the focus-path callee the central pass calls on the provided Window - the widget hand-off and the focus owner's typing lane
-	bool _is_routing_game_input() const; // engine-internal: the compound game-role predicate shared by the consume gate and the deprecated push_unhandled_input bypass
 // @KESH_CHANGE - END
 
 	void set_propagate_shortcuts_to_parent(bool p_enable);
 	bool gui_shortcut_use_focus_owner() const;
 
 	bool gui_is_dragging() const;
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the armed read and the hold-kill door a widget sounds when its hold dies
+	bool gui_is_drag_armed() const;
+	void gui_kill_drag_gesture(Control *p_owner); // consumes this pairing's gesture door and retires the owner's bare grab, so a dropped hold is not re-held by the next motion
+// @KESH_CHANGE - END
 	bool gui_is_drag_successful() const;
 	void gui_cancel_drag();
 	void gui_perform_drop_at(const Point2 &p_pos, Control *p_control = nullptr);
@@ -839,6 +882,10 @@ public:
 
 	void set_drag_threshold(int p_threshold);
 	int get_drag_threshold() const;
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the hold-convert time, per-Window like its distance sibling
+	void set_drag_time_threshold(double p_threshold);
+	double get_drag_time_threshold() const;
+// @KESH_CHANGE - END
 
 	Viewport *get_parent_viewport() const;
 	Window *get_base_window();

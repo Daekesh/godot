@@ -78,7 +78,7 @@
 		</method>
 		<method name="set_cancelled">
 			<return type="void" />
-			<param index="0" name="cancelled" type="bool" default="true" />
+			<param index="0" name="cancelled" type="bool" />
 			<description>
 				Stamps or clears [constant KeshActionEvent.CANCELLED]. The lane stamps its failing retirements before delivery; consumers read the terminus, they do not re-stamp it.
 			</description>
@@ -91,4 +91,12 @@
 			</description>
 		</method>
 	</methods>
+	<constants>
+		<constant name="NONE" value="0" enum="KeshActionFlags" is_bitfield="true">
+			No flags: the source let go and the retirement followed - the interaction completed. Only retirements speak the terminus.
+		</constant>
+		<constant name="CANCELLED" value="1" enum="KeshActionFlags" is_bitfield="true">
+			The retirement was aborted rather than completed - a drag-off, an exclusive boundary - so consumers can tell the ending kind before reacting.
+		</constant>
+	</constants>
 </class>

@@ -51,6 +51,9 @@ public:
 	SplitContainer *split_container = nullptr;
 
 	virtual CursorShape get_cursor_shape(const Point2 &p_pos = Point2i()) const override;
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the dragger answers the Can-Drag door where its own press leg accepts a hold
+	virtual bool can_drag(const Point2 &p_point) const override;
+// @KESH_CHANGE - END
 
 	void update_position();
 	void stop_dragging();
@@ -87,6 +90,9 @@ public:
 	int dragger_index = -1;
 
 	virtual CursorShape get_cursor_shape(const Point2 &p_pos = Point2i()) const override;
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the dragger answers the Can-Drag door where its own press leg accepts a hold
+	virtual bool can_drag(const Point2 &p_point) const override;
+// @KESH_CHANGE - END
 
 	void set_touch_dragger_enabled(bool p_enabled);
 	void update_touch_dragger();

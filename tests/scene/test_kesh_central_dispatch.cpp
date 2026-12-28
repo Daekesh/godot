@@ -96,7 +96,7 @@ TEST_CASE("[SceneTree][KeshGame] one event one pass: the stamped object rings th
 	// makes a second arrival of the same object answer nothing at its own carrier.
 	SceneTree *tree = SceneTree::get_singleton();
 	Window *root = tree->get_root().ptr();
-	tree->set_is_game_tree(true);
+	tree->get_root()->set_game_viewport(true);
 
 	KeshActionRegistry registry;
 	registry.register_action(make_action("pass_song", KeshInputAction::Filter::GAME), "test"); // GAME: the UI loop stays out of the count
@@ -151,7 +151,7 @@ TEST_CASE("[SceneTree][KeshGame] one event one pass: the stamped object rings th
 	h_barrier = Ref<KeshInputRegistration>();
 	player->set_viewport(nullptr);
 	tree->set_current_game(Ref<KeshGame>());
-	tree->set_is_game_tree(false);
+	tree->get_root()->set_game_viewport(false);
 }
 
 TEST_CASE("[SceneTree][KeshGame] a Player with no Viewport is swept, commits and broadcasts like every seat") {
@@ -160,7 +160,7 @@ TEST_CASE("[SceneTree][KeshGame] a Player with no Viewport is swept, commits and
 	// that never paired one is still visited exactly once per event.
 	SceneTree *tree = SceneTree::get_singleton();
 	Window *root = tree->get_root().ptr();
-	tree->set_is_game_tree(true);
+	tree->get_root()->set_game_viewport(true);
 
 	KeshActionRegistry registry;
 	registry.register_action(make_action("hear_jump", KeshInputAction::Filter::GAME), "test");
@@ -217,7 +217,7 @@ TEST_CASE("[SceneTree][KeshGame] a Player with no Viewport is swept, commits and
 	first->set_user(Ref<KeshUser>());
 	second->set_user(Ref<KeshUser>());
 	tree->set_current_game(Ref<KeshGame>());
-	tree->set_is_game_tree(false);
+	tree->get_root()->set_game_viewport(false);
 }
 
 TEST_CASE("[SceneTree][KeshGame] the null window opens a pass that never touches the focus path") {
@@ -226,7 +226,7 @@ TEST_CASE("[SceneTree][KeshGame] the null window opens a pass that never touches
 	// stays untyped - and the pass still stamps the event it ran.
 	SceneTree *tree = SceneTree::get_singleton();
 	Window *root = tree->get_root().ptr();
-	tree->set_is_game_tree(true);
+	tree->get_root()->set_game_viewport(true);
 
 	KeshActionRegistry registry;
 	registry.register_action(make_action("type_song"), "test"); // BOTH: with a carrier this key would type instead of pressing
@@ -276,7 +276,7 @@ TEST_CASE("[SceneTree][KeshGame] the null window opens a pass that never touches
 	memdelete(line);
 	player->set_viewport(nullptr);
 	tree->set_current_game(Ref<KeshGame>());
-	tree->set_is_game_tree(false);
+	tree->get_root()->set_game_viewport(false);
 }
 
 TEST_CASE("[SceneTree][KeshGame] a stamped arrival answers only the receiving tower's focus path") {
@@ -286,7 +286,7 @@ TEST_CASE("[SceneTree][KeshGame] a stamped arrival answers only the receiving to
 	// second pass runs anywhere.
 	SceneTree *tree = SceneTree::get_singleton();
 	Window *root = tree->get_root().ptr();
-	tree->set_is_game_tree(true);
+	tree->get_root()->set_game_viewport(true);
 
 	KeshActionRegistry registry;
 	registry.register_action(make_action("hear_song", KeshInputAction::Filter::GAME), "test");
@@ -354,7 +354,7 @@ TEST_CASE("[SceneTree][KeshGame] a stamped arrival answers only the receiving to
 	h_witness = Ref<KeshInputRegistration>();
 	player->set_viewport(nullptr);
 	tree->set_current_game(Ref<KeshGame>());
-	tree->set_is_game_tree(false);
+	tree->get_root()->set_game_viewport(false);
 }
 
 TEST_CASE("[SceneTree][KeshGame] the Input door seats hooks on the center's own tables") {
@@ -363,7 +363,7 @@ TEST_CASE("[SceneTree][KeshGame] the Input door seats hooks on the center's own 
 	// and the handle law unseats with the handle, not with a verb.
 	SceneTree *tree = SceneTree::get_singleton();
 	Window *root = tree->get_root().ptr();
-	tree->set_is_game_tree(true);
+	tree->get_root()->set_game_viewport(true);
 
 	CHECK(Input::get_singleton()->has_method("add_pre_ui_hook")); // script-visible doors
 	CHECK(Input::get_singleton()->has_method("add_post_ui_hook"));
@@ -416,7 +416,37 @@ TEST_CASE("[SceneTree][KeshGame] the Input door seats hooks on the center's own 
 
 	player->set_viewport(nullptr);
 	tree->set_current_game(Ref<KeshGame>());
-	tree->set_is_game_tree(false);
+	tree->get_root()->set_game_viewport(false);
+}
+
+TEST_CASE("[SceneTree][Editor][KeshGame] the editor-hinted tower routes: the focused Control hears the push") {
+	// The bug's pin (Spec S10): the rip made the consume gate refuse editor-hinted towers, so the editor GUI heard
+	// nothing. Every tower routes now - with the editor hint RAISED, a raw push into the root Window reaches the
+	// focused Control's lane. On the unfixed code both CHECKs below ring zero.
+	SceneTree *tree = SceneTree::get_singleton();
+	Window *root = tree->get_root().ptr();
+
+	class EditorProbe : public Control {
+	public:
+		int calls = 0;
+
+		virtual void gui_input(const Ref<InputEvent> &p_event) override {
+			calls++;
+		}
+	};
+
+	EditorProbe *probe = memnew(EditorProbe);
+	root->add_child(probe);
+	probe->set_focus_mode(Control::FOCUS_ALL); // the typing lane answers the focus owner: an unfocusable Control could never hear
+	probe->grab_focus();
+
+	root->push_input(key_event('A', true), true); // no Game is hosted: the focus-path leg answers regardless of the game legs' silence
+	CHECK(probe->calls == 1);
+	root->push_input(key_event('A', false), true); // and its release rides the same live lane
+	CHECK(probe->calls == 2);
+
+	root->remove_child(probe);
+	memdelete(probe);
 }
 
 } // namespace TestKeshCentralDispatch

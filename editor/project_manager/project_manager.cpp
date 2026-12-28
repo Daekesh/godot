@@ -1319,7 +1319,7 @@ void ProjectManager::shortcut_input(const Ref<InputEvent> &p_ev) {
 		}
 
 		if (keycode_handled) {
-			accept_event();
+			p_ev->consume();
 		}
 	}
 }

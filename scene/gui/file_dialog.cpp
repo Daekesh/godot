@@ -344,7 +344,7 @@ void FileDialog::shortcut_input(const Ref<InputEvent> &p_event) {
 	for (const KeyValue<ItemMenu, Ref<Shortcut>> &action : action_shortcuts) {
 		if (action.value->matches_event(p_event)) {
 			_item_menu_id_pressed(action.key);
-			set_input_as_handled();
+			p_event->consume(this);
 			break;
 		}
 	}

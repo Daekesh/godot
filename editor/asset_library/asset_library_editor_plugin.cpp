@@ -279,7 +279,7 @@ void EditorAssetLibraryZoomMode::input(const Ref<InputEvent> &p_event) {
 	}
 
 	// Block inputs from going elsewhere.
-	get_tree()->get_root()->set_input_as_handled();
+	p_event->consume(get_tree()->get_root());
 }
 
 EditorAssetLibraryZoomMode::EditorAssetLibraryZoomMode(Control *p_previews) {
@@ -1215,7 +1215,7 @@ void EditorAssetLibrary::shortcut_input(const Ref<InputEvent> &p_event) {
 		if (ED_IS_SHORTCUT("editor/open_search", p_event) && is_visible_in_tree()) {
 			filter->grab_focus();
 			filter->select_all();
-			accept_event();
+			p_event->consume();
 		}
 	}
 }

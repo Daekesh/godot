@@ -17,6 +17,12 @@
 				Creates a Player seated at [param player_index] in this game and returns it. The Player has no User yet, so it hears nothing until one is set. The index must not already be occupied on the Viewport the Player ends up linked to; a conflict discovered at the drain drops the link with an error.
 			</description>
 		</method>
+		<method name="get_input_tower" qualifiers="const">
+			<return type="Window" />
+			<description>
+				The tower this Game's input is injected at: the declared [member viewport]'s top-level [Window], because the routing pass opens only on the Window branch of [method Viewport.push_input] - a sub-game's synthetic events are pushed here, in Window coordinates, never at the [SubViewport] itself. Returns [code]null[/code] for the primary Game (and for a declaration whose tower has died): no tower names it, and it answers on every primary window that resolves to the process's current Game.
+			</description>
+		</method>
 		<method name="get_players" qualifiers="const">
 			<return type="KeshPlayer[]" />
 			<description>
@@ -34,6 +40,9 @@
 	<members>
 		<member name="director" type="KeshGameDirector" setter="set_director" getter="get_director">
 			The governance this Game's claim door consults for input from devices nobody holds: restore, join asks and auto-switch, in that order. A fresh Game carries its own default Director; setting [code]null[/code] silences the door entirely — the Game then never retargets, restores or asks.
+		</member>
+		<member name="viewport" type="Viewport" setter="set_viewport" getter="get_viewport">
+			The game's viewport declaration, the mirror of the tower's [member Viewport.host_game] pin. Unset (the default) marks the primary Game: it answers on every primary window through the process's current Game. Set declares a subgame whose UI lives in that Viewport - a [SubViewport] or an extra [Window] - whose input carrier is [method get_input_tower]. Setting it pins and stamps nothing: the tower-side [member Viewport.host_game] pin and [member Viewport.game_viewport] stamp stay each object's own law, and both must name the carrier [Window], as passes open only on Windows. A dead tower's declaration reads as unset.
 		</member>
 	</members>
 	<signals>

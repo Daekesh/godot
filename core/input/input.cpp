@@ -933,8 +933,7 @@ bool Input::is_device_heard(const Ref<InputEvent> &p_event) const {
 	if (p_event.is_null()) {
 		return false;
 	}
-	const SceneTree *tree = SceneTree::get_singleton();
-	const Ref<KeshGame> game = (tree != nullptr) ? tree->get_current_game() : Ref<KeshGame>();
+	const Ref<KeshGame> game = KeshGame::get_current(); // process law: hearing belongs to the seats, and the seats live in the Current Game
 	if (game.is_null()) {
 		return false; // no Game, no seat: hardware may still answer doors, but nothing here can trigger an Action
 	}
@@ -969,6 +968,12 @@ TypedArray<StringName> Input::get_registered_action_names() const {
 		result.push_back(name);
 	}
 	return result;
+}
+// @KESH_CHANGE - END
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #InputDrag - BEGIN: the drag session repository lives beside the registries
+KeshDragRepository &Input::get_drag_repository() {
+	return drag_repository;
 }
 // @KESH_CHANGE - END
 
@@ -1136,14 +1141,23 @@ bool Input::dispatch_routing_pass(const Ref<InputEvent> &p_event, Window *p_wind
 	p_event->set_pass_head_run(true);
 	p_event->set_pass_carrier((p_window != nullptr) ? p_window->get_instance_id() : ObjectID());
 
+	// @KESH_CHANGE [IMPROVEMENT] [Feature: drag session] #InputDrag: passes nest whenever in-pass law pushes an engine event (the drop's cursor refresh rides push_input back onto these lanes while the pass that triggered it is still on the stack). The enclosing sweep is the outer pass's live ledger - it is never freed by a nested head, and each nested pass retires its own ledger at its own tail, restoring the outer one to the global.
+	KeshPassSweep *const enclosing_sweep = pass_sweep;
+	const bool nested = ++pass_depth > 1;
+
 	SceneTree *tree = (p_window != nullptr) ? p_window->get_tree() : SceneTree::get_singleton();
 	if (tree == nullptr) {
-		memdelete(pass_sweep);
-		pass_sweep = nullptr; // no tree: nothing to drain, no Director to ask, and the last event's sweep is retired
+		if (!nested) {
+			memdelete(pass_sweep);
+			pass_sweep = nullptr; // no tree and no outer pass: nothing to drain, no Director to ask, and the last event's sweep is retired
+		}
+		--pass_depth;
 		return false;
 	}
 
-	const Ref<KeshGame> game = tree->get_current_game();
+	// Dispatch resolves the carrier's pinned host first and the process Current Game otherwise; there is no fallback to lean on -
+	// no Game means nothing drains, claims or sweeps, and the device-agnostic legs answer exactly as they do in a game.
+	const Ref<KeshGame> game = (p_window != nullptr && p_window->get_host_game().is_valid()) ? p_window->get_host_game() : KeshGame::get_current();
 	KeshInputBindingHolder *hooks = nullptr;
 	if (game.is_valid()) {
 		game->drain_pending_player_mutations(); // the drain's one home (start of the next pass): stacks, default edits, InputBindings edits, seat changes
@@ -1156,7 +1170,9 @@ bool Input::dispatch_routing_pass(const Ref<InputEvent> &p_event, Window *p_wind
 		}
 	}
 
-	memdelete(pass_sweep);
+	if (!nested) {
+		memdelete(pass_sweep); // the base pass retires the last pass's sweep at its head; a nested pass must never touch the outer ledger
+	}
 	KeshPassSweep *const sweep = memnew(KeshPassSweep);
 	pass_sweep = sweep;
 
@@ -1263,23 +1279,29 @@ bool Input::dispatch_routing_pass(const Ref<InputEvent> &p_event, Window *p_wind
 			// own Player's seats. A DISABLED seat's leg is skipped: its
 			// events committed like everyone else's and nothing notifies it -
 			// game-input disabling is the Player's own property, no Viewport
-			// is consulted.
-			for (const Ref<KeshActionEvent> &action_event : sweep->action_events) {
-				if (action_event->is_processed()) {
-					continue; // answered by the UI loop above
-				}
-				const Ref<KeshInputAction> action = action_event->get_binding().action;
-				if (action.is_null()) {
-					continue;
-				}
-				const KeshInputAction::Filter filter = action->get_filter();
-				if (filter != KeshInputAction::Filter::GAME && filter != KeshInputAction::Filter::BOTH) {
-					continue; // Filter is notification eligibility, never a halt
-				}
-				const Ref<KeshPlayer> player = action_event->get_player();
-				if (player.is_valid() && !player->is_game_input_disabled()) {
-					set_query_context(player.ptr(), &sweep->transaction); // broadcast polls answer from the announcing Player, never a sibling
-					player->broadcast_notify(action_event); // shotgun broadcast; the holder already marked an answered event
+			// is consulted. The carrier tower's declaration gates this whole leg: a plain tower resolves, claims and
+			// notifies UI like everyone else, and Game mechanics answer only where its host stamped game-ness
+			// (game boot stamps its root). A towerless dispatch is the Frame Refresh pump's carrier form: the tick is
+			// born of the resolved Game's own Players, so no declaration exists to consult and the legs answer.
+			const bool game_legs_open = (p_window == nullptr) || p_window->is_game_viewport();
+			if (game_legs_open) {
+				for (const Ref<KeshActionEvent> &action_event : sweep->action_events) {
+					if (action_event->is_processed()) {
+						continue; // answered by the UI loop above
+					}
+					const Ref<KeshInputAction> action = action_event->get_binding().action;
+					if (action.is_null()) {
+						continue;
+					}
+					const KeshInputAction::Filter filter = action->get_filter();
+					if (filter != KeshInputAction::Filter::GAME && filter != KeshInputAction::Filter::BOTH) {
+						continue; // Filter is notification eligibility, never a halt
+					}
+					const Ref<KeshPlayer> player = action_event->get_player();
+					if (player.is_valid() && !player->is_game_input_disabled()) {
+						set_query_context(player.ptr(), &sweep->transaction); // broadcast polls answer from the announcing Player, never a sibling
+						player->broadcast_notify(action_event); // shotgun broadcast; the holder already marked an answered event
+					}
 				}
 			}
 		}
@@ -1288,7 +1310,19 @@ bool Input::dispatch_routing_pass(const Ref<InputEvent> &p_event, Window *p_wind
 	p_event->set_routing_player(nullptr);
 	set_query_context(nullptr, nullptr); // the query context lives exactly as long as the pass
 
-	return consumed || !sweep->action_events.is_empty(); // even a no-op Action Event consumes, per Window
+	const bool consumed_pass = consumed || !sweep->action_events.is_empty(); // even a no-op Action Event consumes, per Window
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: input answer] #InputAnswer - BEGIN: the pass owes an answer for every halt it reports - a hook or chain halt that named no acceptor (and the no-op consume of a resolved Action Event) is answered by the carrier tower; FIRST-WINS keeps any identity that already stamped
+	if (consumed_pass && !p_event->is_consumed() && p_window != nullptr) {
+		p_event->consume(p_window);
+	}
+// @KESH_CHANGE - END
+	if (nested) {
+		memdelete(pass_sweep); // this pass's ledger dies at its own tail (nothing below it reads it: the outer pass reads its own)
+		pass_sweep = enclosing_sweep; // the outer pass resumes with its ledger intact
+	}
+	--pass_depth;
+	return consumed_pass;
 }
 // @KESH_CHANGE - END
 
@@ -3053,6 +3087,12 @@ Input::Input() {
 	ignore_joypad_on_unfocused_application = GLOBAL_DEF_RST_BASIC("input_devices/joypads/ignore_joypad_on_unfocused_application", false);
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: action scan directories default
 	GLOBAL_DEF("kesh_input/action_scan_dirs", PackedStringArray());
+// @KESH_CHANGE - END
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: the hosted Game's home classes, consulted at boot - Main::start reads the game pair in game mode and the editor pair for the Project Manager and the editor
+	GLOBAL_DEF("kesh_game/game_class", "KeshGame");
+	GLOBAL_DEF("kesh_game/director_class", "KeshGameDirector");
+	GLOBAL_DEF("kesh_editor/game_class", "KeshEditorGame");
+	GLOBAL_DEF("kesh_editor/director_class", "KeshEditorGameDirector");
 // @KESH_CHANGE - END
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: device lifecycle rides the legacy funnel's deferred emit to reach the main thread
 	connect(SNAME("joy_connection_changed"), callable_mp(this, &Input::on_joy_connection_changed), CONNECT_DEFERRED);

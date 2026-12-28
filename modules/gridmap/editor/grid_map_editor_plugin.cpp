@@ -889,7 +889,7 @@ EditorPlugin::AfterGUIInput GridMapEditor::forward_spatial_input_event(Camera3D 
 		if (mode_buttons_group->get_pressed_button() == transform_mode_button) {
 			if (transform_mode_button->get_shortcut().is_valid() && transform_mode_button->get_shortcut()->matches_event(p_event)) {
 				select_mode_button->set_pressed(true);
-				accept_event();
+				p_event->consume();
 				return EditorPlugin::AFTER_GUI_INPUT_STOP;
 			}
 			return EditorPlugin::AFTER_GUI_INPUT_PASS;
@@ -907,7 +907,7 @@ EditorPlugin::AfterGUIInput GridMapEditor::forward_spatial_input_event(Camera3D 
 					// Can't press a button without toggle mode, so just emit the signal directly.
 					b->emit_signal(SceneStringName(pressed));
 				}
-				accept_event();
+				p_event->consume();
 				return EditorPlugin::AFTER_GUI_INPUT_STOP;
 			}
 		}
@@ -929,13 +929,13 @@ EditorPlugin::AfterGUIInput GridMapEditor::forward_spatial_input_event(Camera3D 
 		// Options menu shortcuts:
 		Ref<Shortcut> ed_shortcut = ED_GET_SHORTCUT("grid_map/previous_floor");
 		if (ed_shortcut.is_valid() && ed_shortcut->matches_event(p_event)) {
-			accept_event();
+			p_event->consume();
 			_menu_option(MENU_OPTION_PREV_LEVEL);
 			return EditorPlugin::AFTER_GUI_INPUT_STOP;
 		}
 		ed_shortcut = ED_GET_SHORTCUT("grid_map/next_floor");
 		if (ed_shortcut.is_valid() && ed_shortcut->matches_event(p_event)) {
-			accept_event();
+			p_event->consume();
 			_menu_option(MENU_OPTION_NEXT_LEVEL);
 			return EditorPlugin::AFTER_GUI_INPUT_STOP;
 		}
@@ -943,7 +943,7 @@ EditorPlugin::AfterGUIInput GridMapEditor::forward_spatial_input_event(Camera3D 
 			const Ref<Shortcut> &option_shortcut = options->get_popup()->get_item_shortcut(i);
 			if (option_shortcut.is_valid() && option_shortcut->matches_event(p_event)) {
 				// Consume input to avoid conflicts with other plugins.
-				accept_event();
+				p_event->consume();
 				_menu_option(options->get_popup()->get_item_id(i));
 				return EditorPlugin::AFTER_GUI_INPUT_STOP;
 			}
@@ -1123,13 +1123,13 @@ void GridMapEditor::_mesh_library_palette_input(const Ref<InputEvent> &p_ie) {
 		if (mb->is_pressed() && mb->get_button_index() == MouseButton::WHEEL_UP) {
 			zoom_widget->set_zoom(zoom_widget->get_zoom() + 0.2);
 			zoom_widget->emit_signal(SNAME("zoom_changed"), zoom_widget->get_zoom());
-			accept_event();
+			p_ie->consume();
 		}
 
 		if (mb->is_pressed() && mb->get_button_index() == MouseButton::WHEEL_DOWN) {
 			zoom_widget->set_zoom(zoom_widget->get_zoom() - 0.2);
 			zoom_widget->emit_signal(SNAME("zoom_changed"), zoom_widget->get_zoom());
-			accept_event();
+			p_ie->consume();
 		}
 	}
 }

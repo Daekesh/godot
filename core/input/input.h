@@ -36,6 +36,7 @@
 #include "core/input/kesh_action_registry.h"
 #include "core/input/kesh_action_state_transaction.h"
 #include "core/input/kesh_device_registry.h"
+#include "core/input/kesh_drag_repository.h"
 #include "core/input/kesh_input_bindings.h"
 #include "core/variant/dictionary.h" // binding configs cross the script slice as Dictionaries
 // @KESH_CHANGE - END
@@ -300,9 +301,11 @@ private:
 	KeshDeviceRegistry device_registry;
 	KeshActionRegistry action_registry;
 	KeshInputBindings input_bindings;
+	KeshDragRepository drag_repository; // the engine's one drag+drop session; the Viewport gui_* accessors answer from here
 	KeshPlayer *query_player = nullptr;                      // mid-pass query context: set only while a consume pass resolves
 	KeshActionStateTransaction *query_transaction = nullptr; // the open pass's transaction: its provisional activations read active
 	KeshPassSweep *pass_sweep = nullptr; // the current event's central sweep results: replaced at every pass head
+	int pass_depth = 0; // engine-internal: dispatch_routing_pass's nesting - the base pass retires the last sweep, nested passes only their own
 	void on_joy_connection_changed(int p_idx, bool p_connected);
 // @KESH_CHANGE - END
 
@@ -476,6 +479,10 @@ public:
 
 	Ref<KeshInputAction> get_action_instance(const StringName &p_name) const;
 	TypedArray<StringName> get_registered_action_names() const;
+// @KESH_CHANGE - END
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #InputDrag - BEGIN: the drag session repository hosted here (C++-side accessor; the script surface stays the Viewport gui_* doors)
+	KeshDragRepository &get_drag_repository();
 // @KESH_CHANGE - END
 
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: config layer hosted here (host accessor, script-visible slice)

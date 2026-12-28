@@ -27,6 +27,16 @@
 				Returns a [String] representation of the event.
 			</description>
 		</method>
+		<method name="consume">
+			<return type="void" />
+			<param index="0" name="responder" type="Object" default="null" />
+			<description>
+				Answers for this event: a consumed event stops propagating, even to nodes listening to [method Node._unhandled_input] or [method Node._unhandled_key_input]. Call it on the event you are hearing, from [method Control.gui_input], [method Node._input] or any handler reached by them.
+				With no [param responder], the answer belongs to the node the dispatcher is currently asking (the signal's source for [signal Node.gui_input] handlers). Pass [param responder] to answer on behalf of another object, e.g. a class answering through shared machinery.
+				The first answer wins: later [method consume] calls leave the stored [method get_responder] untouched. An answer with neither a principal nor a live offer is a development error and stamps nothing.
+				[b]Note:[/b] This does not affect the methods in [Input], only the way the event is answered while propagating.
+			</description>
+		</method>
 		<method name="get_action_strength" qualifiers="const">
 			<return type="float" />
 			<param index="0" name="action" type="StringName" />
@@ -34,6 +44,18 @@
 			<description>
 				Returns a value between [code]0.0[/code] and [code]1.0[/code] depending on the given action's state. Useful for getting the value of events of type [InputEventJoypadMotion].
 				If [param exact_match] is [code]false[/code], it ignores additional input modifiers for [InputEventKey] and [InputEventMouseButton] events, and the direction for [InputEventJoypadMotion] events.
+			</description>
+		</method>
+		<method name="get_responder" qualifiers="const">
+			<return type="Object" />
+			<description>
+				Returns the responder that consumed this event, or [code]null[/code] when nobody did. The answer outlives the responder: when the responder has been freed this returns [code]null[/code] while [method is_consumed] stays [code]true[/code] — use [method get_responder_id] to tell the two apart.
+			</description>
+		</method>
+		<method name="get_responder_id" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the instance ID of the responder that consumed this event, or [code]0[/code] when nobody did.
 			</description>
 		</method>
 		<method name="is_action" qualifiers="const">
@@ -75,6 +97,12 @@
 			<return type="bool" />
 			<description>
 				Returns [code]true[/code] if this input event has been canceled.
+			</description>
+		</method>
+		<method name="is_consumed" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns whether this event carries a consumption answer (see [method consume]). The answer belongs to the event, not to any [Viewport]: a copy handed to another tower starts unanswered, and every delivery head shears the section off.
 			</description>
 		</method>
 		<method name="is_echo" qualifiers="const" keywords="is_repeat">

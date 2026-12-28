@@ -182,6 +182,9 @@ public:
 	virtual bool on_event(const Ref<InputEventMouseButton> &p_event) override;
 	virtual bool on_motion(const Ref<InputEventMouseMotion> &p_motion) override;
 	virtual void cancel_hold() override;
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: a held scrub is a session everywhere; the door follows the class's editability
+	virtual bool can_drag(const Point2 &p_point) const override;
+// @KESH_CHANGE - END
 // @KESH_CHANGE - END
 
 	virtual Size2 get_minimum_size() const override;

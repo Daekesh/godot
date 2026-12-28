@@ -128,6 +128,9 @@ public:
 	virtual bool on_motion(const Ref<InputEventMouseMotion> &p_motion) override;
 	void cancel_hold() override;
 // @KESH_CHANGE - END
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the bar answers Can-Drag: the grabber scrub is the drag, carried on every device
+	virtual bool can_drag(const Point2 &p_point) const override;
+// @KESH_CHANGE - END
 
 	void scroll(double p_amount);
 	void scroll_to(double p_position);

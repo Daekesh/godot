@@ -54,7 +54,7 @@ void GraphFrame::gui_input(const Ref<InputEvent> &p_ev) {
 				resizing = true;
 				resizing_from = mpos;
 				resizing_from_size = get_size();
-				accept_event();
+				p_ev->consume();
 				return;
 			}
 

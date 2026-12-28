@@ -2288,7 +2288,7 @@ void TextEdit::unhandled_key_input(const Ref<InputEvent> &p_event) {
 		// Handle Unicode (with modifiers active, process after shortcuts).
 		if (has_focus() && editable && (k->get_unicode() >= 32)) {
 			handle_unicode_input(k->get_unicode());
-			accept_event();
+			p_event->consume();
 		}
 	}
 }
@@ -2785,6 +2785,11 @@ bool TextEdit::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
 
 
 void TextEdit::cancel_hold() {
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the cancel retires the pairing's gesture: the editor's grab dies with its truth
+	if ((dragging_selection || dragging_minimap || selection_drag_attempt) && get_viewport() != nullptr) {
+		get_viewport()->gui_kill_drag_gesture(this);
+	}
+// @KESH_CHANGE - END
 	set_selection_mode(SelectionMode::SELECTION_MODE_NONE);
 	dragging_selection = false;
 	dragging_minimap = false;
@@ -2844,7 +2849,7 @@ void TextEdit::gui_input(const Ref<InputEvent> &p_gui_input) {
 				}
 				dragging_caret_index = c;
 				_cancel_inertial_scroll();
-				accept_event();
+				p_gui_input->consume();
 				return; // Return early to block default touch logic
 			}
 		}
@@ -2852,7 +2857,7 @@ void TextEdit::gui_input(const Ref<InputEvent> &p_gui_input) {
 		if (touch->is_released() && selection_handle_drag_type != SELECTION_HANDLE_NONE) {
 			selection_handle_drag_type = SELECTION_HANDLE_NONE;
 			dragging_caret_index = -1;
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 
@@ -3026,7 +3031,7 @@ void TextEdit::gui_input(const Ref<InputEvent> &p_gui_input) {
 				select(pos.y, pos.x, get_caret_line(c), get_caret_column(c), c);
 			}
 
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 
@@ -3046,7 +3051,7 @@ void TextEdit::gui_input(const Ref<InputEvent> &p_gui_input) {
 			v_scroll->scroll_to(diff.y);
 
 			time_since_motion = 0.0;
-			accept_event();
+			p_gui_input->consume();
 			_selection_mode_update();
 		} else {
 			// Likely follow up from a double tap touch event; we apply similar logic as the mouse motion logic.
@@ -3072,7 +3077,7 @@ void TextEdit::gui_input(const Ref<InputEvent> &p_gui_input) {
 		}
 		h_scroll->set_value(h_scroll->get_value() + pan_gesture->get_delta().x);
 		if (v_scroll->get_value() != prev_v_scroll || h_scroll->get_value() != prev_h_scroll) {
-			accept_event(); // Accept event if scroll changed.
+			p_gui_input->consume(); // Accept event if scroll changed.
 		}
 		_selection_mode_update();
 		queue_accessibility_update();
@@ -3087,14 +3092,14 @@ void TextEdit::gui_input(const Ref<InputEvent> &p_gui_input) {
 	}
 
 	if (v_scroll->get_value() != prev_v_scroll || h_scroll->get_value() != prev_h_scroll) {
-		accept_event(); // Accept event if scroll changed.
+		p_gui_input->consume(); // Accept event if scroll changed.
 	}
 
 	Ref<InputEventKey> k = p_gui_input;
 
 	if (k.is_valid()) {
 		if (alt_input(p_gui_input)) {
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 		if (!k->is_pressed()) {
@@ -3121,61 +3126,61 @@ void TextEdit::gui_input(const Ref<InputEvent> &p_gui_input) {
 		// NEWLINES.
 		if (k->is_action("ui_text_newline_above", true)) {
 			_new_line(false, true);
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 		if (k->is_action("ui_text_newline_blank", true)) {
 			_new_line(false);
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 		if (k->is_action("ui_text_newline", true)) {
 			_new_line();
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 
 		// BACKSPACE AND DELETE.
 		if (k->is_action("ui_text_backspace_all_to_left", true)) {
 			_do_backspace(false, true);
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 		if (k->is_action("ui_text_backspace_word", true)) {
 			_do_backspace(true);
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 		if (k->is_action("ui_text_backspace", true)) {
 			_do_backspace();
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 		if (k->is_action("ui_text_delete_all_to_right", true)) {
 			_delete(false, true);
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 		if (k->is_action("ui_text_delete_word", true)) {
 			_delete(true);
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 		if (k->is_action("ui_text_delete", true)) {
 			_delete();
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 
 		// SCROLLING.
 		if (k->is_action("ui_text_scroll_up", true)) {
 			_scroll_lines_up();
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 		if (k->is_action("ui_text_scroll_down", true)) {
 			_scroll_lines_down();
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 
@@ -3184,44 +3189,44 @@ void TextEdit::gui_input(const Ref<InputEvent> &p_gui_input) {
 			// CLEAR CARETS AND SELECTIONS, CUT, COPY, PASTE.
 			if (k->is_action("ui_text_select_all", true)) {
 				select_all();
-				accept_event();
+				p_gui_input->consume();
 				return;
 			}
 			if (k->is_action("ui_text_select_word_under_caret", true)) {
 				select_word_under_caret();
-				accept_event();
+				p_gui_input->consume();
 				return;
 			}
 			if (k->is_action("ui_text_add_selection_for_next_occurrence", true)) {
 				add_selection_for_next_occurrence();
-				accept_event();
+				p_gui_input->consume();
 				return;
 			}
 			if (k->is_action("ui_text_skip_selection_for_next_occurrence", true)) {
 				skip_selection_for_next_occurrence();
-				accept_event();
+				p_gui_input->consume();
 				return;
 			}
 			if (k->is_action("ui_text_clear_carets_and_selection", true)) {
 				// Since the default shortcut is ESC, accepts the event only if it's actually performed.
 				if (_clear_carets_and_selection()) {
-					accept_event();
+					p_gui_input->consume();
 					return;
 				}
 			}
 			if (k->is_action("ui_cut", true)) {
 				cut();
-				accept_event();
+				p_gui_input->consume();
 				return;
 			}
 			if (k->is_action("ui_copy", true)) {
 				copy();
-				accept_event();
+				p_gui_input->consume();
 				return;
 			}
 			if (k->is_action("ui_paste", true)) {
 				paste();
-				accept_event();
+				p_gui_input->consume();
 				return;
 			}
 
@@ -3231,7 +3236,7 @@ void TextEdit::gui_input(const Ref<InputEvent> &p_gui_input) {
 					play_theme_sound(theme_cache.text_change_rejected_sound);
 				}
 				undo();
-				accept_event();
+				p_gui_input->consume();
 				return;
 			}
 			if (k->is_action("ui_redo", true)) {
@@ -3239,18 +3244,18 @@ void TextEdit::gui_input(const Ref<InputEvent> &p_gui_input) {
 					play_theme_sound(theme_cache.text_change_rejected_sound);
 				}
 				redo();
-				accept_event();
+				p_gui_input->consume();
 				return;
 			}
 
 			if (k->is_action("ui_text_caret_add_below", true)) {
 				add_caret_at_carets(true);
-				accept_event();
+				p_gui_input->consume();
 				return;
 			}
 			if (k->is_action("ui_text_caret_add_above", true)) {
 				add_caret_at_carets(false);
-				accept_event();
+				p_gui_input->consume();
 				return;
 			}
 		}
@@ -3266,17 +3271,17 @@ void TextEdit::gui_input(const Ref<InputEvent> &p_gui_input) {
 				menu->popup();
 				menu->grab_focus();
 			}
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 		if (k->is_action("ui_text_toggle_insert_mode", true)) {
 			set_overtype_mode_enabled(!overtype_mode);
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 		if (k->is_action("ui_swap_input_direction", true)) {
 			_swap_current_input_direction();
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 
@@ -3290,77 +3295,77 @@ void TextEdit::gui_input(const Ref<InputEvent> &p_gui_input) {
 		// CARET MOVEMENT - LEFT, RIGHT.
 		if (k->is_action("ui_text_caret_word_left", true)) {
 			_move_caret_left(shift_pressed, true);
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 		if (k->is_action("ui_text_caret_left", true)) {
 			_move_caret_left(shift_pressed, false);
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 		if (k->is_action("ui_text_caret_word_right", true)) {
 			_move_caret_right(shift_pressed, true);
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 		if (k->is_action("ui_text_caret_right", true)) {
 			_move_caret_right(shift_pressed, false);
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 
 		// CARET MOVEMENT - UP, DOWN.
 		if (k->is_action("ui_text_caret_up", true)) {
 			_move_caret_up(shift_pressed);
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 		if (k->is_action("ui_text_caret_down", true)) {
 			_move_caret_down(shift_pressed);
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 
 		// CARET MOVEMENT - DOCUMENT START/END.
 		if (k->is_action("ui_text_caret_document_start", true)) { // && shift_pressed) {
 			_move_caret_document_start(shift_pressed);
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 		if (k->is_action("ui_text_caret_document_end", true)) { // && shift_pressed) {
 			_move_caret_document_end(shift_pressed);
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 
 		// CARET MOVEMENT - LINE START/END.
 		if (k->is_action("ui_text_caret_line_start", true)) {
 			_move_caret_to_line_start(shift_pressed);
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 		if (k->is_action("ui_text_caret_line_end", true)) {
 			_move_caret_to_line_end(shift_pressed);
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 
 		// CARET MOVEMENT - PAGE UP/DOWN.
 		if (k->is_action("ui_text_caret_page_up", true)) {
 			_move_caret_page_up(shift_pressed);
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 		if (k->is_action("ui_text_caret_page_down", true)) {
 			_move_caret_page_down(shift_pressed);
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 
 		// Toggle Tab mode.
 		if (k->is_action("ui_focus_mode", true)) {
 			tab_input_mode = !tab_input_mode;
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 
@@ -3369,14 +3374,14 @@ void TextEdit::gui_input(const Ref<InputEvent> &p_gui_input) {
 			if (editable) {
 				insert_text_at_caret("\t");
 			}
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 
 		// Handle Unicode (if no modifiers active).
 		if (allow_unicode_handling && editable && k->get_unicode() >= 32) {
 			handle_unicode_input(k->get_unicode());
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 	}
@@ -4180,6 +4185,12 @@ Size2 TextEdit::get_minimum_size() const {
 bool TextEdit::is_text_field() const {
 	return true;
 }
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: a hold wherever selection transfer allows; selection drags arm at the re-ask
+bool TextEdit::can_drag(const Point2 &p_point) const {
+	return selecting_enabled && drag_and_drop_selection_enabled;
+}
+// @KESH_CHANGE - END
 
 Variant TextEdit::get_drag_data(const Point2 &p_point) {
 	Variant ret = Control::get_drag_data(p_point);

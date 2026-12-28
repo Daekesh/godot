@@ -260,7 +260,7 @@ void FoldableContainer::gui_input(const Ref<InputEvent> &p_event) {
 			play_theme_sound(folded ? theme_cache.folded_sound : theme_cache.expanded_sound);
 		}
 		emit_signal(SNAME("folding_changed"), folded);
-		accept_event();
+		p_event->consume();
 		return;
 	}
 }

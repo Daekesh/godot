@@ -473,7 +473,7 @@ void Sprite2DEditor::_update_sprite_resize_mode_button() {
 
 void Sprite2DEditor::_debug_uv_input(const Ref<InputEvent> &p_input) {
 	if (panner->gui_input(p_input, debug_uv->get_global_rect())) {
-		accept_event();
+		p_input->consume();
 	}
 }
 

@@ -46,7 +46,7 @@ void Popup::_input_from_window(const Ref<InputEvent> &p_event) {
 		hide_reason = HIDE_REASON_CANCELED; // ESC pressed, mark as canceled unconditionally.
 		_close_pressed();
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the answer marks the consumption the embedded tower's action leg reads - the native door needed no mark, the keyboard chain does
-		set_input_as_handled();
+		p_event->consume(this);
 // @KESH_CHANGE - END
 	}
 	Window::_input_from_window(p_event);

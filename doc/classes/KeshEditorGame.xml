@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="KeshEditorGame" inherits="KeshGame" api_type="editor" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		The Game the Project Manager and the editor host, with exactly one Player.
+	</brief_description>
+	<description>
+		The [KeshGame] the Project Manager and editor boots host, named by [member ProjectSettings.kesh_editor/game_class]. Its creation door refuses Player creation while a Player exists, so this Game holds exactly one seat: boot seats it on the first processed frame, and the hot-switch law moves that seat instead of adding a sibling. See [KeshGame].
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="director" type="KeshGameDirector" setter="set_director" getter="get_director" overrides="KeshGame" />
+	</members>
+</class>

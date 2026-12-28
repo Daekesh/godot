@@ -104,6 +104,9 @@ public:
 	virtual bool on_motion(const Ref<InputEventMouseMotion> &p_motion) override;
 	void cancel_hold() override;
 // @KESH_CHANGE - END
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the slider answers Can-Drag: its scrub is the drag, carried on every device
+	virtual bool can_drag(const Point2 &p_point) const override;
+// @KESH_CHANGE - END
 
 	void set_custom_step(double p_custom_step);
 	double get_custom_step() const;

@@ -36,6 +36,10 @@ STATIC_ASSERT_INCOMPLETE_TYPE(class, RenderingServer);
 #include "core/config/engine.h"
 #include "core/config/project_settings.h"
 #include "core/input/input_map.h"
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the live session answers who is held; its repository type rides with it
+#include "core/input/input.h"
+#include "core/input/kesh_drag_repository.h"
+// @KESH_CHANGE - END
 // @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: scripted Use speaks the shared standard-action name; #ConsumerLedger adds the activation-record type the verb bodies hold
 #include "core/input/kesh_action_context.h"
 #include "core/input/kesh_action_event.h"
@@ -2635,15 +2639,15 @@ void Control::_call_gui_input(const Ref<InputEvent> &p_event) {
 	if (p_event->get_device() != InputEvent::DEVICE_ID_INTERNAL) {
 		emit_signal(SceneStringName(gui_input), p_event); // Signal should be first, so it's possible to override an event (and then accept it).
 	}
-	if (!is_inside_tree() || get_viewport()->is_input_handled()) {
-		return; // Input was handled, abort.
+	if (!is_inside_tree() || p_event->is_consumed()) {
+		return; // the event carries its own answer: whoever consumed it has ended this control's stages
 	}
 
 	if (p_event->get_device() != InputEvent::DEVICE_ID_INTERNAL) {
 		GDVIRTUAL_CALL(_gui_input, p_event);
 	}
-	if (!is_inside_tree() || get_viewport()->is_input_handled()) {
-		return; // Input was handled, abort.
+	if (!is_inside_tree() || p_event->is_consumed()) {
+		return; // the event carries its own answer
 	}
 	gui_input(p_event);
 }
@@ -2661,14 +2665,9 @@ bool Control::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
 }
 // @KESH_CHANGE - END
 
-void Control::accept_event() {
-	ERR_MAIN_THREAD_GUARD;
-	if (is_inside_tree()) {
-		get_viewport()->_gui_accept_event();
-	}
-}
+// CODE REMOVED: Control::accept_event - the parameterless ambient door retires with the cell; the acceptor answers the event it hears (InputEvent::consume).
 
-// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: scripted Use: the EMULATION stamp keeps the origin readable beside raw and routed events
+// @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: scripted Use: the EMULATION stamp keeps the origin readable beside raw and routed events. The pulse rides fresh events, so it needs no ambient reset: each pulse carries its own empty Delivery Section, and this control is the named offer the answer defaults to
 void Control::use() {
 	ERR_MAIN_THREAD_GUARD;
 
@@ -2677,6 +2676,7 @@ void Control::use() {
 	press->set_action(KeshStandardAction::use());
 	press->set_device(InputEvent::DEVICE_ID_EMULATION);
 	press->set_pressed(true);
+	press->set_current_offer(get_instance_id());
 	_call_gui_input(press);
 
 	Ref<InputEventAction> release;
@@ -2684,6 +2684,7 @@ void Control::use() {
 	release->set_action(KeshStandardAction::use());
 	release->set_device(InputEvent::DEVICE_ID_EMULATION);
 	release->set_pressed(false);
+	release->set_current_offer(get_instance_id());
 	_call_gui_input(release); // the pair answers this control's own door only: no focus walk, no Use commit
 }
 // @KESH_CHANGE - END
@@ -2838,6 +2839,37 @@ void Control::set_drag_forwarding(const Callable &p_drag, const Callable &p_can_
 	data.forward_drop = p_drop;
 }
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: so a forwarded control's door can ask whose law it speaks
+Control *Control::get_drag_forwarding_owner() const {
+	if (!data.forward_drag.is_valid()) {
+		return nullptr;
+	}
+	return Object::cast_to<Control>(data.forward_drag.get_object());
+}
+// @KESH_CHANGE - END
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: answers before any payload exists; a yes with no payload is still a drag
+bool Control::can_drag(const Point2 &p_point) const {
+	ERR_READ_THREAD_GUARD_V(false);
+	// The drag door's forwarding declaration is its forwarding side's answer: a supplier that routed its payload out
+	// owns the gesture too, and the payload still rides as the second leg.
+	bool ret = data.forward_drag.is_valid();
+	GDVIRTUAL_CALL(_can_drag, p_point, ret); // the script's answer wins over the declaration, both ways
+	return ret;
+}
+// @KESH_CHANGE - END
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the session answers who is held; the widget's own record only pairs signals
+bool Control::_is_drag_session_owner() const {
+	ERR_READ_THREAD_GUARD_V(false);
+	if (!is_inside_tree()) {
+		return false;
+	}
+	const KeshDragRepository &session = Input::get_singleton()->get_drag_repository();
+	return session.is_active() && session.get_owner_id() == get_instance_id();
+}
+// @KESH_CHANGE - END
+
 Variant Control::get_drag_data(const Point2 &p_point) {
 	ERR_READ_THREAD_GUARD_V(Variant());
 	Variant ret;
@@ -2899,39 +2931,11 @@ void Control::force_drag(const Variant &p_data, Control *p_control) {
 
 	Viewport *vp = get_viewport();
 
-	vp->_gui_force_drag_start();
+	// CODE REMOVED: vp->_gui_force_drag_start() - begin is single-step on the drag session repository.
 	vp->_gui_force_drag(this, p_data, p_control);
 }
 
-void Control::accessibility_drag() {
-	ERR_MAIN_THREAD_GUARD;
-	ERR_FAIL_COND(!is_inside_tree());
-
-	Viewport *vp = get_viewport();
-
-	vp->_gui_force_drag_start();
-	Variant dnd_data = get_drag_data(Vector2(Math::INF, Math::INF));
-	if (dnd_data.get_type() != Variant::NIL) {
-		Window *w = Window::get_from_id(get_window()->get_window_id());
-		if (w) {
-			w->accessibility_announcement(vformat(RTR("%s grabbed. Select target and use %s to drop, use %s to cancel."), vp->gui_get_drag_description(), InputMap::get_singleton()->get_action_description("ui_accessibility_drag_and_drop"), InputMap::get_singleton()->get_action_description("ui_cancel")));
-		}
-		vp->_gui_force_drag(this, dnd_data, nullptr);
-		queue_accessibility_update();
-	} else {
-		vp->_gui_force_drag_cancel();
-	}
-}
-
-void Control::accessibility_drop() {
-	ERR_MAIN_THREAD_GUARD;
-	ERR_FAIL_COND(!is_inside_tree());
-	ERR_FAIL_COND(!get_viewport()->gui_is_dragging());
-
-	get_viewport()->gui_perform_drop_at(Vector2(Math::INF, Math::INF), this);
-
-	queue_accessibility_update();
-}
+// CODE REMOVED: Control::accessibility_drag/accessibility_drop - the keyboard gesture retires into the ui_drag/ui_drop verbs; the grab announcement rides the session's arm effects now.
 
 String Control::get_accessibility_container_name(const Node *p_node) const {
 	String ret;
@@ -3030,7 +3034,9 @@ TypedArray<NodePath> Control::get_accessibility_flow_to_nodes() const {
 void Control::set_drag_preview(Control *p_control) {
 	ERR_MAIN_THREAD_GUARD;
 	ERR_FAIL_COND(!is_inside_tree());
-	ERR_FAIL_COND(!get_viewport()->gui_is_dragging());
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: a preview is transfer furniture; a bare grab spawns none
+	ERR_FAIL_COND(!get_viewport()->gui_is_drag_armed());
+// @KESH_CHANGE - END
 	get_viewport()->_gui_set_drag_preview(this, p_control);
 }
 
@@ -4775,13 +4781,15 @@ void Control::_notification(int p_notification) {
 			AccessibilityServer::get_singleton()->update_add_action(ae, AccessibilityServerEnums::AccessibilityAction::ACTION_SHOW_TOOLTIP, callable_mp(this, &Control::_accessibility_action_show_tooltip));
 			AccessibilityServer::get_singleton()->update_add_action(ae, AccessibilityServerEnums::AccessibilityAction::ACTION_HIDE_TOOLTIP, callable_mp(this, &Control::_accessibility_action_hide_tooltip));
 			AccessibilityServer::get_singleton()->update_add_action(ae, AccessibilityServerEnums::AccessibilityAction::ACTION_SCROLL_INTO_VIEW, callable_mp(this, &Control::_accessibility_action_scroll_into_view));
-			if (is_inside_tree() && get_viewport()->gui_is_dragging()) {
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: extra info rides a live transfer only, naming the ui_drop verb that drops it
+			if (is_inside_tree() && get_viewport()->gui_is_drag_armed()) {
 				if (can_drop_data(Vector2(Math::INF, Math::INF), get_viewport()->gui_get_drag_data())) {
-					AccessibilityServer::get_singleton()->update_set_extra_info(ae, vformat(RTR("%s can be dropped here. Use %s to drop, use %s to cancel."), get_viewport()->gui_get_drag_description(), InputMap::get_singleton()->get_action_description("ui_accessibility_drag_and_drop"), InputMap::get_singleton()->get_action_description("ui_cancel")));
+					AccessibilityServer::get_singleton()->update_set_extra_info(ae, vformat(RTR("%s can be dropped here. Use %s to drop, use %s to cancel."), get_viewport()->gui_get_drag_description(), InputMap::get_singleton()->get_action_description("ui_drop"), InputMap::get_singleton()->get_action_description("ui_cancel")));
 				} else {
 					AccessibilityServer::get_singleton()->update_set_extra_info(ae, vformat(RTR("%s can not be dropped here. Use %s to cancel."), get_viewport()->gui_get_drag_description(), InputMap::get_singleton()->get_action_description("ui_cancel")));
 				}
 			}
+// @KESH_CHANGE - END
 
 			// Related nodes.
 			for (int i = 0; i < data.accessibility_controls_nodes.size(); i++) {
@@ -5045,7 +5053,6 @@ bool Control::propagate_input(const Ref<InputEvent> &p_event)
 // @KESH_CHANGE - END
 
 void Control::_bind_methods() {
-	ClassDB::bind_method(D_METHOD("accept_event"), &Control::accept_event);
 	ClassDB::bind_method(D_METHOD("get_maximum_size"), &Control::get_maximum_size);
 	ClassDB::bind_method(D_METHOD("get_combined_maximum_size"), &Control::get_combined_maximum_size);
 	ClassDB::bind_method(D_METHOD("get_minimum_size"), &Control::get_minimum_size);
@@ -5231,8 +5238,7 @@ void Control::_bind_methods() {
 
 	ClassDB::bind_method(D_METHOD("force_drag", "data", "preview"), &Control::force_drag);
 
-	ClassDB::bind_method(D_METHOD("accessibility_drag"), &Control::accessibility_drag);
-	ClassDB::bind_method(D_METHOD("accessibility_drop"), &Control::accessibility_drop);
+// CODE REMOVED: accessibility_drag/accessibility_drop binds - the verbs retire into ui_drag/ui_drop, answered through the lanes.
 
 	ClassDB::bind_method(D_METHOD("set_accessibility_name", "name"), &Control::set_accessibility_name);
 	ClassDB::bind_method(D_METHOD("get_accessibility_name"), &Control::get_accessibility_name);
@@ -5565,6 +5571,9 @@ void Control::_bind_methods() {
 	GDVIRTUAL_BIND(_get_tooltip, "at_position");
 	GDVIRTUAL_BIND(_get_tooltip_auto_translate_mode_at, "at_position");
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the Can-Drag door on the script side
+	GDVIRTUAL_BIND(_can_drag, "at_position");
+// @KESH_CHANGE - END
 	GDVIRTUAL_BIND(_get_drag_data, "at_position");
 	GDVIRTUAL_BIND(_can_drop_data, "at_position", "data");
 	GDVIRTUAL_BIND(_drop_data, "at_position", "data");

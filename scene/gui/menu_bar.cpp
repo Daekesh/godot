@@ -66,7 +66,7 @@ void MenuBar::gui_input(const Ref<InputEvent> &p_event) {
 				get_menu_popup(active_menu)->hide();
 			}
 			_open_popup(selected_menu, true);
-			accept_event(); // the bar moved its selection: the answer is the consumption
+			p_event->consume(); // the bar moved its selection: the answer is the consumption
 		}
 		return;
 	} else if (p_event->is_action("ui_right", true) && p_event->is_pressed()) {
@@ -89,7 +89,7 @@ void MenuBar::gui_input(const Ref<InputEvent> &p_event) {
 				get_menu_popup(active_menu)->hide();
 			}
 			_open_popup(selected_menu, true);
-			accept_event(); // the bar moved its selection: the answer is the consumption
+			p_event->consume(); // the bar moved its selection: the answer is the consumption
 		}
 		return;
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: upstream ui_accept retires into the Use/Commit pair; edge policy unchanged
@@ -103,7 +103,7 @@ void MenuBar::gui_input(const Ref<InputEvent> &p_event) {
 			get_menu_popup(active_menu)->hide();
 		}
 		_open_popup(selected_menu, true);
-		accept_event(); // the bar opened its menu: the answer is the consumption
+		p_event->consume(); // the bar opened its menu: the answer is the consumption
 	}
 
 	Ref<InputEventScreenTouch> touch = p_event;
@@ -221,7 +221,7 @@ void MenuBar::shortcut_input(const Ref<InputEvent> &p_event) {
 				continue;
 			}
 			if (popups[i]->activate_item_by_event(p_event, false)) {
-				accept_event();
+				p_event->consume();
 				return;
 			}
 		}

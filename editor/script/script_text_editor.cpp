@@ -1708,7 +1708,7 @@ void ScriptTextEditor::shortcut_input(const Ref<InputEvent> &p_event) {
 
 	if (ED_IS_SHORTCUT("script_text_editor/rename_symbol", p_event)) {
 		_edit_option(RENAME_SYMBOL);
-		accept_event();
+		p_event->consume();
 		return;
 	}
 
@@ -1717,12 +1717,12 @@ void ScriptTextEditor::shortcut_input(const Ref<InputEvent> &p_event) {
 #ifndef DISABLE_DEPRECATED
 		if (p_event->get_meta("_legacy_shortcut", false)) {
 			EditorContextMenuPluginManager::get_singleton()->invoke_callback(custom_callback, code_editor->get_text_editor());
-			accept_event();
+			p_event->consume();
 			return;
 		}
 #endif
 		EditorContextMenuPluginManager::get_singleton()->invoke_callback(custom_callback, _get_context_data());
-		accept_event();
+		p_event->consume();
 	}
 }
 

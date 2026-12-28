@@ -551,7 +551,7 @@ void PopupMenu::_input_from_window_internal(const Ref<InputEvent> &p_event) {
 				}
 				if (match_found) {
 					control->grab_focus();
-					set_input_as_handled();
+					p_event->consume(this);
 				}
 			} else if (p_event->is_action("ui_up", true)) {
 				if (is_joypad_event) {
@@ -573,7 +573,7 @@ void PopupMenu::_input_from_window_internal(const Ref<InputEvent> &p_event) {
 				}
 				if (match_found) {
 					control->grab_focus();
-					set_input_as_handled();
+					p_event->consume(this);
 				}
 			} else if (p_event->is_action("ui_left", true)) {
 				Node *n = get_parent();
@@ -581,10 +581,10 @@ void PopupMenu::_input_from_window_internal(const Ref<InputEvent> &p_event) {
 					if (PopupMenu *parent_popup = Object::cast_to<PopupMenu>(n)) {
 						parent_popup->activated_by_keyboard = true;
 						hide();
-						set_input_as_handled();
+						p_event->consume(this);
 					} else if (Object::cast_to<MenuBar>(n)) {
 						Object::cast_to<MenuBar>(n)->gui_input(p_event);
-						set_input_as_handled();
+						p_event->consume(this);
 						return;
 					}
 				}
@@ -592,12 +592,12 @@ void PopupMenu::_input_from_window_internal(const Ref<InputEvent> &p_event) {
 				if (mouse_over >= 0 && mouse_over < items.size() && !items[mouse_over].separator && items[mouse_over].submenu && submenu_over != mouse_over) {
 					play_theme_sound(items[mouse_over].disabled ? theme_cache.item_activated_disabled_sound : theme_cache.item_activated_sound);
 					_activate_submenu(mouse_over, true);
-					set_input_as_handled();
+					p_event->consume(this);
 				} else {
 					Node *n = get_parent();
 					if (n && Object::cast_to<MenuBar>(n)) {
 						Object::cast_to<MenuBar>(n)->gui_input(p_event);
-						set_input_as_handled();
+						p_event->consume(this);
 						return;
 					}
 				}
@@ -613,7 +613,7 @@ void PopupMenu::_input_from_window_internal(const Ref<InputEvent> &p_event) {
 						activate_item(mouse_over);
 					}
 
-					set_input_as_handled();
+					p_event->consume(this);
 				}
 			}
 		}
@@ -659,7 +659,7 @@ void PopupMenu::_input_from_window_internal(const Ref<InputEvent> &p_event) {
 					if (!panel_area.has_point(b->get_position())) {
 						_close_pressed();
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the closed shadow is the popup's answer; the tower's class door reads the mark
-						set_input_as_handled();
+						p_event->consume(this);
 // @KESH_CHANGE - END
 						return;
 					}
@@ -704,7 +704,7 @@ void PopupMenu::_input_from_window_internal(const Ref<InputEvent> &p_event) {
 					if (!was_during_grabbed_click) {
 						hide();
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: retiring on the shadow release is the popup's answer; the tower's class door reads the mark
-						set_input_as_handled();
+						p_event->consume(this);
 // @KESH_CHANGE - END
 					}
 					return;
@@ -724,14 +724,14 @@ void PopupMenu::_input_from_window_internal(const Ref<InputEvent> &p_event) {
 					if (!items[over].submenu->is_visible()) {
 						_activate_submenu(over);
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: opening the submenu is the popup's answer; the tower's class door reads the mark
-						set_input_as_handled();
+						p_event->consume(this);
 // @KESH_CHANGE - END
 					}
 					return;
 				}
 				activate_item(over);
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the activated item is the popup's answer; the tower's class door reads the mark
-				set_input_as_handled();
+				p_event->consume(this);
 // @KESH_CHANGE - END
 			}
 		}
@@ -752,7 +752,7 @@ void PopupMenu::_input_from_window_internal(const Ref<InputEvent> &p_event) {
 				if (!scroll_container->get_global_rect().has_point(m->get_position()) && E.has_point(areas_mouse_pos)) {
 					_close_or_suspend();
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the retired submenu is the popup's answer to this motion; the tower's class door reads the mark
-					set_input_as_handled();
+					p_event->consume(this);
 // @KESH_CHANGE - END
 					return;
 				}
@@ -803,7 +803,7 @@ void PopupMenu::_input_from_window_internal(const Ref<InputEvent> &p_event) {
 				if (!panel_area.has_point(pos)) {
 					_close_pressed();
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the closed shadow is the popup's answer; the tower's class door reads the mark
-					set_input_as_handled();
+					p_event->consume(this);
 // @KESH_CHANGE - END
 					return;
 				}
@@ -847,14 +847,14 @@ void PopupMenu::_input_from_window_internal(const Ref<InputEvent> &p_event) {
 					if (!items[over].submenu->is_visible()) {
 						_activate_submenu(over);
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the touch answers mark too - the class door carries the popup's touch law as well
-						set_input_as_handled();
+						p_event->consume(this);
 // @KESH_CHANGE - END
 					}
 					return;
 				}
 				activate_item(over);
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the activated item is the popup's answer; the tower's class door reads the mark
-				set_input_as_handled();
+				p_event->consume(this);
 // @KESH_CHANGE - END
 			}
 
@@ -920,7 +920,7 @@ void PopupMenu::_input_from_window_internal(const Ref<InputEvent> &p_event) {
 				scroll_to_item(i);
 				queue_accessibility_update();
 				control->queue_redraw();
-				set_input_as_handled();
+				p_event->consume(this);
 				break;
 			}
 		}
@@ -3924,7 +3924,7 @@ RID PopupMenuItems::get_focused_accessibility_element() const {
 void PopupMenuItems::gui_input(const Ref<InputEvent> &p_event) {
 	if (p_event->is_action("ui_up") || p_event->is_action("ui_down")) {
 		// We've already handled these in `PopupMenu::_input_from_window`, and these events will be handled as focus navigation if we don't stop them from propagating, causing focus to jump to the search bar.
-		accept_event();
+		p_event->consume();
 		return;
 	}
 }

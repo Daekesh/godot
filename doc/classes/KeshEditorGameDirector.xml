@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="KeshEditorGameDirector" inherits="KeshGameDirector" api_type="editor" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		The editor Game's claim-door governance.
+	</brief_description>
+	<description>
+		The governance named by [member ProjectSettings.kesh_editor/director_class]: the base defaults are the law here - auto-switch carries the sole seat (any press may reseat it) and the join codes stand empty, because the editor never accepts one. See [KeshGameDirector].
+	</description>
+	<tutorials>
+	</tutorials>
+</class>

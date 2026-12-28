@@ -202,7 +202,7 @@ void SubViewportContainer::_propagate_nonpositional_event(const Ref<InputEvent> 
 	}
 
 	if (_send_event_to_viewports(p_event)) {
-		accept_event(); // the same bubble on the nonpositional leg: an inside answer is a claim
+		p_event->consume(); // the same bubble on the nonpositional leg: an inside answer is a claim
 	}
 }
 
@@ -228,10 +228,10 @@ void SubViewportContainer::gui_input(const Ref<InputEvent> &p_event) {
 		Transform2D xform;
 		xform.scale(Vector2(1, 1) / shrink);
 		if (_send_event_to_viewports(p_event->xformed_by(xform))) {
-			accept_event(); // the inside answered: the forwarding is the container's consumption
+			p_event->consume(); // the inside answered: the forwarding is the container's consumption
 		}
 	} else if (_send_event_to_viewports(p_event)) {
-		accept_event();
+		p_event->consume();
 	}
 }
 

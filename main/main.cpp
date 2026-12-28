@@ -41,6 +41,13 @@
 #include "core/extension/gdextension_manager.h"
 #include "core/input/input.h"
 #include "core/input/input_map.h"
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: boot hosts the configured Game and seats the editor's Player
+#include "core/gameplay/kesh_game.h"
+#include "core/gameplay/kesh_player.h"
+#include "core/input/kesh_device_instance.h"
+#include "core/object/callable_mp.h"
+#include "core/user/kesh_user.h"
+// @KESH_CHANGE - END
 #include "core/io/dir_access.h"
 #include "core/io/file_access_pack.h"
 #include "core/io/file_access_zip.h"
@@ -3126,6 +3133,37 @@ Error _parse_resource_dummy(void *p_data, VariantParser::Stream *p_stream, Ref<R
 	return OK;
 }
 
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: seats the editor's one Player on the first processed frame (gamepad first, KM fallback)
+static void kesh_seat_editor_player() {
+	const Ref<KeshGame> game = KeshGame::get_current();
+	if (game.is_null()) {
+		print_line("Kesh: no editor Game is hosted, so no Player will be seated - editor input stays silent by law");
+		return;
+	}
+	if (!game->get_players().is_empty()) {
+		return; // already seated: the one-Player law keeps the seat where it stands
+	}
+
+	TypedArray<KeshDeviceInstance> devices = Input::get_singleton()->get_connected_device_instances(KeshDeviceType::GAMEPAD);
+	if (devices.is_empty()) {
+		devices = Input::get_singleton()->get_connected_device_instances(KeshDeviceType::KEYBOARD_MOUSE);
+	}
+	if (devices.is_empty()) {
+		print_line("Kesh: no seatable device is connected, so the editor keeps no Player - editor input stays silent by law");
+		return;
+	}
+
+	const Ref<KeshDeviceInstance> device = devices[0];
+	const Ref<KeshUser> user = Engine::get_singleton()->create_user();
+	ERR_FAIL_COND_MSG(user.is_null(), "Kesh: the editor's User could not be created, so no editor Player is seated.");
+	ERR_FAIL_COND_MSG(user->activate(device) != OK, "Kesh: the editor's User could not be seated on its device, so no editor Player is seated.");
+	const Ref<KeshPlayer> player = game->create_player(0);
+	ERR_FAIL_COND_MSG(player.is_null(), "Kesh: the editor Game refused the sole Player, so editor input stays silent.");
+	player->set_user(user);
+	print_line(vformat("Kesh: editor Player seated on device instance %d", device->get_id()));
+}
+// @KESH_CHANGE - END
+
 Error Main::setup2(bool p_show_boot_logo) {
 	GodotProfileZone("setup2");
 	OS::get_singleton()->benchmark_begin_measure("Startup", "Main::Setup2");
@@ -4569,11 +4607,42 @@ int Main::start() {
 		ResourceSaver::add_custom_savers();
 
 		if (!project_manager && !editor) { // game
-// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: game mode boots exactly one empty current Game, so Players always have a Game to sit in, and its tree runs game role for the input pipeline
-			sml->ensure_current_game();
-			sml->set_is_game_tree(true); // the new consume path governs this tree's Viewports from the first frame
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: every boot hosts its Game from config, and the game declares its towers: an invalid class fails the boot loudly, an empty one boots silent by law
+			String game_boot_error;
+			const Ref<KeshGame> booted_game = KeshGame::host_from_settings(GLOBAL_GET("kesh_game/game_class"), GLOBAL_GET("kesh_game/director_class"), game_boot_error);
+			if (!game_boot_error.is_empty()) {
+				// The modal alert would block a headless boot forever on a window server that never answers, so only a GUI boot is alerted; every boot still fails fatally.
+				if (DisplayServer::get_singleton()->get_name() != "headless") {
+					OS::get_singleton()->alert(vformat("The configured Game cannot be hosted, the project will not run: %s", game_boot_error));
+				}
+				ERR_FAIL_V_MSG(EXIT_FAILURE, vformat("Game hosting failed, the project will not run: %s", game_boot_error));
+			}
+			if (booted_game.is_valid()) {
+				print_line(vformat("Kesh: hosting game \"%s\"", booted_game->get_class()));
+				sml->get_root()->set_game_viewport(true); // the game declares itself: Game mechanics answer on its towers from the first frame
+			}
 // @KESH_CHANGE - END
+		}
 
+		if (project_manager || editor) { // PM and editor
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: the PM and editor boots host the resident editor Game and seat its one Player on the first processed frame; an empty kesh_editor/game_class boots silent by law
+			String editor_boot_error;
+			const Ref<KeshGame> editor_game = KeshGame::host_from_settings(GLOBAL_GET("kesh_editor/game_class"), GLOBAL_GET("kesh_editor/director_class"), editor_boot_error);
+			if (!editor_boot_error.is_empty()) {
+				// The modal alert would block a headless boot forever on a window server that never answers, so only a GUI boot is alerted; every boot still fails fatally.
+				if (DisplayServer::get_singleton()->get_name() != "headless") {
+					OS::get_singleton()->alert(vformat("The configured editor Game cannot be hosted, the editor will not run: %s", editor_boot_error));
+				}
+				ERR_FAIL_V_MSG(EXIT_FAILURE, vformat("Editor Game hosting failed, the editor will not run: %s", editor_boot_error));
+			}
+			if (editor_game.is_valid()) {
+				print_line(vformat("Kesh: hosting editor game \"%s\"", editor_game->get_class()));
+				sml->connect(SNAME("process_frame"), callable_mp_static(kesh_seat_editor_player), Object::CONNECT_ONE_SHOT); // first frame: devices enumerate by then, the seat witness prints from the helper
+			}
+// @KESH_CHANGE - END
+		}
+
+		if (!project_manager && !editor) {
 			if (!game_path.is_empty() || !script.is_empty()) {
 				//autoload
 				OS::get_singleton()->benchmark_begin_measure("Startup", "Load Autoloads");
@@ -4757,6 +4826,11 @@ int Main::start() {
 
 			int drag_threshold = GLOBAL_GET("gui/common/drag_threshold");
 			sml->get_root()->set_drag_threshold(drag_threshold);
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: drag verb] #DragVerb - BEGIN: the hold-convert time rides the same boot propagation as its distance sibling
+			double drag_time_threshold = GLOBAL_GET("gui/common/drag_time_threshold");
+			sml->get_root()->set_drag_time_threshold(drag_time_threshold);
+// @KESH_CHANGE - END
 
 			bool font_oversampling = GLOBAL_GET("gui/fonts/dynamic_fonts/use_oversampling");
 			sml->get_root()->set_use_oversampling(font_oversampling);
@@ -5343,6 +5417,10 @@ void Main::cleanup(bool p_force) {
 	message_queue->flush();
 
 	OS::get_singleton()->delete_main_loop();
+
+// @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Gameplay - BEGIN: the process Current Game retires while Input and the servers still stand - Players die in law, and the slot never outlives the process into static destruction
+	KeshGame::set_current(Ref<KeshGame>());
+// @KESH_CHANGE - END
 
 	OS::get_singleton()->_cmdline.clear();
 	OS::get_singleton()->_user_args.clear();

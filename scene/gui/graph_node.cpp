@@ -435,14 +435,14 @@ void GraphNode::gui_input(const Ref<InputEvent> &p_event) {
 				if (selected_slot < 0) {
 					selected_slot = -1;
 				} else {
-					accept_event();
+					p_event->consume();
 				}
 			} else if (p_event->is_action("ui_down", true)) {
 				selected_slot++;
 				if (selected_slot >= slot_count) {
 					selected_slot = -1;
 				} else {
-					accept_event();
+					p_event->consume();
 				}
 			}
 		}
@@ -450,13 +450,13 @@ void GraphNode::gui_input(const Ref<InputEvent> &p_event) {
 			GraphEdit *graph = Object::cast_to<GraphEdit>(get_parent());
 			if (graph && graph->is_keyboard_connecting()) {
 				graph->force_connection_drag_end();
-				accept_event();
+				p_event->consume();
 			}
 		} else if (p_event->is_action("ui_graph_delete", true)) {
 			GraphEdit *graph = Object::cast_to<GraphEdit>(get_parent());
 			if (graph && graph->is_keyboard_connecting()) {
 				graph->end_keyboard_connecting(this, -1, -1);
-				accept_event();
+				p_event->consume();
 			}
 		} else if (p_event->is_action("ui_graph_follow_left", true)) {
 			if (slot_table.has(selected_slot)) {
@@ -469,7 +469,7 @@ void GraphNode::gui_input(const Ref<InputEvent> &p_event) {
 								GraphNode *target = graph->get_input_connection_target(get_name(), i);
 								if (target) {
 									target->grab_focus();
-									accept_event();
+									p_event->consume();
 									break;
 								}
 							}
@@ -488,7 +488,7 @@ void GraphNode::gui_input(const Ref<InputEvent> &p_event) {
 								GraphNode *target = graph->get_output_connection_target(get_name(), i);
 								if (target) {
 									target->grab_focus();
-									accept_event();
+									p_event->consume();
 									break;
 								}
 							}
@@ -509,7 +509,7 @@ void GraphNode::gui_input(const Ref<InputEvent> &p_event) {
 								} else {
 									graph->start_keyboard_connecting(this, i, -1);
 								}
-								accept_event();
+								p_event->consume();
 								break;
 							}
 						}
@@ -529,7 +529,7 @@ void GraphNode::gui_input(const Ref<InputEvent> &p_event) {
 								} else {
 									graph->start_keyboard_connecting(this, -1, i);
 								}
-								accept_event();
+								p_event->consume();
 								break;
 							}
 						}
@@ -553,7 +553,7 @@ void GraphNode::gui_input(const Ref<InputEvent> &p_event) {
 					}
 					idx++;
 				}
-				accept_event();
+				p_event->consume();
 			}
 		}
 		queue_accessibility_update();

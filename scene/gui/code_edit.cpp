@@ -491,7 +491,7 @@ void CodeEdit::gui_input(const Ref<InputEvent> &p_gui_input) {
 					// Finger lifted up inside the boundaries.
 					is_code_completion_drag_started = false;
 				}
-				accept_event();
+				p_gui_input->consume();
 				return;
 			}
 
@@ -501,7 +501,7 @@ void CodeEdit::gui_input(const Ref<InputEvent> &p_gui_input) {
 				set_code_hint("");
 			} else {
 				is_code_completion_drag_started = false;
-				accept_event();
+				p_gui_input->consume();
 				return;
 			}
 		} else {
@@ -543,7 +543,7 @@ void CodeEdit::gui_input(const Ref<InputEvent> &p_gui_input) {
 			}
 			code_completion_pan_offset = 0;
 		}
-		accept_event();
+		p_gui_input->consume();
 		return;
 	}
 
@@ -557,21 +557,21 @@ void CodeEdit::gui_input(const Ref<InputEvent> &p_gui_input) {
 
 		if (is_code_completion_scroll_pressed && mb->get_button_index() == MouseButton::LEFT) {
 			is_code_completion_scroll_pressed = false;
-			accept_event();
+			p_gui_input->consume();
 			queue_redraw();
 			return;
 		}
 
 		if (is_code_completion_drag_started && !mb->is_pressed()) {
 			is_code_completion_drag_started = false;
-			accept_event();
+			p_gui_input->consume();
 			queue_redraw();
 			return;
 		}
 
 		if (code_completion_active && code_completion_rect.has_point(mb->get_position())) {
 			if (!mb->is_pressed()) {
-				accept_event();
+				p_gui_input->consume();
 				return;
 			}
 			is_code_completion_drag_started = true;
@@ -610,11 +610,11 @@ void CodeEdit::gui_input(const Ref<InputEvent> &p_gui_input) {
 					break;
 			}
 
-			accept_event();
+			p_gui_input->consume();
 			return;
 		} else if (code_completion_active && code_completion_scroll_rect.has_point(mb->get_position())) {
 			if (mb->get_button_index() != MouseButton::LEFT) {
-				accept_event();
+				p_gui_input->consume();
 				return;
 			}
 
@@ -627,7 +627,7 @@ void CodeEdit::gui_input(const Ref<InputEvent> &p_gui_input) {
 				queue_redraw();
 			}
 
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 
@@ -709,27 +709,27 @@ void CodeEdit::gui_input(const Ref<InputEvent> &p_gui_input) {
 		bool scroll_hovered = code_completion_scroll_rect.has_point(mpos);
 		if (is_code_completion_scroll_hovered != scroll_hovered) {
 			is_code_completion_scroll_hovered = scroll_hovered;
-			accept_event();
+			p_gui_input->consume();
 			queue_redraw();
 		}
 
 		if (is_code_completion_scroll_pressed) {
 			_update_scroll_selected_line(mpos.y);
-			accept_event();
+			p_gui_input->consume();
 			queue_accessibility_update();
 			queue_redraw();
 			return;
 		}
 
 		if (code_completion_active && code_completion_rect.has_point(mm->get_position())) {
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 	}
 
 	Ref<InputEventKey> k = p_gui_input;
 	if (TextEdit::alt_input(p_gui_input)) {
-		accept_event();
+		p_gui_input->consume();
 		return;
 	}
 
@@ -773,7 +773,7 @@ void CodeEdit::gui_input(const Ref<InputEvent> &p_gui_input) {
 	/* AUTO-COMPLETE */
 	if (code_completion_enabled && k->is_action("ui_text_completion_query", true)) {
 		request_code_completion(true);
-		accept_event();
+		p_gui_input->consume();
 		return;
 	}
 
@@ -788,7 +788,7 @@ void CodeEdit::gui_input(const Ref<InputEvent> &p_gui_input) {
 			code_completion_pan_offset = 0.0f;
 			queue_accessibility_update();
 			queue_redraw();
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 		if (k->is_action("ui_down", true)) {
@@ -801,7 +801,7 @@ void CodeEdit::gui_input(const Ref<InputEvent> &p_gui_input) {
 			code_completion_pan_offset = 0.0f;
 			queue_accessibility_update();
 			queue_redraw();
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 		if (k->is_action("ui_page_up", true)) {
@@ -810,7 +810,7 @@ void CodeEdit::gui_input(const Ref<InputEvent> &p_gui_input) {
 			code_completion_pan_offset = 0.0f;
 			queue_accessibility_update();
 			queue_redraw();
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 		if (k->is_action("ui_page_down", true)) {
@@ -819,7 +819,7 @@ void CodeEdit::gui_input(const Ref<InputEvent> &p_gui_input) {
 			code_completion_pan_offset = 0.0f;
 			queue_accessibility_update();
 			queue_redraw();
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 		if (k->is_action("ui_text_caret_line_end", true)) {
@@ -827,18 +827,18 @@ void CodeEdit::gui_input(const Ref<InputEvent> &p_gui_input) {
 		}
 		if (k->is_action("ui_text_completion_replace", true) || k->is_action("ui_text_completion_accept", true)) {
 			confirm_code_completion(k->is_action("ui_text_completion_replace", true));
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 		if (k->is_action("ui_cancel", true)) {
 			cancel_code_completion();
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 		if (k->is_action("ui_text_backspace", true)) {
 			backspace();
 			_filter_code_completion_candidates_impl();
-			accept_event();
+			p_gui_input->consume();
 			return;
 		}
 
@@ -852,7 +852,7 @@ void CodeEdit::gui_input(const Ref<InputEvent> &p_gui_input) {
 	/* MISC */
 	if (!code_hint.is_empty() && k->is_action("ui_cancel", true)) {
 		set_code_hint("");
-		accept_event();
+		p_gui_input->consume();
 		return;
 	}
 	if (allow_unicode_handling && k->get_unicode() == ')') {
@@ -863,31 +863,31 @@ void CodeEdit::gui_input(const Ref<InputEvent> &p_gui_input) {
 	if (k->is_action("ui_text_indent", true)) {
 		do_indent();
 		_reset_caret_blink_timer();
-		accept_event();
+		p_gui_input->consume();
 		return;
 	}
 
 	if (k->is_action("ui_text_dedent", true)) {
 		unindent_lines();
 		_reset_caret_blink_timer();
-		accept_event();
+		p_gui_input->consume();
 		return;
 	}
 
 	// Override new line actions, for auto indent.
 	if (k->is_action("ui_text_newline_above", true)) {
 		_new_line(false, true);
-		accept_event();
+		p_gui_input->consume();
 		return;
 	}
 	if (k->is_action("ui_text_newline_blank", true)) {
 		_new_line(false);
-		accept_event();
+		p_gui_input->consume();
 		return;
 	}
 	if (k->is_action("ui_text_newline", true)) {
 		_new_line();
-		accept_event();
+		p_gui_input->consume();
 		return;
 	}
 

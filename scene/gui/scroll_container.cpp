@@ -258,7 +258,7 @@ void ScrollContainer::gui_input(const Ref<InputEvent> &p_gui_input) {
 		}
 
 		if (v_scroll->get_value() != prev_v_scroll || h_scroll->get_value() != prev_h_scroll) {
-			accept_event(); // Accept event if scroll changed.
+			p_gui_input->consume(); // Accept event if scroll changed.
 		}
 		return;
 	}
@@ -273,7 +273,7 @@ void ScrollContainer::gui_input(const Ref<InputEvent> &p_gui_input) {
 		}
 
 		if (v_scroll->get_value() != prev_v_scroll || h_scroll->get_value() != prev_h_scroll) {
-			accept_event(); // Accept event if scroll changed.
+			p_gui_input->consume(); // Accept event if scroll changed.
 		}
 		return;
 	}
@@ -662,7 +662,9 @@ void ScrollContainer::_notification(int p_what) {
 		} break;
 
 		case NOTIFICATION_INTERNAL_PROCESS: {
-			if (scroll_on_drag_hover && get_viewport()->gui_is_dragging()) {
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: drag-hover scrolling tracks transfers: it reads the armed session, not a grab
+			if (scroll_on_drag_hover && get_viewport()->gui_is_drag_armed()) {
+// @KESH_CHANGE - END
 				Point2 mouse_position = get_viewport()->get_mouse_position() - get_global_position();
 				Transform2D xform = get_transform();
 				if (Rect2(Point2(), xform.get_scale() * get_size()).grow(scroll_border).has_point(mouse_position)) {

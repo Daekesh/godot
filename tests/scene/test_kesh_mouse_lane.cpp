@@ -25,7 +25,7 @@ public:
 protected:
 	void gui_input(const Ref<InputEvent> &p_event) override {
 		door_hits++;
-		accept_event();
+		p_event->consume();
 	}
 };
 

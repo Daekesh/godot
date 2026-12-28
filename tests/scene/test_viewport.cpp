@@ -104,6 +104,12 @@ public:
 	Point2i last_mouse_move_position;
 	StringName drag_data_name = SNAME("Drag Data");
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the begin law asks Can-Drag, so the supplier answers it to keep its gesture
+	virtual bool can_drag(const Point2 &p_point) const override {
+		return true;
+	}
+// @KESH_CHANGE - END
+
 	virtual Variant get_drag_data(const Point2 &p_point) override {
 		return drag_data_name;
 	}
@@ -1186,9 +1192,11 @@ TEST_CASE("[SceneTree][Viewport] Controls and InputEvent handling") {
 				SEND_GUI_MOUSE_BUTTON_EVENT(on_a, MouseButton::LEFT, MouseButtonMask::LEFT, Key::NONE);
 				CHECK_FALSE(root->gui_is_dragging());
 
-				// Move, but don't trigger DnD yet.
-				SEND_GUI_MOUSE_MOTION_EVENT(on_a + Point2i(0, min_grab_movement - 1), MouseButtonMask::LEFT, Key::NONE);
-				CHECK_FALSE(root->gui_is_dragging());
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: threshold 4: the staged wobble is sub-threshold; the grab it opens answers armed-only
+				// Move, but don't arm the transfer yet: a sub-threshold wobble consents an inert grab.
+				SEND_GUI_MOUSE_MOTION_EVENT(on_a + Point2i(0, 3), MouseButtonMask::LEFT, Key::NONE);
+				CHECK_FALSE(root->gui_is_drag_armed());
+// @KESH_CHANGE - END
 
 				// Move and trigger DnD.
 				SEND_GUI_MOUSE_MOTION_EVENT(on_a + Point2i(0, min_grab_movement), MouseButtonMask::LEFT, Key::NONE);
@@ -1212,9 +1220,11 @@ TEST_CASE("[SceneTree][Viewport] Controls and InputEvent handling") {
 				SEND_GUI_MOUSE_BUTTON_EVENT(on_a, MouseButton::LEFT, MouseButtonMask::LEFT, Key::NONE);
 				CHECK_FALSE(root->gui_is_dragging());
 
-				// Move, but don't trigger DnD yet.
-				SEND_GUI_MOUSE_MOTION_EVENT(on_a + Point2i(min_grab_movement - 1, 0), MouseButtonMask::LEFT, Key::NONE);
-				CHECK_FALSE(root->gui_is_dragging());
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: threshold 4: the staged wobble is sub-threshold; the grab it opens answers armed-only
+				// Move, but don't arm the transfer yet: a sub-threshold wobble consents an inert grab.
+				SEND_GUI_MOUSE_MOTION_EVENT(on_a + Point2i(3, 0), MouseButtonMask::LEFT, Key::NONE);
+				CHECK_FALSE(root->gui_is_drag_armed());
+// @KESH_CHANGE - END
 
 				// Move and trigger DnD.
 				SEND_GUI_MOUSE_MOTION_EVENT(on_a + Point2i(min_grab_movement, 0), MouseButtonMask::LEFT, Key::NONE);

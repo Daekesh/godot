@@ -79,6 +79,12 @@
 				Returns the transform from the viewport's coordinate system to the embedder's coordinate system.
 			</description>
 		</method>
+		<method name="get_last_delivery_event" qualifiers="const">
+			<return type="InputEvent" />
+			<description>
+				Returns the event of this Viewport's last input delivery, or [code]null[/code] when nothing has been delivered yet. The pointer stores no answers: read [method InputEvent.is_consumed] and [method InputEvent.get_responder] on the returned event.
+			</description>
+		</method>
 		<method name="get_mouse_position" qualifiers="const">
 			<return type="Vector2" />
 			<description>
@@ -194,8 +200,6 @@
 		<method name="gui_is_dragging" qualifiers="const">
 			<return type="bool" />
 			<description>
-				Returns [code]true[/code] if a drag operation is currently ongoing and where the drop action could happen in this viewport.
-				Alternative to [constant Node.NOTIFICATION_DRAG_BEGIN] and [constant Node.NOTIFICATION_DRAG_END] when you prefer polling the value.
 			</description>
 		</method>
 		<method name="gui_release_focus">
@@ -211,18 +215,10 @@
 				Sets the human-readable description of the drag data to [param description], used for assistive apps.
 			</description>
 		</method>
-		<method name="is_game_viewport" qualifiers="const">
-			<return type="bool" />
-			<description>
-				[code]true[/code] when this Viewport's tree is the game tree - game-role comes from tree membership alone, never from a Player link (the Viewport is Player-ignorant). Game-role Windows consume through the central dispatcher instead of the legacy dispatch chain; the editor play window keeps legacy dispatch.
-			</description>
-		</method>
 		<method name="is_input_handled" qualifiers="const">
 			<return type="bool" />
 			<description>
-				Returns whether the current [InputEvent] has been handled. Input events are not handled until [method set_input_as_handled] has been called during the lifetime of an [InputEvent].
-				This is usually done as part of input handling methods like [method Node._input], [method Control._gui_input] or others, as well as in corresponding signal handlers.
-				If [member handle_input_locally] is set to [code]false[/code], this method will try finding the first parent viewport that is set to handle input locally, and return its value for [method is_input_handled] instead.
+				Returns whether the event of this Viewport's last input delivery was consumed. The answer rides the event itself (see [method InputEvent.consume]); this door reads [method get_last_delivery_event] and reports [code]false[/code] when no event has been delivered yet.
 			</description>
 		</method>
 		<method name="notify_mouse_entered">
@@ -253,7 +249,7 @@
 				- [method Node._shortcut_input]
 				- [method Node._unhandled_key_input]
 				- [method Node._unhandled_input]
-				If an earlier method marks the input as handled via [method set_input_as_handled], any later method in this list will not be called.
+				If an earlier method consumes the event via [method InputEvent.consume], any later method in this list will not be called.
 				If none of the methods handle the event and [member physics_object_picking] is [code]true[/code], the event is used for physics object picking.
 				[b]Note:[/b] On a game-tree [Window] none of the chain above runs: an unstamped event opens one pass at the central dispatcher (as in [method Window.dispatch_input]) and the game's hooks, focus path and Player sweep answer it; a stamped event arriving at a Window other than its pass's carrier is answered by that Window's own focus path alone. A game-role child Viewport under a Window holds no dispatch of its own - its chain is fed by its widget's hand-off (see [KeshViewportWidget]).
 			</description>
@@ -276,7 +272,7 @@
 				- [method Node._shortcut_input]
 				- [method Node._unhandled_key_input]
 				- [method Node._unhandled_input]
-				If an earlier method marks the input as handled via [method set_input_as_handled], any later method in this list will not be called.
+				If an earlier method consumes the event via [method InputEvent.consume], any later method in this list will not be called.
 				If none of the methods handle the event and [member physics_object_picking] is [code]true[/code], the event is used for physics object picking.
 				[b]Note:[/b] This method doesn't propagate input events to embedded [Window]s or [SubViewport]s.
 				[b]Note:[/b] On a game-role Viewport this bypass stays off: the legacy callbacks above are never resurrected here - see the note on [method push_input] for what answers instead.
@@ -288,13 +284,6 @@
 			<param index="1" name="enable" type="bool" />
 			<description>
 				Set/clear individual bits on the rendering layer mask. This simplifies editing this [Viewport]'s layers.
-			</description>
-		</method>
-		<method name="set_input_as_handled">
-			<return type="void" />
-			<description>
-				Stops the input from propagating further up the [SceneTree].
-				[b]Note:[/b] This does not affect the methods in [Input], only the way events are propagated.
 			</description>
 		</method>
 		<method name="set_positional_shadow_atlas_quadrant_subdiv">
@@ -317,6 +306,22 @@
 			<description>
 				Moves the mouse pointer to the specified position in this [Viewport] using the coordinate system of this [Viewport].
 				[b]Note:[/b] [method warp_mouse] is only supported on Windows, macOS and Linux. It has no effect on Android, iOS and Web.
+			</description>
+		</method>
+		<method name="xform_position_screen_to_viewport" qualifiers="const">
+			<return type="Vector2" />
+			<param index="0" name="screen_position" type="Vector2" />
+			<description>
+				Transforms [param screen_position] from display screen coordinates to this viewport's coordinates. A non-invertible transform chain (a minimized [Window]) passes the point through unchanged.
+				For the opposite operation, use [method Viewport.xform_position_viewport_to_screen].
+			</description>
+		</method>
+		<method name="xform_position_viewport_to_screen" qualifiers="const">
+			<return type="Vector2" />
+			<param index="0" name="viewport_position" type="Vector2" />
+			<description>
+				Transforms [param viewport_position] from this viewport's coordinates to display screen coordinates.
+				For the opposite operation, use [method Viewport.xform_position_screen_to_viewport].
 			</description>
 		</method>
 	</methods>
@@ -356,14 +361,20 @@
 			Determines how sharp the upscaled image will be when using the FSR upscaling mode. Sharpness halves with every whole number. Values go from 0.0 (sharpest) to 2.0. Values above 2.0 won't make a visible difference.
 			To control this property on the root viewport, set the [member ProjectSettings.rendering/scaling_3d/fsr_sharpness] project setting.
 		</member>
+		<member name="game_viewport" type="bool" setter="set_game_viewport" getter="is_game_viewport" default="false">
+			If [code]true[/code], this tower declares game-ness: Game mechanics - the [KeshGame] notification broadcast above all - answer events it carries. Every tower routes input regardless of this flag; on an undeclared tower the lanes and widgets hear normally and the game broadcast stays silent. The hosting side stamps the declaration (the game boot stamps its root). See also [member host_game].
+		</member>
 		<member name="global_canvas_transform" type="Transform2D" setter="set_global_canvas_transform" getter="get_global_canvas_transform">
 			The global canvas transform of the viewport. The canvas transform is relative to this.
 		</member>
 		<member name="gui_disable_input" type="bool" setter="set_disable_input" getter="is_input_disabled" default="false">
 			If [code]true[/code], the viewport will not receive input events.
 		</member>
-		<member name="gui_drag_threshold" type="int" setter="set_drag_threshold" getter="get_drag_threshold" default="10">
-			The minimum distance the mouse cursor must move while pressed before a drag operation begins.
+		<member name="gui_drag_threshold" type="int" setter="set_drag_threshold" getter="get_drag_threshold" default="4">
+			The minimum distance the pointer must travel while a consenting press is held before the held payload becomes an active transfer (a drag). A drag session itself begins with the first motion of a press the control consents to, see [method Control._can_drag].
+		</member>
+		<member name="gui_drag_time_threshold" type="float" setter="set_drag_time_threshold" getter="get_drag_time_threshold" default="0.5">
+			The time in seconds a press may be held (almost) still before it converts into a drag session on its own, without pointer travel, on any device.
 		</member>
 		<member name="gui_embed_subwindows" type="bool" setter="set_embedding_subwindows" getter="is_embedding_subwindows" default="false">
 			If [code]true[/code], sub-windows (popups and dialogs) will be embedded inside application window as control-like nodes. If [code]false[/code], they will appear as separate windows handled by the operating system.
@@ -372,9 +383,11 @@
 			If [code]true[/code], the GUI controls on the viewport will lay pixel perfectly.
 		</member>
 		<member name="handle_input_locally" type="bool" setter="set_handle_input_locally" getter="is_handling_input_locally" default="true">
-			If [code]true[/code], this viewport will mark incoming input events as handled by itself. If [code]false[/code], this is instead done by the first parent viewport that is set to handle input locally.
+			Kept for scene compatibility: the consumption answer now rides the event itself (see [method InputEvent.consume]), so this flag no longer redirects any marking.
 			A [SubViewportContainer] will automatically set this property to [code]false[/code] for the [Viewport] contained inside of it.
-			See also [method set_input_as_handled] and [method is_input_handled].
+		</member>
+		<member name="host_game" type="KeshGame" setter="set_host_game" getter="get_host_game">
+			The [KeshGame] this tower answers: a routing pass through this window resolves its Game against this pin first, falling back to the process's current Game. Left empty (the default), the tower answers the process's current Game. Passes open only on [Window] towers, so a pin stamped on a [SubViewport] is consulted by no resolution law - stamp the carrier Window. A sub-game's [member KeshGame.viewport] declaration names this same Window from the Game's side; see also [member game_viewport].
 		</member>
 		<member name="mesh_lod_threshold" type="float" setter="set_mesh_lod_threshold" getter="get_mesh_lod_threshold" default="1.0">
 			The automatic LOD bias to use for meshes rendered within the [Viewport] (this is analogous to [member ReflectionProbe.mesh_lod_threshold]). Higher values will use less detailed versions of meshes that have LOD variations generated. If set to [code]0.0[/code], automatic LOD is disabled. Increase [member mesh_lod_threshold] to improve performance at the cost of geometry detail.

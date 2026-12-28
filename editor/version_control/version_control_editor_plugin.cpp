@@ -955,7 +955,7 @@ void VersionControlEditorPlugin::_commit_message_gui_input(const Ref<InputEvent>
 
 			_commit();
 
-			commit_message->accept_event();
+			p_event->consume(commit_message);
 		}
 	}
 }

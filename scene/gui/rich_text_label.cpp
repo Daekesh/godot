@@ -3226,6 +3226,11 @@ bool RichTextLabel::on_motion(const Ref<InputEventMouseMotion> &p_motion) {
 }
 
 void RichTextLabel::cancel_hold() {
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the cancel retires the pairing's gesture: this label's grab dies with its truth
+	if ((is_selecting_text || selection.drag_attempt) && get_viewport() != nullptr) {
+		get_viewport()->gui_kill_drag_gesture(this);
+	}
+// @KESH_CHANGE - END
 	is_selecting_text = false;
 	click_select_held->stop();
 	selection.drag_attempt = false;
@@ -3386,7 +3391,7 @@ void RichTextLabel::gui_input(const Ref<InputEvent> &p_event) {
 			}
 
 			if (handled) {
-				accept_event();
+				p_event->consume();
 			}
 		}
 	}
@@ -7124,6 +7129,12 @@ void RichTextLabel::set_deselect_on_focus_loss_enabled(const bool p_enabled) {
 		deselect();
 	}
 }
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: a hold wherever selection transfer allows; selection drags arm at the re-ask
+bool RichTextLabel::can_drag(const Point2 &p_point) const {
+	return is_selection_enabled() && drag_and_drop_selection_enabled;
+}
+// @KESH_CHANGE - END
 
 Variant RichTextLabel::get_drag_data(const Point2 &p_point) {
 	Variant ret = Control::get_drag_data(p_point);
