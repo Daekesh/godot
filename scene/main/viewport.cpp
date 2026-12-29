@@ -859,6 +859,17 @@ void Viewport::_notification(int p_what) {
 			// not the mouse_over. Note: The OS will trigger a separate mouse
 			// exit event if the change in focus results in the mouse exiting
 			// the window.
+// @KESH_CHANGE [DIVERGENCE] [Feature: drag focus cancel] #InputDrag - BEGIN: focus-out cancels the tower's session and releases its held input
+			if (_drag_session_live_here()) {
+				_drag_retire_effects(false); // the cancelled shape: a focus loss is never a drop
+			}
+
+			Input::get_singleton()->release_pressed_events();
+			const Ref<KeshGame> focus_game = KeshGame::get_current();
+			if (focus_game.is_valid()) {
+				focus_game->release_all_actions(); // held contributions retire, notices speak, Fresh Press arms for the return
+			}
+// @KESH_CHANGE - END
 		} break;
 
 		case NOTIFICATION_PREDELETE: {
@@ -2247,54 +2258,6 @@ void Viewport::_gui_force_drag(Control *p_base, const Variant &p_data, Control *
 // @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the begin law's doors: consent, ride, one arm door, one end door, hold, movement
 namespace ViewportDragVerbPrivate {
 	constexpr real_t DRAG_STEP_PX = 8.0; // the synthetic motion one movement step carries at full strength
-	constexpr int DRAG_LIST_PRIORITY = 100; // above project lists: the session's movement bindings rule the movement names while it lives
-
-	// The movement bindings a pointerless session lends its begin-time Player: the four ui_* movement names spoken
-	// by the d-pad and both sticks at a low deadzone, so a seated pad or stick steers a session the keyboard opened.
-	const Ref<KeshActionList> &drag_context_list() {
-		static Ref<KeshActionList> list;
-		if (list.is_valid()) {
-			return list;
-		}
-		list.instantiate();
-
-		struct MoveRow {
-			StringName name;
-			JoyButton pad_button;
-			JoyAxis left_axis;
-			JoyAxis right_axis;
-			real_t axis_value;
-			bool vertical;
-		};
-		const MoveRow rows[] = {
-			{ SNAME("ui_up"), JoyButton::DPAD_UP, JoyAxis::LEFT_Y, JoyAxis::RIGHT_Y, -1.0, true },
-			{ SNAME("ui_down"), JoyButton::DPAD_DOWN, JoyAxis::LEFT_Y, JoyAxis::RIGHT_Y, 1.0, true },
-			{ SNAME("ui_left"), JoyButton::DPAD_LEFT, JoyAxis::LEFT_X, JoyAxis::RIGHT_X, -1.0, false },
-			{ SNAME("ui_right"), JoyButton::DPAD_RIGHT, JoyAxis::LEFT_X, JoyAxis::RIGHT_X, 1.0, false },
-		};
-
-		for (const MoveRow &row : rows) {
-			Array bindings;
-
-			KeshBindingConfig pad;
-			pad.set_source(KeshInputSource{ KeshDeviceType::GAMEPAD, kesh_encode_source_code(KeshInputDeviceSet::BUTTON, static_cast<int64_t>(row.pad_button)) });
-			bindings.push_back(KeshInputBindings::config_to_dict(pad));
-
-			const Vector2 contribution = row.vertical ? Vector2(0.0, row.axis_value) : Vector2(row.axis_value, 0.0);
-			KeshBindingConfig stick;
-			KeshLogicalAxis axis;
-			axis.add_input(KeshInputSource{ KeshDeviceType::GAMEPAD, kesh_encode_source_code(KeshInputDeviceSet::AXIS, static_cast<int64_t>(row.left_axis)) }, contribution);
-			axis.add_input(KeshInputSource{ KeshDeviceType::GAMEPAD, kesh_encode_source_code(KeshInputDeviceSet::AXIS, static_cast<int64_t>(row.right_axis)) }, contribution);
-			stick.set_axis(axis);
-			KeshBindingSettings fine;
-			fine.deadzone = 0.1; // fine control: a pointerless grab scrubs with held strength, so the stick's play lives below the nav deadzone
-			stick.set_settings(fine);
-			bindings.push_back(KeshInputBindings::config_to_dict(stick));
-
-			list->add_entry(row.name, bindings);
-		}
-		return list;
-	}
 } // namespace ViewportDragVerbPrivate
 
 void Viewport::_drag_begin(Control *p_owner, const Point2 &p_origin, bool p_pointerless, ObjectID p_routing_player) {
@@ -2304,14 +2267,7 @@ void Viewport::_drag_begin(Control *p_owner, const Point2 &p_origin, bool p_poin
 	}
 	_drag_hold_timer_end(); // the begin moment is the timer's deadline: nothing converts after something began
 	session.begin(p_owner->get_instance_id(), p_origin, p_pointerless, get_instance_id(), p_routing_player);
-
-	if (p_pointerless) {
-		// The session lends its movement bindings to the begin-time Player; the pass-head drain seats them.
-		KeshPlayer *player = ObjectDB::get_instance<KeshPlayer>(p_routing_player);
-		if (player != nullptr) {
-			player->add_action_list(ViewportDragVerbPrivate::drag_context_list(), ViewportDragVerbPrivate::DRAG_LIST_PRIORITY);
-		}
-	}
+	// Movement rides the implicit ui list every seated Player already stacks: a session needs no list of its own.
 }
 
 void Viewport::_drag_consent_begin(Control *p_candidate, const Point2 &p_origin, bool p_pointerless, ObjectID p_routing_player) {
@@ -2420,18 +2376,8 @@ void Viewport::_drag_arm_effects(Control *p_base, Control *p_preview, const Poin
 void Viewport::_drag_retire_effects(bool p_successful) {
 	KeshDragRepository &session = Input::get_singleton()->get_drag_repository();
 	const bool was_armed = session.is_armed();
-	const bool was_pointerless = session.is_pointerless();
-	const ObjectID routing_player_id = session.get_routing_player_id();
 	Control *owner = Object::cast_to<Control>(ObjectDB::get_instance(session.get_owner_id()));
 	session.retire(p_successful);
-
-	if (was_pointerless) {
-		// The movement bindings leave the Player with the session that lent them; the pass-head drain clears the table.
-		KeshPlayer *player = ObjectDB::get_instance<KeshPlayer>(routing_player_id);
-		if (player != nullptr) {
-			player->remove_action_list(ViewportDragVerbPrivate::drag_context_list());
-		}
-	}
 
 	Control *drag_preview = _gui_get_drag_preview();
 	if (drag_preview) {
@@ -2445,6 +2391,11 @@ void Viewport::_drag_retire_effects(bool p_successful) {
 		owner->notification(NOTIFICATION_DRAG_END); // a bare grab retires to its owner's eyes only: the rollback family has one read
 	}
 	update_mouse_cursor_state(); // Display the new cursor shape instantly.
+}
+
+bool Viewport::_drag_session_live_here() const {
+	KeshDragRepository &session = Input::get_singleton()->get_drag_repository();
+	return session.is_active() && session.get_source_tower_id() == get_instance_id();
 }
 
 void Viewport::_drag_hold_timer_start(bool p_pointerless, ObjectID p_routing_player) {
@@ -4513,7 +4464,7 @@ bool Viewport::_action_leg_tower(const Ref<InputEvent> &p_event) {
 	// so one drag is never dropped twice.
 // @KESH_CHANGE [DIVERGENCE] [Feature: drag session] #InputDrag - BEGIN: the drag truth is the engine-wide session, and only the tower that opened it cancels, as the tower-local flag meant. The hearing matches the focus door this law sits above: keys answer whatever the seat, so the cancel guards the widget from the key even with no Game seated; script Actions still need a heard device
 	KeshDragRepository &session = Input::get_singleton()->get_drag_repository();
-	const bool drag_live_here = session.is_active() && session.get_source_tower_id() == get_instance_id();
+	const bool drag_live_here = _drag_session_live_here();
 	if ((key.is_valid() || heard) && drag_live_here && p_event->is_action_pressed(SNAME("ui_cancel"))) {
 		_perform_drop();
 		p_event->set_routing_player(nullptr);

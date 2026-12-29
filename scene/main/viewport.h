@@ -567,6 +567,7 @@ private:
 	void _drag_payload_ride(Control *p_from, const Point2 &p_origin);
 	void _drag_arm_effects(Control *p_base, Control *p_preview, const Point2 &p_at);
 	void _drag_retire_effects(bool p_successful);
+	bool _drag_session_live_here() const; // the live session answers to its source tower alone: every door that ends it asks here first
 	void _drag_verb_close();
 	void _drag_hold_convert();
 	void _drag_hold_timer_start(bool p_pointerless, ObjectID p_routing_player);

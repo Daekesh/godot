@@ -4,9 +4,19 @@
 
 TEST_FORCE_LINK(test_kesh_drag_session)
 
+#include "core/config/engine.h"
+#include "core/gameplay/kesh_game.h"
+#include "core/gameplay/kesh_player.h"
 #include "core/input/input.h"
+#include "core/input/kesh_action_event.h"
+#include "core/input/kesh_action_list.h"
+#include "core/input/kesh_action_registry.h"
+#include "core/input/kesh_device_registry.h"
 #include "core/input/kesh_drag_repository.h"
+#include "core/input/kesh_input_bindings.h"
+#include "core/input/kesh_ref_counted_consumer.h"
 #include "core/object/message_queue.h"
+#include "core/user/kesh_user.h"
 #include "scene/gui/control.h"
 #include "scene/main/scene_tree.h"
 #include "scene/main/viewport.h"
@@ -17,7 +27,8 @@ namespace TestKeshDragSession {
 // The drag-session law on the routed lanes: the engine-wide repository holds the one session,
 // the Can-Drag door begins it from the press pairing (payload is the second leg), the threshold
 // arms what the ride carried, the doors answer held motion and buttons, and every ending is one
-// retire (payload, preview, outcome, DRAG_END from the tree root).
+// retire (payload, preview, outcome, DRAG_END from the tree root). Focus-out is an ending too:
+// the source tower retires its session cancelled and releases the held input with it.
 
 class DragSource : public Control {
 	GDCLASS(DragSource, Control);
@@ -171,6 +182,90 @@ struct SessionFixture {
 		MessageQueue::get_singleton()->flush();
 	}
 };
+
+static Ref<KeshInputAction> make_action(const String &p_name) {
+	Ref<KeshInputAction> asset;
+	asset.instantiate();
+	asset->set_action_name(p_name);
+	asset->set_filter(KeshInputAction::Filter::BOTH);
+	return asset;
+}
+
+static Ref<KeshActionList> make_list(const StringName &p_action, int p_code) {
+	KeshBindingConfig config;
+	config.set_source(KeshInputSource{ KeshDeviceType::KEYBOARD_MOUSE, p_code });
+	config.set_player_index(0);
+	Array bindings;
+	bindings.push_back(KeshInputBindings::config_to_dict(config));
+
+	Ref<KeshActionList> list;
+	list.instantiate();
+	list->add_entry(p_action, bindings);
+	return list;
+}
+
+// The Game-side seating the release witnesses share: a registry, one Player bound through
+// an action list, the tree's current-game stamp and game-ness - all cleared by the destructor.
+struct GameSeat {
+	KeshActionRegistry registry;
+	KeshInputBindings bindings;
+	Ref<KeshGame> game;
+	Ref<KeshPlayer> player;
+	SceneTree *tree = nullptr;
+	bool ok = false;
+
+	explicit GameSeat(const StringName &p_action, int p_code) {
+		tree = SceneTree::get_singleton();
+		tree->get_root()->set_game_viewport(true);
+
+		registry.register_action(make_action(String(p_action)), "test");
+		bindings.set_registry(&registry);
+		String error;
+		const Ref<KeshActionList> list = make_list(p_action, p_code);
+		ok = bindings.register_list(list, error);
+
+		game.instantiate();
+		game->set_input_bindings(&bindings);
+		game->set_action_registry(&registry);
+		tree->set_current_game(game);
+
+		player = game->create_player(0);
+		Ref<KeshUser> user = Engine::get_singleton()->create_user();
+		user->activate(Input::get_singleton()->get_keyboard_mouse_instance());
+		player->set_user(user);
+		player->add_action_list(list, 0);
+		player->set_viewport(tree->get_root());
+		game->drain_pending_player_mutations();
+	}
+
+	~GameSeat() {
+		player->set_viewport(nullptr);
+		tree->set_current_game(Ref<KeshGame>());
+		tree->get_root()->set_game_viewport(false);
+	}
+};
+
+// The game-notify seat: counts what the roll call speaks and keeps the last event.
+class ReleaseWitness : public KeshRefCountedConsumer {
+public:
+	int action_count = 0;
+	Ref<KeshActionEvent> last_event;
+
+	virtual bool consume_action(const Ref<KeshActionEvent> &p_action_event, const Ref<KeshActionContext> &p_context) override {
+		action_count++;
+		last_event = p_action_event;
+		return false;
+	}
+};
+
+static Ref<InputEventKey> verb_key(int p_code, bool p_pressed) {
+	Ref<InputEventKey> ev;
+	ev.instantiate();
+	ev->set_keycode(static_cast<Key>(p_code));
+	ev->set_pressed(p_pressed);
+	ev->set_device(InputEvent::DEVICE_ID_KEYBOARD_AND_MOUSE); // the composite id every kb/mouse event arrives stamped with
+	return ev;
+}
 
 TEST_CASE("[Kesh][SceneTree][DragSession] the consenting pairing begins, and the threshold arms the payload") {
 	SessionFixture fx;
@@ -340,6 +435,158 @@ TEST_CASE("[Kesh][SceneTree][DragSession] the description rides the session and 
 	fx.release(Point2(1400, 300));
 	CHECK(Input::get_singleton()->get_drag_repository().get_description().is_empty()); // retire carries the description out: no ghost text survives the session
 	CHECK(fx.root->gui_get_drag_description() == RTR("Drag-and-drop data")); // the accessor's default stays between sessions, per the upstream read
+}
+
+TEST_CASE("[Kesh][SceneTree][DragSession] a window focus-out retires the live session as the cancel it is") {
+	SessionFixture fx;
+
+	SubViewport *other = memnew(SubViewport); // a foreign tower sees the same transition: it may answer for nothing
+	fx.root->add_child(other);
+	MessageQueue::get_singleton()->flush();
+
+	fx.press();
+	CHECK(fx.cross_threshold());
+	KeshDragRepository &session = Input::get_singleton()->get_drag_repository();
+
+	other->notification(Node::NOTIFICATION_WM_WINDOW_FOCUS_OUT);
+	CHECK(session.is_active()); // the gate refused: this tower never opened the session
+	CHECK(fx.source->end_count == 0);
+
+	fx.root->notification(Node::NOTIFICATION_WM_WINDOW_FOCUS_OUT); // the source tower's own focus-out
+	CHECK_FALSE(session.is_active());
+	CHECK_FALSE(fx.root->gui_is_dragging());
+	CHECK_FALSE(fx.root->gui_is_drag_successful()); // a focus loss retires cancelled: the outcome never reads a drop
+	CHECK(fx.target->drop_count == 0);
+	CHECK(fx.source->end_count == 1);
+
+	fx.root->notification(Node::NOTIFICATION_WM_WINDOW_FOCUS_OUT); // one session, one ending: the repeat speaks nothing
+	CHECK(fx.source->end_count == 1);
+
+	memdelete(other);
+}
+
+TEST_CASE("[Kesh][SceneTree][DragSession] a focus-out with no session of this tower's touches no outcome") {
+	SessionFixture fx;
+
+	fx.press();
+	CHECK(fx.cross_threshold());
+	fx.hover_target();
+	fx.release(fx.target_pos);
+	REQUIRE(fx.root->gui_is_drag_successful()); // a completed session: the outcome reads success
+	CHECK(fx.source->end_count == 1);
+
+	fx.root->notification(Node::NOTIFICATION_WM_WINDOW_FOCUS_OUT);
+	CHECK(fx.root->gui_is_drag_successful()); // the gate refused: a no-session focus-out rewrites nothing
+	CHECK(fx.source->end_count == 1); // and no second end speaks
+}
+
+TEST_CASE("[Kesh][SceneTree][DragSession] the focus-out of a live pointerless session retires it cancelled") {
+	SessionFixture fx;
+	fx.source->set_focus_mode(Control::FOCUS_ALL);
+	fx.source->grab_focus();
+	MessageQueue::get_singleton()->flush();
+
+	GameSeat seat(KeshStandardAction::drag(), 41);
+	REQUIRE(seat.ok);
+
+	fx.root->push_input(verb_key(41, false), true); // the tower's wait, spent
+	Ref<InputEventKey> press = verb_key(41, true);
+	press->set_routing_player(seat.player.ptr()); // the door takes the session's Player from the routing member
+	fx.root->push_input(press, true); // the consenting verb opens the pointerless session on the focus owner
+
+	KeshDragRepository &session = Input::get_singleton()->get_drag_repository();
+	REQUIRE(session.is_active());
+	REQUIRE(session.is_pointerless());
+	CHECK(session.is_armed()); // the consenting edge armed the payload it rode
+	CHECK(session.get_routing_player_id() == seat.player->get_instance_id());
+	CHECK(fx.source->begin_count == 1); // the door answers the press above the sweep: the session is the hold, never Action State
+
+	fx.root->notification(Node::NOTIFICATION_WM_WINDOW_FOCUS_OUT);
+	CHECK_FALSE(session.is_active()); // the law retires the live session mid-hold
+	CHECK_FALSE(fx.root->gui_is_drag_successful()); // and it goes out CANCELLED: a stolen focus never delivers
+	CHECK(fx.source->end_count == 1);
+}
+
+TEST_CASE("[Kesh][SceneTree][DragSession] a window focus-out releases the Game's held actions") {
+	GameSeat seat(SNAME("focus_lane_jump"), 41);
+	REQUIRE(seat.ok);
+
+	Ref<ReleaseWitness> witness;
+	witness.instantiate();
+	Ref<KeshInputRegistration> h_witness = seat.player->add_game_notify_consumer(witness.ptr(), 0); // the handle is the registration's life
+
+	Window *root = SceneTree::get_singleton()->get_root();
+	root->push_input(verb_key(41, false), true); // the tower's wait, spent
+	root->push_input(verb_key(41, true), true); // pressed the normal way, commit and all
+	REQUIRE(seat.player->is_state_pressed("focus_lane_jump"));
+	witness->action_count = 0;
+
+	// The OS will never deliver this release: the tower's focus-out sends the Game's roll call.
+	root->notification(Node::NOTIFICATION_WM_WINDOW_FOCUS_OUT);
+	CHECK_FALSE(seat.player->is_state_pressed("focus_lane_jump")); // immediate: releases never wait for a commit
+	CHECK(seat.player->is_awaiting_fresh_press("focus_lane_jump"));
+	REQUIRE(witness->last_event.is_valid()); // and the seat hears the retirement
+	CHECK_FALSE(witness->last_event->is_pressed());
+	CHECK(witness->action_count == 1);
+
+	witness->action_count = 0;
+	root->notification(Node::NOTIFICATION_WM_WINDOW_FOCUS_OUT); // the same transition seen twice retires nothing twice
+	CHECK(witness->action_count == 0);
+	CHECK_FALSE(seat.player->is_state_pressed("focus_lane_jump"));
+
+	root->push_input(verb_key(41, true), true); // the key that never lifted is not heard
+	CHECK_FALSE(seat.player->is_state_pressed("focus_lane_jump"));
+}
+
+TEST_CASE("[Kesh][SceneTree][DragSession] a sibling window's Escape leaves the session to its source tower") {
+	SessionFixture fx;
+
+	const bool embedded = fx.root->is_embedding_subwindows();
+	fx.root->set_embedding_subwindows(false); // independent towers: the peer never borrows the root's input
+
+	Window *peer = memnew(Window);
+	peer->set_name(SNAME("KeshDragPeer"));
+	peer->set_size(Vector2(200, 200));
+	peer->set_visible(true);
+	DragSource *peer_source = memnew(DragSource);
+	peer_source->set_position(Point2(20, 20));
+	peer_source->set_size(Vector2(100, 100));
+	peer->add_child(peer_source);
+	fx.root->add_child(peer);
+	MessageQueue::get_singleton()->flush();
+
+	// The delivery proof: a session the peer owns dies to the peer's own Escape.
+	peer->push_input(mouse_button(MouseButton::LEFT, Point2(50, 50), MouseButtonMask::LEFT, true), true);
+	peer->push_input(mouse_motion(Point2(80, 50), Vector2(30, 0), MouseButtonMask::LEFT), true);
+	KeshDragRepository &session = Input::get_singleton()->get_drag_repository();
+	REQUIRE(session.is_active()); // if this ever fails, the peer's lanes never heard the push: the inertness below would be vacuous
+	REQUIRE(session.get_source_tower_id() == peer->get_instance_id());
+
+	peer->push_input(key_event(Key::ESCAPE), true);
+	CHECK_FALSE(session.is_active()); // the peer answered for its own session
+
+	// The inertness: the same Escape at the same peer now faces a session it does not own.
+	fx.source->begin_count = 0;
+	fx.source->end_count = 0; // the peer's cancel-END rode the tree once (the watchers' breadth law): this leg counts only this tower's session
+
+	// Independent towers: the mock server focuses the peer, so the parse path would steer this pair there - the tower takes its own input.
+	fx.root->push_input(mouse_button(MouseButton::LEFT, fx.source_pos, MouseButtonMask::LEFT, true), false);
+	MessageQueue::get_singleton()->flush();
+	fx.root->push_input(mouse_motion(fx.source_pos + Vector2(20, 0), Vector2(20, 0), MouseButtonMask::LEFT), false); // the crossing jump, same lane
+	MessageQueue::get_singleton()->flush();
+	CHECK(fx.root->gui_is_dragging());
+	REQUIRE(session.get_source_tower_id() == fx.root->get_instance_id());
+
+	peer->push_input(key_event(Key::ESCAPE), true);
+	CHECK(session.is_active()); // the gate refuses: a foreign tower's Escape cancels nothing
+	CHECK(fx.source->end_count == 0);
+
+	fx.root->notification(Node::NOTIFICATION_WM_WINDOW_FOCUS_OUT);
+	CHECK_FALSE(session.is_active()); // the source tower's focus-out stands as the exit behind the gate
+	CHECK(fx.source->end_count == 1);
+
+	fx.root->set_embedding_subwindows(embedded);
+	memdelete(peer); // peer_source leaves with it
 }
 
 } // namespace TestKeshDragSession
