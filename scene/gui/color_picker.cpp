@@ -1514,7 +1514,9 @@ void ColorPicker::_preset_input(const Ref<InputEvent> &p_event, const Color &p_c
 		set_pick_color(p_color);
 		add_recent_preset(color);
 		emit_signal(SNAME("color_changed"), p_color);
-	} else if (p_event->is_action_pressed(SNAME("ui_colorpicker_delete_preset"), false, true) && can_add_swatches) {
+// @KESH_CHANGE [DIVERGENCE] [Feature: ui family verbs] #UiFamily - BEGIN: preset deletion rides the generic ui_delete action, joining its pad-X leg
+	} else if (p_event->is_action_pressed(SNAME("ui_delete"), false, true) && can_add_swatches) {
+// @KESH_CHANGE - END
 		erase_preset(p_color);
 		emit_signal(SNAME("preset_removed"), p_color);
 	}

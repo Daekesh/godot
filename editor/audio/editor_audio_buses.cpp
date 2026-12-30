@@ -720,8 +720,8 @@ void EditorAudioBus::_bus_popup_pressed(int p_option) {
 
 // @KESH_CHANGE [DIVERGENCE] [Feature: editor chrome verbs] #EditorVerbs - BEGIN: the focused bus is the family verbs' context; an open menu owns its entries' lane (owner ruling)
 bool EditorAudioBus::kesh_run_area_verb(const StringName &p_verb) {
-	const bool is_duplicate = p_verb == SNAME("editor/duplicate");
-	if (!is_duplicate && p_verb != SNAME("editor/delete_selection")) {
+	const bool is_duplicate = p_verb == SNAME("ui_duplicate");
+	if (!is_duplicate && p_verb != SNAME("ui_delete")) {
 		return false; // not this family: the event belongs downstream
 	}
 	if (bus_popup->is_visible()) {
@@ -1214,8 +1214,8 @@ EditorAudioBus::EditorAudioBus(EditorAudioBuses *p_buses, bool p_is_master) {
 
 	bus_popup = bus_options->get_popup();
 	// @KESH_CHANGE [DIVERGENCE] [Feature: editor chrome verbs] #EditorVerbs - BEGIN: plain rows, and the chord text is an R7 display derived from the live store rows
-	const String duplicate_chord = KeshEditorVerbs::chord_label(Input::get_singleton()->get_input_bindings(), "editor/duplicate");
-	const String delete_chord = KeshEditorVerbs::chord_label(Input::get_singleton()->get_input_bindings(), "editor/delete_selection");
+	const String duplicate_chord = KeshEditorVerbs::chord_label(Input::get_singleton()->get_input_bindings(), "ui_duplicate");
+	const String delete_chord = KeshEditorVerbs::chord_label(Input::get_singleton()->get_input_bindings(), "ui_delete");
 	bus_popup->add_item(TTRC("Duplicate Bus"));
 	if (!duplicate_chord.is_empty()) {
 		bus_popup->set_item_text(BUS_POPUP_DUPLICATE, bus_popup->get_item_text(BUS_POPUP_DUPLICATE) + "  (" + duplicate_chord + ")");

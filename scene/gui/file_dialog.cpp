@@ -2350,7 +2350,9 @@ FileDialog::FileDialog() {
 		customization_flags[i] = true;
 	}
 
-	action_shortcuts[ITEM_MENU_DELETE] = Shortcut::make_from_action("ui_filedialog_delete");
+// @KESH_CHANGE [DIVERGENCE] [Feature: ui family verbs] #UiFamily - BEGIN: the delete menu row rides the generic ui_delete action
+	action_shortcuts[ITEM_MENU_DELETE] = Shortcut::make_from_action("ui_delete");
+// @KESH_CHANGE - END
 	action_shortcuts[ITEM_MENU_GO_UP] = Shortcut::make_from_action("ui_filedialog_up_one_level");
 	action_shortcuts[ITEM_MENU_REFRESH] = Shortcut::make_from_action("ui_filedialog_refresh");
 	action_shortcuts[ITEM_MENU_TOGGLE_HIDDEN] = Shortcut::make_from_action("ui_filedialog_show_hidden");

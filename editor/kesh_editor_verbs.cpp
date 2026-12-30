@@ -34,23 +34,29 @@ const ChromeVerb kChromeVerbs[] = {
 	{ "project/save", Key::S, KeyModifierMask::CMD_OR_CTRL },
 	{ "editor/command_palette", Key::P, KeyModifierMask::CMD_OR_CTRL | KeyModifierMask::SHIFT },
 	{ "editor/filter_files", Key::P, KeyModifierMask::CMD_OR_CTRL | KeyModifierMask::ALT },
-	{ "editor/editor_next", Key::TAB, KeyModifierMask::CTRL },
-	{ "editor/editor_prev", Key::TAB, KeyModifierMask::CTRL | KeyModifierMask::SHIFT },
-	{ "editor/editor_help", Key::F1, static_cast<KeyModifierMask>(0) },
 	{ "editor/toggle_last_opened_bottom_panel", Key::NONE, static_cast<KeyModifierMask>(0) },
 	{ "editor/toggle_selected_nodes_visibility", Key::H, static_cast<KeyModifierMask>(0) },
-	// The collapsed command families (R5): one verb per family on the generic
-	// page, answered by whichever area is reacting to it.
-	{ "editor/duplicate", Key::D, KeyModifierMask::CMD_OR_CTRL },
-	{ "editor/delete_selection", Key::KEY_DELETE, static_cast<KeyModifierMask>(0) },
 	// Dock toggles are host-page codes: the census name rides verbatim.
 	{ "bottom_panels/toggle_audio_bottom_panel", Key::A, KeyModifierMask::ALT },
 };
 
 constexpr int kChromeVerbCount = (int)(sizeof(kChromeVerbs) / sizeof(kChromeVerbs[0]));
 
-// Retired names the family collapse folded into a different verb (R5): the
-// old row carries its chord to the collapsed verb under a new name.
+// The generic ui_* family (owner ruling: "Help, next, prev, duplicate are generic ui
+// operations, not editor-only"): always-present builtins whose bodies may be chrome
+// (EditorNode) or a reacting widget chain. Seeded on EVERY boot, list on file or not.
+const char *const kGenericFamilyActions[] = {
+	"ui_delete",
+	"ui_duplicate",
+	"ui_next",
+	"ui_prev",
+	"ui_help",
+};
+
+constexpr int kGenericFamilyCount = (int)(sizeof(kGenericFamilyActions) / sizeof(kGenericFamilyActions[0]));
+
+// Retired names the family collapse folded into a different action (R5): the
+// old row carries its chord to the collapsed action under a new name.
 struct LegacyAlias
 {
 	const char *legacy_name;
@@ -58,8 +64,8 @@ struct LegacyAlias
 };
 
 const LegacyAlias kLegacyAliases[] = {
-	{ "audio_bus_editor/duplicate_selected_bus", "editor/duplicate" },
-	{ "audio_bus_editor/delete_selected_bus", "editor/delete_selection" },
+	{ "audio_bus_editor/duplicate_selected_bus", "ui_duplicate" },
+	{ "audio_bus_editor/delete_selected_bus", "ui_delete" },
 };
 
 constexpr int kLegacyAliasCount = (int)(sizeof(kLegacyAliases) / sizeof(kLegacyAliases[0]));
@@ -182,6 +188,19 @@ namespace KeshEditorVerbs {
 
 void register_verbs(KeshActionRegistry &p_registry, KeshInputBindings &p_bindings)
 {
+	// The generic family's assets, every boot: the builtin load has already registered
+	// them from the InputMap's name set, so this is the once-told-twice law - identical
+	// data lands as a clean no-op; a project asset contradicting one conflicts loudly.
+	for (const char *const action : kGenericFamilyActions) {
+		Ref<KeshInputAction> asset;
+		asset.instantiate();
+		asset->set_action_name(action);
+		asset->set_filter(KeshInputAction::Filter::UI); // the family answers in the UI loop's seats and widget chains
+		String action_error;
+		const KeshActionRegistry::RegisterResult result = p_registry.register_action(asset, "generic ui family", &action_error);
+		ERR_FAIL_COND_MSG(result == KeshActionRegistry::RegisterResult::CONFLICT, vformat("Generic ui action '%s' conflicts: %s", action, action_error));
+	}
+
 	const Ref<KeshActionList> on_file = p_bindings.find_list_by_name(StringName(LIST_PATH));
 	if (on_file.is_valid()) {
 		host_list = KeshWeakPtr<KeshActionList>::for_object(on_file.ptr()); // the store's home already carries this identity
@@ -279,10 +298,15 @@ int migrate_legacy_shortcuts(KeshInputBindings &p_bindings, const Array &p_legac
 		const Dictionary entry = entry_variant;
 		const StringName legacy_name = entry.get("name", StringName());
 		// The family collapse renamed some verbs (R5): an aliased row's chord
-		// travels to the collapsed verb that carries the family.
+		// travels to the collapsed action that carries the family - and since the
+		// generic-family ruling, those actions ride the implicit "ui" list.
 		const char *alias = alias_verb_for(legacy_name);
+		const Ref<KeshActionList> row_list = alias != nullptr ? p_bindings.get_ui_list() : list;
+		if (row_list.is_null()) {
+			continue; // no ui list on this store (a bare fixture): the aliased row stays put
+		}
 		const StringName action = alias != nullptr ? StringName(alias) : legacy_name;
-		if (!list->has_action(action)) {
+		if (!row_list->has_action(action)) {
 			continue; // the verb joins a later wave: its old row stays put
 		}
 		const Array events = entry.get("shortcuts", Array());
@@ -295,7 +319,7 @@ int migrate_legacy_shortcuts(KeshInputBindings &p_bindings, const Array &p_legac
 				continue;
 			}
 			String error;
-			if (!p_bindings.check_binding_unique(list, action, config, error)) {
+			if (!p_bindings.check_binding_unique(row_list, action, config, error)) {
 				// The add door would ERR_PRINT and set the exit code: a migrated
 				// collision is expected data, so it is refused here with a warning.
 				WARN_PRINT(vformat("Legacy shortcut for '%s' refused: %s", String(action), error));
@@ -315,7 +339,7 @@ int migrate_legacy_shortcuts(KeshInputBindings &p_bindings, const Array &p_legac
 		// value are skipped, genuinely new rows are added, then the old rows are
 		// removed by value - except those whose value a migrated row carries, which
 		// ARE the same stored row.
-		const Vector<KeshBindingConfig> before = p_bindings.get_bindings(list, action, 0);
+		const Vector<KeshBindingConfig> before = p_bindings.get_bindings(row_list, action, 0);
 		for (const KeshBindingConfig &config : converted) {
 			bool on_file = false;
 			for (const KeshBindingConfig &old : before) {
@@ -325,7 +349,7 @@ int migrate_legacy_shortcuts(KeshInputBindings &p_bindings, const Array &p_legac
 				}
 			}
 			if (!on_file) {
-				p_bindings.add_binding(list, action, config);
+				p_bindings.add_binding(row_list, action, config);
 			}
 		}
 		for (const KeshBindingConfig &old : before) {
@@ -337,7 +361,7 @@ int migrate_legacy_shortcuts(KeshInputBindings &p_bindings, const Array &p_legac
 				}
 			}
 			if (!reclaimed) {
-				p_bindings.remove_binding(list, action, old);
+				p_bindings.remove_binding(row_list, action, old);
 			}
 		}
 		migrated++;
@@ -369,11 +393,16 @@ void migrate_from_settings()
 
 String chord_label(KeshInputBindings &p_bindings, const StringName &p_action, int p_player_index)
 {
-	const Ref<KeshActionList> list = p_bindings.find_list_by_name(StringName(LIST_PATH));
-	if (list.is_null()) {
-		return String();
+	// The row lives on whichever list carries the action: the host list, or the implicit
+	// "ui" list for the generic family actions (the generic-family ruling).
+	const Ref<KeshActionList> host = p_bindings.find_list_by_name(StringName(LIST_PATH));
+	const Ref<KeshActionList> ui = p_bindings.get_ui_list();
+	Ref<KeshActionList> row_list = host;
+	Vector<KeshBindingConfig> rows = row_list.is_valid() ? p_bindings.get_bindings(row_list, p_action, p_player_index) : Vector<KeshBindingConfig>();
+	if (rows.is_empty() && ui.is_valid()) {
+		row_list = ui;
+		rows = p_bindings.get_bindings(row_list, p_action, p_player_index);
 	}
-	const Vector<KeshBindingConfig> rows = p_bindings.get_bindings(list, p_action, p_player_index);
 	if (rows.is_empty()) {
 		return String(); // unbound: the screen shows no chord, never a stale one
 	}

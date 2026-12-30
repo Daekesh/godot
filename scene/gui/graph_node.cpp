@@ -452,7 +452,9 @@ void GraphNode::gui_input(const Ref<InputEvent> &p_event) {
 				graph->force_connection_drag_end();
 				p_event->consume();
 			}
-		} else if (p_event->is_action("ui_graph_delete", true)) {
+// @KESH_CHANGE [DIVERGENCE] [Feature: ui family verbs] #UiFamily - BEGIN: a keyboard-connecting GraphNode is a delete-family body
+		} else if (p_event->is_action("ui_delete", true)) {
+// @KESH_CHANGE - END
 			GraphEdit *graph = Object::cast_to<GraphEdit>(get_parent());
 			if (graph && graph->is_keyboard_connecting()) {
 				graph->end_keyboard_connecting(this, -1, -1);

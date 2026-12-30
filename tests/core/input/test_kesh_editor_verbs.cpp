@@ -13,6 +13,7 @@ TEST_FORCE_LINK(test_kesh_editor_verbs)
 #include "core/input/kesh_action_list.h"
 #include "core/input/kesh_action_registry.h"
 #include "core/input/kesh_input_bindings.h"
+#include "core/input/kesh_input_value.h"
 #include "core/input/kesh_ref_counted_consumer.h"
 #include "core/object/callable_mp.h"
 #include "core/object/ref_counted.h"
@@ -37,7 +38,9 @@ struct Seat {
 	Ref<KeshUser> user;
 
 	void build() {
+		registry.load_builtin(); // the boot law: the ui_* family exists before anything seats
 		bindings.set_registry(&registry);
+		bindings.load_builtin();
 		game.instantiate();
 		SceneTree::get_singleton()->set_current_game(game);
 		game->set_input_bindings(&bindings);
@@ -131,19 +134,14 @@ TEST_CASE("[Kesh][EditorVerbs] the seed registers every chrome verb on one named
 	const Ref<KeshActionList> list = bindings.find_list_by_name(StringName(KeshEditorVerbs::LIST_PATH));
 	REQUIRE(list.is_valid());
 	CHECK(list->get_display_name() == "Editor"); // R3: the list carries its page title
-	CHECK(list->get_action_names().size() == 11);
+	CHECK(list->get_action_names().size() == 6);
 
 	static const char *const verbs[] = {
 		"project/save",
 		"editor/command_palette",
 		"editor/filter_files",
-		"editor/editor_next",
-		"editor/editor_prev",
-		"editor/editor_help",
 		"editor/toggle_last_opened_bottom_panel",
 		"editor/toggle_selected_nodes_visibility",
-		"editor/duplicate",
-		"editor/delete_selection",
 		"bottom_panels/toggle_audio_bottom_panel",
 	};
 	for (const char *verb : verbs) {
@@ -162,33 +160,87 @@ TEST_CASE("[Kesh][EditorVerbs] the seed registers every chrome verb on one named
 
 	// A menu-only verb carries no default row: it waits for a user binding.
 	CHECK(bindings.get_bindings(list, "editor/toggle_last_opened_bottom_panel", 0).is_empty());
+	CHECK(KeshEditorVerbs::chord_label(bindings, "bottom_panels/toggle_audio_bottom_panel") == "Alt+A");
 
-	// The collapsed families carry one shared default each (R5), the dock
-	// toggle its census chord.
-	const Vector<KeshBindingConfig> duplicate_rows = bindings.get_bindings(list, "editor/duplicate", 0);
+	// The generic families left the host list (owner ruling): the chrome table carries
+	// no duplicate/delete/next/prev/help rows anymore.
+	CHECK(!list->has_action("editor/duplicate"));
+	CHECK(!list->has_action("editor/delete_selection"));
+	CHECK(!list->has_action("editor/editor_next"));
+
+	// Idempotent per bindings object: the second call returns the list on file.
+	KeshEditorVerbs::register_verbs(registry, bindings);
+	CHECK(bindings.find_list_by_name(StringName(KeshEditorVerbs::LIST_PATH)) == list);
+	CHECK(list->get_action_names().size() == 6);
+}
+
+TEST_CASE("[Kesh][SceneTree][EditorVerbs] the generic ui family seeds on every boot, twice clean") {
+	KeshActionRegistry registry;
+	KeshInputBindings bindings;
+	bindings.set_registry(&registry);
+
+	KeshEditorVerbs::register_verbs(registry, bindings);
+	KeshEditorVerbs::register_verbs(registry, bindings); // the list-on-file return still re-seeds the family: identical data, clean no-op
+
+	static const char *const family[] = { "ui_delete", "ui_duplicate", "ui_next", "ui_prev", "ui_help" };
+	for (const char *action : family) {
+		CHECK(registry.find_action(action).is_valid());
+		CHECK(registry.find_action(action)->get_filter() == KeshInputAction::Filter::UI); // the family answers in the UI loop's seats
+	}
+	CHECK(registry.get_action_names().count("ui_delete") == 1); // once-told-twice: the second seed never duplicates
+
+	// The family's chords stand on the InputMap's builtin table, which the builtin
+	// load materializes into the implicit "ui" list (the always-present law).
+	KeshActionRegistry full_registry;
+	KeshInputBindings full_bindings;
+	full_bindings.set_registry(&full_registry);
+	full_registry.load_builtin(); // the boot law: builtins first, from the InputMap's name set
+	full_bindings.load_builtin();
+	KeshEditorVerbs::register_verbs(full_registry, full_bindings);
+	const Ref<KeshActionList> ui_list = full_bindings.get_ui_list();
+	CHECK(ui_list.is_valid());
+	if (ui_list.is_null()) {
+		return; // a missing fixture reads as no rows: the checks below would index a dead Ref
+	}
+	for (const char *action : family) {
+		CHECK(ui_list->has_action(action));
+	}
+
+	const Vector<KeshBindingConfig> delete_rows = full_bindings.get_bindings(ui_list, "ui_delete", 0);
+	CHECK(delete_rows.size() == 2); // one Delete key row and one pad-X row: every reacting body hears both legs
+	bool delete_key = false;
+	bool delete_pad = false;
+	for (const KeshBindingConfig &row : delete_rows) {
+		delete_key = delete_key || (row.get_source().type == KeshDeviceType::KEYBOARD_MOUSE && row.get_source().code == static_cast<int64_t>(Key::KEY_DELETE));
+		delete_pad = delete_pad || (row.get_source().type == KeshDeviceType::GAMEPAD &&
+				row.get_source().code == kesh_encode_source_code(KeshInputDeviceSet::BUTTON, static_cast<int64_t>(JoyButton::X)));
+	}
+	CHECK(delete_key);
+	CHECK(delete_pad);
+
+	const Vector<KeshBindingConfig> duplicate_rows = full_bindings.get_bindings(ui_list, "ui_duplicate", 0);
 	CHECK(duplicate_rows.size() == 1);
 	if (duplicate_rows.size() == 1) {
 		CHECK(duplicate_rows[0].get_source().code == static_cast<int64_t>(Key::D));
 		CHECK(carries_modifier(duplicate_rows[0], Key::CTRL));
 	}
-	const Vector<KeshBindingConfig> delete_rows = bindings.get_bindings(list, "editor/delete_selection", 0);
-	CHECK(delete_rows.size() == 1);
-	if (delete_rows.size() == 1) {
-		CHECK(delete_rows[0].get_source().code == static_cast<int64_t>(Key::KEY_DELETE));
-		CHECK(delete_rows[0].get_required_modifiers().is_empty()); // the bare Delete chord of the retired family
-	}
-	CHECK(KeshEditorVerbs::chord_label(bindings, "bottom_panels/toggle_audio_bottom_panel") == "Alt+A");
 
-	// Idempotent per bindings object: the second call returns the list on file.
-	KeshEditorVerbs::register_verbs(registry, bindings);
-	CHECK(bindings.find_list_by_name(StringName(KeshEditorVerbs::LIST_PATH)) == list);
-	CHECK(list->get_action_names().size() == 11);
+	// The H murder is closed: Show Hidden ships unbound, its name still displayed.
+	CHECK(full_bindings.get_bindings(ui_list, "ui_filedialog_show_hidden", 0).is_empty());
+
+	// The retired per-widget rows are gone wholesale.
+	CHECK(!full_registry.find_action("ui_graph_duplicate").is_valid());
+	CHECK(!full_registry.find_action("ui_graph_delete").is_valid());
+	CHECK(!full_registry.find_action("ui_filedialog_delete").is_valid());
+	CHECK(!full_registry.find_action("ui_colorpicker_delete_preset").is_valid());
 }
 
-TEST_CASE("[Kesh][EditorVerbs] legacy shortcuts migrate into the store; unseeded verbs stay put") {
+TEST_CASE("[Kesh][SceneTree][EditorVerbs] legacy shortcuts migrate into the store; unseeded verbs stay put") {
 	KeshActionRegistry registry;
 	KeshInputBindings bindings;
 	bindings.set_registry(&registry);
+	registry.load_builtin(); // the boot law: the implicit "ui" list exists when migration runs
+	bindings.load_builtin();
 	KeshEditorVerbs::register_verbs(registry, bindings);
 	const Ref<KeshActionList> list = bindings.find_list_by_name(StringName(KeshEditorVerbs::LIST_PATH));
 	REQUIRE(list.is_valid());
@@ -215,7 +267,7 @@ TEST_CASE("[Kesh][EditorVerbs] legacy shortcuts migrate into the store; unseeded
 		legacy.push_back(cleared);
 
 		Dictionary aliased;
-		aliased["name"] = "audio_bus_editor/duplicate_selected_bus"; // the family collapse renamed it (R5): the chord travels to editor/duplicate
+		aliased["name"] = "audio_bus_editor/duplicate_selected_bus"; // the family collapse renamed it (R5): the chord travels to the generic ui_duplicate row
 		Array aliased_events;
 		aliased_events.push_back(legacy_key(Key::D, KeyModifierMask::CTRL | KeyModifierMask::SHIFT));
 		aliased["shortcuts"] = aliased_events;
@@ -232,14 +284,20 @@ TEST_CASE("[Kesh][EditorVerbs] legacy shortcuts migrate into the store; unseeded
 		CHECK(carries_modifier(rows[0], Key::ALT));
 	}
 
-	// The aliased row landed on the collapsed family verb, replacing its default.
-	const Vector<KeshBindingConfig> moved_family_rows = bindings.get_bindings(list, "editor/duplicate", 0);
+	// The aliased row landed on the generic family action - on the implicit "ui"
+	// list, not the host list - replacing its default (the generic-family ruling).
+	const Ref<KeshActionList> ui_list = bindings.get_ui_list();
+	CHECK(ui_list.is_valid());
+	if (ui_list.is_null()) {
+		return; // a missing fixture reads as no rows: indexing a dead Ref would abort the whole run
+	}
+	const Vector<KeshBindingConfig> moved_family_rows = bindings.get_bindings(ui_list, "ui_duplicate", 0);
 	CHECK(moved_family_rows.size() == 1);
 	if (moved_family_rows.size() == 1) {
 		CHECK(moved_family_rows[0].get_source().code == static_cast<int64_t>(Key::D));
 		CHECK(carries_modifier(moved_family_rows[0], Key::SHIFT));
 	}
-	CHECK(KeshEditorVerbs::chord_label(bindings, "editor/duplicate") == "Ctrl+Shift+D");
+	CHECK(KeshEditorVerbs::chord_label(bindings, "ui_duplicate") == "Ctrl+Shift+D");
 
 	// R7 display: the chord text derives from the live rows, post-migration honest.
 	CHECK(KeshEditorVerbs::chord_label(bindings, "project/save") == "Ctrl+Alt+S");
@@ -251,10 +309,11 @@ TEST_CASE("[Kesh][EditorVerbs] legacy shortcuts migrate into the store; unseeded
 	// and the store never grows duplicate rows.
 	CHECK(KeshEditorVerbs::migrate_legacy_shortcuts(bindings, legacy) == 2);
 	CHECK(bindings.get_bindings(list, "project/save", 0).size() == 1);
-	CHECK(bindings.get_bindings(list, "editor/duplicate", 0).size() == 1);
+	CHECK(bindings.get_bindings(ui_list, "ui_duplicate", 0).size() == 1);
 
 	// The mutators saved through the default path: hand the store back untouched.
 	bindings.restore_list_defaults(list);
+	bindings.restore_list_defaults(ui_list);
 }
 
 TEST_CASE("[Kesh][SceneTree][EditorVerbs] a chrome verb resolves on the seated Player and answers at the POST_UI seat") {
@@ -319,11 +378,11 @@ TEST_CASE("[Kesh][SceneTree][EditorVerbs] an area door answers its verb while se
 	Seat seat;
 	seat.build();
 	KeshEditorVerbs::register_verbs(seat.registry, seat.bindings);
-	const Ref<KeshActionList> list = seat.bindings.find_list_by_name(StringName(KeshEditorVerbs::LIST_PATH));
-	REQUIRE(list.is_valid());
 
-	Ref<KeshActionScope> scope = KeshActionScope::open(seat.player, list, 0);
-	REQUIRE(scope.is_valid());
+	// The duplicate family rides the always-present "ui" list (generic-family ruling):
+	// the host case opens it like the editor's boot does, alongside the host list.
+	Ref<KeshActionScope> ui_scope = KeshActionScope::open(seat.player, seat.bindings.get_ui_list(), 0);
+	REQUIRE(ui_scope.is_valid());
 	seat.game->drain_pending_player_mutations();
 
 	// The widget seats its own door on the game's bindings: the Callable runs through the door Consumer.
@@ -354,7 +413,7 @@ TEST_CASE("[Kesh][SceneTree][EditorVerbs] an area door answers its verb while se
 	CHECK(probe->ran == 1);
 	CHECK(probe->seen_verbs.size() == 1);
 	if (probe->seen_verbs.size() == 1) {
-		CHECK(probe->seen_verbs[0] == "editor/duplicate"); // the door is handed the collapsed family verb, not the chord
+		CHECK(probe->seen_verbs[0] == "ui_duplicate"); // the door is handed the generic family action, not the chord
 	}
 
 	// Retirement is the handle's drop: the door dies, and the next press finds no body.
@@ -385,7 +444,7 @@ TEST_CASE("[Kesh][SceneTree][EditorVerbs] an area door answers its verb while se
 	dup_release_2->set_device(InputEvent::DEVICE_ID_KEYBOARD_AND_MOUSE);
 	Input::get_singleton()->dispatch_routing_pass(dup_release_2, root);
 
-	scope = Ref<KeshActionScope>();
+	ui_scope = Ref<KeshActionScope>();
 }
 
 } // namespace TestKeshEditorVerbs

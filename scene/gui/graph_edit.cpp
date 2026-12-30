@@ -2353,7 +2353,9 @@ void GraphEdit::gui_input(const Ref<InputEvent> &p_ev) {
 
 void GraphEdit::key_input(const Ref<InputEvent> &p_ev) {
 	if (p_ev->is_pressed()) {
-		if (p_ev->is_action("ui_graph_duplicate", true)) {
+// @KESH_CHANGE [DIVERGENCE] [Feature: ui family verbs] #UiFamily - BEGIN: the duplicate family has one action; GraphEdit is a reacting body
+		if (p_ev->is_action("ui_duplicate", true)) {
+// @KESH_CHANGE - END
 			emit_signal(SNAME("duplicate_nodes_request"));
 			p_ev->consume();
 		} else if (p_ev->is_action("ui_copy", true)) {
@@ -2365,7 +2367,9 @@ void GraphEdit::key_input(const Ref<InputEvent> &p_ev) {
 		} else if (p_ev->is_action("ui_paste", true)) {
 			emit_signal(SNAME("paste_nodes_request"));
 			p_ev->consume();
-		} else if (p_ev->is_action("ui_graph_delete", true)) {
+// @KESH_CHANGE [DIVERGENCE] [Feature: ui family verbs] #UiFamily - BEGIN: the delete family has one action; GraphEdit is a reacting body
+		} else if (p_ev->is_action("ui_delete", true)) {
+// @KESH_CHANGE - END
 			TypedArray<StringName> nodes;
 
 			for (int i = 0; i < get_child_count(); i++) {

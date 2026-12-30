@@ -401,6 +401,13 @@ static const _BuiltinActionDisplayName _builtin_action_display_names[] = {
 	{ "ui_focus_mode",                                 TTRC("Toggle Tab Focus Mode") },
 	{ "ui_undo",                                       TTRC("Undo") },
 	{ "ui_redo",                                       TTRC("Redo") },
+// @KESH_CHANGE [DIVERGENCE] [Feature: ui family verbs] #UiFamily - BEGIN: one action per generic operation, always present; reacting bodies answer it
+	{ "ui_delete",                                     TTRC("Delete") },
+	{ "ui_duplicate",                                  TTRC("Duplicate") },
+	{ "ui_next",                                       TTRC("Next") },
+	{ "ui_prev",                                       TTRC("Previous") },
+	{ "ui_help",                                       TTRC("Help") },
+// @KESH_CHANGE - END
 // @KESH_CHANGE [IMPROVEMENT] [Feature: drag session] #InputDrag - BEGIN: the drag verb joins the built-in ui_* family
 	{ "ui_drag",                                       TTRC("Drag") },
 // @KESH_CHANGE - END
@@ -442,11 +449,10 @@ static const _BuiltinActionDisplayName _builtin_action_display_names[] = {
 	{ "ui_text_clear_carets_and_selection",            TTRC("Clear Carets and Selection") },
 	{ "ui_text_toggle_insert_mode",                    TTRC("Toggle Insert Mode") },
 	{ "ui_text_submit",                                TTRC("Submit Text") },
-	{ "ui_graph_duplicate",                            TTRC("Duplicate Nodes") },
-	{ "ui_graph_delete",                               TTRC("Delete Nodes") },
+// CODE REMOVED: ui_graph_duplicate / ui_graph_delete display rows - the generic ui_duplicate / ui_delete rows carry the families
 	{ "ui_graph_follow_left",                          TTRC("Follow Input Port Connection") },
 	{ "ui_graph_follow_right",                         TTRC("Follow Output Port Connection") },
-	{ "ui_filedialog_delete",                          TTRC("Delete") },
+// CODE REMOVED: ui_filedialog_delete display row - the generic ui_delete row carries the family
 	{ "ui_filedialog_up_one_level",                    TTRC("Go Up One Level") },
 	{ "ui_filedialog_refresh",                         TTRC("Refresh") },
 	{ "ui_filedialog_show_hidden",                     TTRC("Show Hidden") },
@@ -454,7 +460,7 @@ static const _BuiltinActionDisplayName _builtin_action_display_names[] = {
 	{ "ui_filedialog_focus_path",                      TTRC("Focus Path") },
 	{ "ui_swap_input_direction",                       TTRC("Swap Input Direction") },
 	{ "ui_unicode_start",                              TTRC("Start Unicode Character Input") },
-	{ "ui_colorpicker_delete_preset",                  TTRC("ColorPicker: Delete Preset") },
+// CODE REMOVED: ui_colorpicker_delete_preset display row - preset deletion rides ui_delete, its pad-X leg folded there
 // CODE REMOVED: ui_accessibility_drag_and_drop display row - the accessibility gesture retires into ui_drag/ui_drop: dragging is dragging on every device.
 	{ "ui_toggle_fullscreen",                          TTRC("Toggle Fullscreen") },
 	{ "",                                              ""}
@@ -585,6 +591,35 @@ const HashMap<String, List<Ref<InputEvent>>> &InputMap::get_builtins() {
 	inputs.push_back(InputEventKey::create_reference(Key::Z | KeyModifierMask::CMD_OR_CTRL | KeyModifierMask::SHIFT));
 	inputs.push_back(InputEventKey::create_reference(Key::Y | KeyModifierMask::CMD_OR_CTRL));
 	default_builtin_cache.insert("ui_redo", inputs);
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: ui family verbs] #UiFamily - BEGIN: the family's chords: one delete, one duplicate, and the next/prev/help chrome family
+	inputs = List<Ref<InputEvent>>();
+	inputs.push_back(InputEventKey::create_reference(Key::KEY_DELETE));
+	inputs.push_back(InputEventJoypadButton::create_reference(JoyButton::X));
+	default_builtin_cache.insert("ui_delete", inputs);
+
+	inputs = List<Ref<InputEvent>>();
+	inputs.push_back(InputEventKey::create_reference(Key::BACKSPACE));
+	inputs.push_back(InputEventKey::create_reference(Key::KEY_DELETE));
+	inputs.push_back(InputEventJoypadButton::create_reference(JoyButton::X));
+	default_builtin_cache.insert("ui_delete.macos", inputs);
+
+	inputs = List<Ref<InputEvent>>();
+	inputs.push_back(InputEventKey::create_reference(Key::D | KeyModifierMask::CMD_OR_CTRL));
+	default_builtin_cache.insert("ui_duplicate", inputs);
+
+	inputs = List<Ref<InputEvent>>();
+	inputs.push_back(InputEventKey::create_reference(Key::TAB | KeyModifierMask::CTRL));
+	default_builtin_cache.insert("ui_next", inputs);
+
+	inputs = List<Ref<InputEvent>>();
+	inputs.push_back(InputEventKey::create_reference(Key::TAB | KeyModifierMask::CTRL | KeyModifierMask::SHIFT));
+	default_builtin_cache.insert("ui_prev", inputs);
+
+	inputs = List<Ref<InputEvent>>();
+	inputs.push_back(InputEventKey::create_reference(Key::F1));
+	default_builtin_cache.insert("ui_help", inputs);
+// @KESH_CHANGE - END
 
 // @KESH_CHANGE [IMPROVEMENT] [Feature: drag verb] #DragVerb - BEGIN: the verb ships unbound: the gesture law drives it; any Player may bind it
 	inputs = List<Ref<InputEvent>>();
@@ -848,18 +883,7 @@ const HashMap<String, List<Ref<InputEvent>>> &InputMap::get_builtins() {
 
 	// ///// UI Graph Shortcuts /////
 
-	inputs = List<Ref<InputEvent>>();
-	inputs.push_back(InputEventKey::create_reference(Key::D | KeyModifierMask::CMD_OR_CTRL));
-	default_builtin_cache.insert("ui_graph_duplicate", inputs);
-
-	inputs = List<Ref<InputEvent>>();
-	inputs.push_back(InputEventKey::create_reference(Key::KEY_DELETE));
-	default_builtin_cache.insert("ui_graph_delete", inputs);
-
-	inputs = List<Ref<InputEvent>>();
-	inputs.push_back(InputEventKey::create_reference(Key::BACKSPACE));
-	inputs.push_back(InputEventKey::create_reference(Key::KEY_DELETE));
-	default_builtin_cache.insert("ui_graph_delete.macos", inputs);
+// CODE REMOVED: ui_graph_duplicate / ui_graph_delete (and the macos variant) - the generic rows carry the families; BACKSPACE folded into ui_delete.macos
 
 	inputs = List<Ref<InputEvent>>();
 	inputs.push_back(InputEventKey::create_reference(Key::LEFT | KeyModifierMask::CMD_OR_CTRL));
@@ -878,10 +902,7 @@ const HashMap<String, List<Ref<InputEvent>>> &InputMap::get_builtins() {
 	default_builtin_cache.insert("ui_graph_follow_right.macos", inputs);
 
 	// ///// UI File Dialog Shortcuts /////
-	inputs = List<Ref<InputEvent>>();
-	inputs.push_back(InputEventKey::create_reference(Key::KEY_DELETE));
-	default_builtin_cache.insert("ui_filedialog_delete", inputs);
-
+// CODE REMOVED: ui_filedialog_delete binding entry - the generic ui_delete row carries the family
 	inputs = List<Ref<InputEvent>>();
 	inputs.push_back(InputEventKey::create_reference(Key::BACKSPACE));
 	default_builtin_cache.insert("ui_filedialog_up_one_level", inputs);
@@ -890,9 +911,10 @@ const HashMap<String, List<Ref<InputEvent>>> &InputMap::get_builtins() {
 	inputs.push_back(InputEventKey::create_reference(Key::F5));
 	default_builtin_cache.insert("ui_filedialog_refresh", inputs);
 
+// @KESH_CHANGE [DIVERGENCE] [Feature: ui family verbs] #UiFamily - BEGIN: displayed and bindable, but unbound: bare H answers the visibility verb
 	inputs = List<Ref<InputEvent>>();
-	inputs.push_back(InputEventKey::create_reference(Key::H));
 	default_builtin_cache.insert("ui_filedialog_show_hidden", inputs);
+// @KESH_CHANGE - END
 
 	inputs = List<Ref<InputEvent>>();
 	inputs.push_back(InputEventKey::create_reference(Key::F | KeyModifierMask::CMD_OR_CTRL));
@@ -914,11 +936,7 @@ const HashMap<String, List<Ref<InputEvent>>> &InputMap::get_builtins() {
 	inputs.push_back(InputEventKey::create_reference(Key::QUOTELEFT | KeyModifierMask::CMD_OR_CTRL));
 	default_builtin_cache.insert("ui_swap_input_direction", inputs);
 
-	// ///// UI ColorPicker Shortcuts /////
-	inputs = List<Ref<InputEvent>>();
-	inputs.push_back(InputEventJoypadButton::create_reference(JoyButton::X));
-	inputs.push_back(InputEventKey::create_reference(Key::KEY_DELETE));
-	default_builtin_cache.insert("ui_colorpicker_delete_preset", inputs);
+// CODE REMOVED: ui_colorpicker_delete_preset binding section - preset deletion rides ui_delete, its pad-X leg folded there
 
 	// ///// Miscellaneous Shortcuts /////
 	inputs = List<Ref<InputEvent>>();

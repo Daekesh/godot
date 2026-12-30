@@ -483,11 +483,11 @@ void EditorNode::shortcut_input(const Ref<InputEvent> &p_event) {
 bool EditorNode::kesh_run_chrome_verb(const StringName &p_action) {
 	if (p_action == SNAME("editor/filter_files")) {
 		FileSystemDock::get_singleton()->focus_on_filter();
-	} else if (p_action == SNAME("editor/editor_help")) {
+	} else if (p_action == SNAME("ui_help")) {
 		emit_signal(SNAME("request_help_search"), "");
-	} else if (p_action == SNAME("editor/editor_next")) {
+	} else if (p_action == SNAME("ui_next")) {
 		editor_main_screen->select_next();
-	} else if (p_action == SNAME("editor/editor_prev")) {
+	} else if (p_action == SNAME("ui_prev")) {
 		editor_main_screen->select_prev();
 	} else if (p_action == SNAME("editor/command_palette")) {
 		_open_command_palette();
