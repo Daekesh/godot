@@ -18,7 +18,7 @@ Ref<KeshInputRegistration> KeshInputBindingHolder::register_consumer(KeshInputCo
 	ERR_FAIL_NULL_V_MSG(object, Ref<KeshInputRegistration>(), "KeshInputBindingHolder: registration refused: the Consumer answered get_object() with null - every Consumer must be an Object.");
 
 	Ref<KeshInputRegistration> registration(memnew(KeshInputRegistration)); // the holder is the sole creator; the handle belongs to the Consumer
-	registration->consumer = { object->get_instance_id(), p_consumer };
+	registration->consumer = KeshWeakConsumer(p_consumer);
 	registration->seat = p_seat;
 	registration->priority = p_priority;
 	registration->sequence = next_sequence++;
@@ -77,7 +77,7 @@ Vector<KeshInputBindingHolder::Resolved> KeshInputBindingHolder::collect(KeshInp
 		if (registration == nullptr) {
 			continue; // dropped handle: skipped here, compacted after the pass
 		}
-		if (registration->consumer.is_null()) {
+		if (!registration->consumer.is_valid()) {
 			continue; // dead Consumer with a live handle: same routing outcome, same compaction
 		}
 		Resolved item;
@@ -96,7 +96,7 @@ void KeshInputBindingHolder::compact(KeshInputSeat p_seat)
 	for (int i = live.size() - 1; i >= 0; i--) {
 		const KeshInputRegistration *registration = Object::cast_to<KeshInputRegistration>(ObjectDB::get_instance(live[i].registration_id));
 		// a dead Consumer takes its registration with it
-		const bool dead = (registration == nullptr) || registration->consumer.is_null();
+		const bool dead = (registration == nullptr) || !registration->consumer.is_valid();
 		if (dead) {
 			live.remove_at(i); // after-pass only: iteration order was already fixed at pass start
 		}
@@ -114,7 +114,7 @@ bool KeshInputBindingHolder::dispatch_raw(KeshInputSeat p_seat, const Ref<InputE
 			continue;
 		}
 		if (consumer->consume_raw(p_event, p_window)) {
-			if (Object *owner = ObjectDB::get_instance(responder.consumer.id)) {
+			if (Object *owner = responder.consumer.get_object()) {
 				p_event->consume(owner); // the answer belongs to the Consumer that halted, not to the seat that asked
 			}
 			handled = true;
@@ -158,7 +158,7 @@ bool KeshInputBindingHolder::dispatch_state(KeshInputSeat p_seat, const Ref<Inpu
 			continue;
 		}
 		if (consumer->consume_input(p_event)) {
-			if (Object *owner = ObjectDB::get_instance(responder.consumer.id)) {
+			if (Object *owner = responder.consumer.get_object()) {
 				p_event->consume(owner); // the answer belongs to the Consumer that halted, not to the seat that asked
 			}
 			handled = true;
@@ -181,14 +181,14 @@ bool KeshInputBindingHolder::dispatch_retirement(KeshInputSeat p_seat, const Ref
 		if (consumer == nullptr) {
 			continue; // died mid-walk: the retirement says nothing to a ghost
 		}
-		spoken.insert(responder.consumer.id);
+		spoken.insert(responder.consumer.get_id());
 		if (consumer->consume_action(p_action_event, p_context)) {
 			handled = true; // never break: the drain delivers the retirement to every live responder
 		}
 	}
 	if (p_context.is_valid()) {
 		for (const KeshWeakConsumer &entry : p_context->get_entries()) {
-			if (spoken.has(entry.id)) {
+			if (spoken.has(entry.get_id())) {
 				continue; // seated already: the seat walk spoke first, the record says it once
 			}
 			KeshInputConsumer *consumer = entry; // conversion is the liveness check

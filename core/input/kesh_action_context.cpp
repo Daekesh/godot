@@ -36,11 +36,11 @@ bool KeshActionContext::register_consumer(KeshInputConsumer *p_consumer)
 	}
 	const ObjectID candidate_id = object->get_instance_id();
 	for (const KeshWeakConsumer &entry : entries) {
-		if (entry.id == candidate_id) {
+		if (entry.get_id() == candidate_id) {
 			return true; // already riding the span: identity dedupe
 		}
 	}
-	entries.push_back({ candidate_id, p_consumer });
+	entries.push_back(KeshWeakConsumer(p_consumer));
 	return true;
 }
 
@@ -51,7 +51,7 @@ bool KeshActionContext::is_registered(Object *p_consumer) const
 	}
 	const ObjectID candidate_id = p_consumer->get_instance_id();
 	for (const KeshWeakConsumer &entry : entries) {
-		if (entry.id == candidate_id) {
+		if (entry.get_id() == candidate_id) {
 			return true;
 		}
 	}

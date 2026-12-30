@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "core/object/kesh_weak_ptr.h"
 #include "core/object/ref_counted.h"
 #include "core/variant/type_info.h" // VARIANT_ENUM_CAST at the tail
 
@@ -50,21 +51,32 @@ public:
 	static KeshInputConsumer *resolve(Object *p_object);
 };
 
-// A Consumer seen through liveness: the pair is minted at the registration gate and the conversion IS the check -
-// ObjectDB::get_instance is pure observation, so converting never references nor retains; once the Object is gone every
-// accessor answers null/false. Checking before calling is mandatory anyway: a mid-walk death converts to null, and a
-// call through a null operator-> is a crash, exactly as with a null Ref.
-struct KeshWeakConsumer
+// A Consumer seen through liveness. The interface rides Objects but inherits no Object, so a seat cannot name it to
+// KeshWeakPtr: the seat names the Object it rides - the view answers get_object() - and the weak law lives once, in
+// KeshWeakPtr<Object>. The KeshInputConsumer half is a VIEW: cached at mint, never re-derived (every ride is a
+// multiple-inheritance second base, so no cast re-derives it), honored only while the Object seat resolves - a live
+// Object keeps its subobject addresses, so a resolved seat hands the view back intact.
+class KeshWeakConsumer
 {
-	ObjectID id;
-	KeshInputConsumer *consumer = nullptr;
+public:
+	// The one mint: the view names its own Object (null view yields the intentionally-null handle).
+	KeshWeakConsumer(KeshInputConsumer *p_view = nullptr) :
+			seat(p_view ? KeshWeakPtr<Object>::for_object(p_view->get_object()) : KeshWeakPtr<Object>()),
+			view(p_view) {}
 
-	bool is_valid() const { return ObjectDB::get_instance(id) != nullptr; } // the ObjectDB answers the id
-	bool is_null() const { return !is_valid(); }
-	operator KeshInputConsumer *() const { return is_valid() ? consumer : nullptr; } // null once dead
-	KeshInputConsumer *operator->() const { return is_valid() ? consumer : nullptr; } // null once dead: check first
+	bool is_null() const { return seat.is_null(); } // the handle itself: never minted (or explicitly cleared)
+	bool is_valid() const { return seat.is_valid(); } // the Object's fetch-compare: the conversion IS the check
+	ObjectID get_id() const { return seat.get_id(); }
+	Object *get_object() const { return seat.get_object(); } // the Object it names, null once dead
 
-	bool operator==(const KeshWeakConsumer &p_other) const { return id == p_other.id; }
+	operator KeshInputConsumer *() const { return is_valid() ? view : nullptr; } // null once dead
+	KeshInputConsumer *operator->() const { return is_valid() ? view : nullptr; } // null once dead: check first
+
+	bool operator==(const KeshWeakConsumer &p_other) const { return seat == p_other.seat; } // same Object: the view follows
+
+private:
+	KeshWeakPtr<Object> seat;
+	KeshInputConsumer *view = nullptr;
 };
 
 enum class KeshInputSeat : uint8_t
