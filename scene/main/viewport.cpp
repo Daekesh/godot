@@ -2143,7 +2143,7 @@ void Viewport::_gui_focus_owner_climb(Control *p_from, const Ref<InputEvent> &p_
 				// Grabbing unhovered focus can cause issues when the mouse is dragged with
 				// another button held down (upstream's guard, kept verbatim): only the hovered climber grabs.
 				if (gui.mouse_over_hierarchy.has(control->get_instance_id())) {
-					control->grab_focus(true, p_cause);
+					control->grab_focus_cause(true, p_cause);
 				}
 				break;
 			}
@@ -2501,7 +2501,7 @@ bool Viewport::_session_movement_answer(const Ref<InputEvent> &p_event) {
 			Control *next = from->_get_focus_neighbor(ask.side);
 			if (next != nullptr) {
 				play_theme_sound(next->get_theme_sound(SNAME("focus_sound")));
-				next->grab_focus(false, p_event); // the stick's hop is a routed transition: the cause rides
+				next->grab_focus_cause(false, p_event); // the stick's hop is a routed transition: the cause rides
 			}
 		} else {
 			Ref<InputEventMouseMotion> step_motion;
@@ -4685,7 +4685,7 @@ bool Viewport::_action_leg_tower(const Ref<InputEvent> &p_event) {
 
 	if (next != nullptr) {
 		play_theme_sound(next->get_theme_sound(SNAME("focus_sound")));
-		next->grab_focus(false, p_event); // the move is a routed transition: the cause rides before the pin is cleared
+		next->grab_focus_cause(false, p_event); // the move is a routed transition: the cause rides before the pin is cleared
 		p_event->set_routing_player(nullptr);
 		return true; // the move is the consumption
 	}

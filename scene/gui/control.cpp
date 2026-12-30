@@ -3143,9 +3143,12 @@ bool Control::has_focus(bool p_ignore_hidden_focus) const {
 	return is_inside_tree() && get_viewport()->_gui_control_has_focus(this, p_ignore_hidden_focus);
 }
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: editor chrome verbs] #InputFocus - BEGIN: the cause rides through to the Viewport dispatch
-void Control::grab_focus(bool p_hide_focus, const Ref<InputEvent> &p_cause) {
-// @KESH_CHANGE - END
+void Control::grab_focus(bool p_hide_focus) {
+	grab_focus_cause(p_hide_focus, Ref<InputEvent>());
+}
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: editor chrome verbs] #InputFocus - BEGIN: the cause rides here, fork-only: a routed transition names the event
+void Control::grab_focus_cause(bool p_hide_focus, const Ref<InputEvent> &p_cause) {
 	ERR_MAIN_THREAD_GUARD;
 	ERR_FAIL_COND(!is_inside_tree());
 
@@ -3161,10 +3164,9 @@ void Control::grab_focus(bool p_hide_focus, const Ref<InputEvent> &p_cause) {
 		return;
 	}
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: editor chrome verbs] #InputFocus - BEGIN: forward the transition's cause
 	get_viewport()->_gui_control_grab_focus(this, p_hide_focus, p_cause);
-// @KESH_CHANGE - END
 }
+// @KESH_CHANGE - END
 
 void Control::grab_click_focus() {
 	ERR_MAIN_THREAD_GUARD;
@@ -5124,7 +5126,7 @@ void Control::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_focus_behavior_recursive", "focus_behavior_recursive"), &Control::set_focus_behavior_recursive);
 	ClassDB::bind_method(D_METHOD("get_focus_behavior_recursive"), &Control::get_focus_behavior_recursive);
 	ClassDB::bind_method(D_METHOD("has_focus", "ignore_hidden_focus"), &Control::has_focus, DEFVAL(false));
-	ClassDB::bind_method(D_METHOD("grab_focus", "hide_focus", "cause"), &Control::grab_focus, DEFVAL(false), DEFVAL(Variant()));
+	ClassDB::bind_method(D_METHOD("grab_focus", "hide_focus"), &Control::grab_focus, DEFVAL(false));
 	ClassDB::bind_method(D_METHOD("release_focus"), &Control::release_focus);
 // @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: scripted Use, the sibling call to release_focus
 	ClassDB::bind_method(D_METHOD("use"), &Control::use);
