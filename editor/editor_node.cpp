@@ -118,6 +118,9 @@
 #include "editor/inspector/editor_resource_picker.h"
 #include "editor/inspector/editor_resource_preview.h"
 #include "editor/inspector/multi_node_edit.h"
+// @KESH_CHANGE [IMPROVEMENT] [Feature: editor chrome verbs] #EditorVerbs - BEGIN: the chrome verbs host; its consumer calls kesh_run_chrome_verb below
+#include "editor/kesh_editor_verbs.h"
+// @KESH_CHANGE - END
 #include "editor/plugins/editor_plugin.h"
 #include "editor/plugins/editor_plugin_list.h"
 #include "editor/plugins/editor_resource_conversion_plugin.h"
@@ -475,6 +478,49 @@ void EditorNode::shortcut_input(const Ref<InputEvent> &p_event) {
 		}
 	}
 }
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: editor chrome verbs] #EditorVerbs - BEGIN: the never-dispatched override's verb bodies live at the fork's live door - the POST_UI chrome Consumer calls with the Action the Resolution Table answered, so the match is by verb name and the chord is the store's (R5 names verbatim; project/save joins, dead in this fork since the retired system lost it)
+bool EditorNode::kesh_run_chrome_verb(const StringName &p_action) {
+	if (p_action == SNAME("editor/filter_files")) {
+		FileSystemDock::get_singleton()->focus_on_filter();
+	} else if (p_action == SNAME("editor/editor_help")) {
+		emit_signal(SNAME("request_help_search"), "");
+	} else if (p_action == SNAME("editor/editor_next")) {
+		editor_main_screen->select_next();
+	} else if (p_action == SNAME("editor/editor_prev")) {
+		editor_main_screen->select_prev();
+	} else if (p_action == SNAME("editor/command_palette")) {
+		_open_command_palette();
+	} else if (p_action == SNAME("editor/toggle_last_opened_bottom_panel")) {
+		bottom_panel->toggle_last_opened_bottom_panel();
+	} else if (p_action == SNAME("editor/toggle_selected_nodes_visibility")) {
+		EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+		undo_redo->create_action(TTR("Toggle Selected Node(s) Visibility"));
+		const List<Node *> &selection = editor_selection->get_top_selected_node_list();
+
+		for (Node *E : selection) {
+			Node *node_with_visibility;
+			node_with_visibility = Object::cast_to<CanvasItem>(E);
+			if (!node_with_visibility || !node_with_visibility->is_inside_tree()) {
+				node_with_visibility = Object::cast_to<Node3D>(E);
+				if (!node_with_visibility || !node_with_visibility->is_inside_tree()) {
+					continue;
+				}
+			}
+
+			undo_redo->add_do_method(node_with_visibility, "set_visible", !node_with_visibility->get("visible"));
+			undo_redo->add_undo_method(node_with_visibility, "set_visible", node_with_visibility->get("visible"));
+		}
+
+		undo_redo->commit_action();
+	} else if (p_action == SNAME("project/save")) {
+		_menu_option(SCENE_SAVE_SCENE); // the file menu's own save law, confirmation included
+	} else {
+		return false; // not a chrome verb: the event belongs downstream
+	}
+	return true;
+}
+// @KESH_CHANGE - END
 
 void EditorNode::_update_vsync_mode() {
 	const DisplayServerEnums::VSyncMode window_vsync_mode = DisplayServerEnums::VSyncMode(int(EDITOR_GET("interface/editor/display/vsync_mode")));
@@ -9911,9 +9957,16 @@ EditorNode::EditorNode() {
 	}
 
 	_update_layouts_menu();
+
+	// @KESH_CHANGE [IMPROVEMENT] [Feature: editor chrome verbs] #EditorVerbs - BEGIN: the migration-in door; EditorSettings exists from this constructor's first line, so its retired shortcuts section reads once here into the bindings store
+	KeshEditorVerbs::migrate_from_settings();
+	// @KESH_CHANGE - END
 }
 
 EditorNode::~EditorNode() {
+	// @KESH_CHANGE [IMPROVEMENT] [Feature: editor chrome verbs] #EditorVerbs - BEGIN: the chrome seats die with the editor, while the Input singletons they registered against still live
+	KeshEditorVerbs::retire();
+	// @KESH_CHANGE - END
 	EditorInspector::cleanup_plugins();
 	EditorTranslationParser::get_singleton()->clean_parsers();
 	ResourceImporterScene::clean_up_importer_plugins();

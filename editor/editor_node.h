@@ -1051,6 +1051,10 @@ public:
 	void restart_editor(bool p_goto_project_manager = false);
 	void unload_editor_addons();
 
+	// @KESH_CHANGE [DIVERGENCE] [Feature: editor chrome verbs] #EditorVerbs - BEGIN: the chrome verb bodies ported from the never-dispatched shortcut_input override; the POST_UI chrome Consumer calls it with the Action the Resolution Table answered
+	bool kesh_run_chrome_verb(const StringName &p_action); // true = a chrome verb body ran
+	// @KESH_CHANGE - END
+
 	void open_setting_override(const String &p_property);
 	void notify_settings_overrides_changed();
 

@@ -131,6 +131,9 @@
 #include "editor/doc/doc_tools.h"
 #include "editor/doc/editor_help.h"
 #include "editor/editor_node.h"
+// @KESH_CHANGE [IMPROVEMENT] [Feature: editor chrome verbs] #EditorVerbs - BEGIN: the editor chrome verbs host (seeded in the input boot block, seated by the seating helper below)
+#include "editor/kesh_editor_verbs.h"
+// @KESH_CHANGE - END
 #include "editor/file_system/editor_file_system.h"
 #include "editor/file_system/editor_paths.h"
 #include "editor/gui/progress_dialog.h"
@@ -3161,6 +3164,11 @@ static void kesh_seat_editor_player() {
 	ERR_FAIL_COND_MSG(player.is_null(), "Kesh: the editor Game refused the sole Player, so editor input stays silent.");
 	player->set_user(user);
 	print_line(vformat("Kesh: editor Player seated on device instance %d", device->get_id()));
+#ifdef TOOLS_ENABLED
+	if (EditorNode::get_singleton() != nullptr) {
+		KeshEditorVerbs::seat(player); // the chrome verbs ride the seated editor Player; a Project Manager Player never sees them
+	}
+#endif
 }
 // @KESH_CHANGE - END
 
@@ -4458,6 +4466,11 @@ int Main::start() {
 		// checks need every action and every scanned action list to exist first.
 		KeshInputBindings &input_bindings = Input::get_singleton()->get_input_bindings();
 		input_bindings.load_builtin();
+#ifdef TOOLS_ENABLED
+		if (editor) {
+			KeshEditorVerbs::register_verbs(action_registry, input_bindings); // the chrome verbs seed before the store reads: its sections match by list name
+		}
+#endif
 		String bindings_error;
 		if (!input_bindings.load(GLOBAL_GET("kesh_input/action_scan_dirs"), bindings_error)) {
 			if (DisplayServer::get_singleton()->get_name() != "headless") {

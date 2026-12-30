@@ -177,7 +177,18 @@ void KeshActionList::set_entries(const Array &p_entries) {
 	invalidate_cache();
 }
 
+String KeshActionList::get_display_name() const {
+	return display_name;
+}
+
+void KeshActionList::set_display_name(const String &p_display_name) {
+	display_name = p_display_name;
+}
+
 void KeshActionList::_bind_methods() {
+	ClassDB::bind_method(D_METHOD("get_display_name"), &KeshActionList::get_display_name);
+	ClassDB::bind_method(D_METHOD("set_display_name", "display_name"), &KeshActionList::set_display_name);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "display_name"), "set_display_name", "get_display_name");
 	ClassDB::bind_method(D_METHOD("get_entries"), &KeshActionList::get_entries);
 	ClassDB::bind_method(D_METHOD("set_entries", "entries"), &KeshActionList::set_entries);
 	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "entries", PROPERTY_HINT_ARRAY_TYPE, "Dictionary"), "set_entries", "get_entries");

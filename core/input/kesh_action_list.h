@@ -27,6 +27,12 @@ class KeshActionList : public Resource
 	GDCLASS(KeshActionList, Resource)
 
 public:
+	// The stable display name (R3: page == list): what a bind-keys screen
+	// titles the list's page with. Identity stays the resource path; this is
+	// presentation only, empty until a registrar gives the list its title.
+	String get_display_name() const;
+	void set_display_name(const String &p_display_name);
+
 	bool has_action(const StringName &p_action) const;
 	PackedStringArray get_action_names() const; // authored order
 
@@ -55,7 +61,8 @@ protected:
 	static void _bind_methods();
 
 private:
-	Array entries; // Dictionary rows, see get_entries
+	String display_name; // the page title, see get_display_name
+	Array entries;       // Dictionary rows, see get_entries
 
 	mutable Vector<KeshActionEntry> cache;
 	mutable bool cache_dirty = true;
