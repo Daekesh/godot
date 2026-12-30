@@ -82,6 +82,9 @@ public:
 	const StringName mouse_shape_exited = "mouse_shape_exited";
 	const StringName focus_entered = "focus_entered";
 	const StringName focus_exited = "focus_exited";
+// @KESH_CHANGE [IMPROVEMENT] [Feature: editor chrome verbs] #InputFocus - BEGIN: the focus-grab companion signal, carrying the event that moved focus
+	const StringName focus_cause = "focus_cause";
+// @KESH_CHANGE - END
 
 	const StringName pre_sort_children = "pre_sort_children";
 	const StringName sort_children = "sort_children";

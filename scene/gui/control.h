@@ -804,7 +804,9 @@ public:
 	void set_focus_behavior_recursive(FocusBehaviorRecursive p_focus_behavior_recursive);
 	FocusBehaviorRecursive get_focus_behavior_recursive() const;
 	bool has_focus(bool p_ignore_hidden_focus = false) const;
-	void grab_focus(bool p_hide_focus = false);
+// @KESH_CHANGE [DIVERGENCE] [Feature: editor chrome verbs] #InputFocus - BEGIN: a routed focus transition names the event that caused it, so the widget resolves the sweeping Player from the cause; code grabs keep the null seat
+	void grab_focus(bool p_hide_focus = false, const Ref<InputEvent> &p_cause = Ref<InputEvent>());
+// @KESH_CHANGE - END
 	void grab_click_focus();
 	void release_focus();
 

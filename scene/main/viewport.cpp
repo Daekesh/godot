@@ -2134,7 +2134,7 @@ void Viewport::_gui_mouse_candidates(const Point2 &p_pos, LocalVector<Control *>
 }
 // @KESH_CHANGE - END
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: the focus-owner climb - the first focusable from the clicked control takes focus; a STOP filter or a top-level is an interaction boundary
-void Viewport::_gui_focus_owner_climb(Control *p_from) {
+void Viewport::_gui_focus_owner_climb(Control *p_from, const Ref<InputEvent> &p_cause) {
 	CanvasItem *ci = p_from;
 	while (ci) {
 		Control *control = Object::cast_to<Control>(ci);
@@ -2143,7 +2143,7 @@ void Viewport::_gui_focus_owner_climb(Control *p_from) {
 				// Grabbing unhovered focus can cause issues when the mouse is dragged with
 				// another button held down (upstream's guard, kept verbatim): only the hovered climber grabs.
 				if (gui.mouse_over_hierarchy.has(control->get_instance_id())) {
-					control->grab_focus(true);
+					control->grab_focus(true, p_cause);
 				}
 				break;
 			}
@@ -2501,7 +2501,7 @@ bool Viewport::_session_movement_answer(const Ref<InputEvent> &p_event) {
 			Control *next = from->_get_focus_neighbor(ask.side);
 			if (next != nullptr) {
 				play_theme_sound(next->get_theme_sound(SNAME("focus_sound")));
-				next->grab_focus();
+				next->grab_focus(false, p_event); // the stick's hop is a routed transition: the cause rides
 			}
 		} else {
 			Ref<InputEventMouseMotion> step_motion;
@@ -2829,7 +2829,9 @@ bool Viewport::_gui_control_has_focus(const Control *p_control, bool p_ignore_hi
 	return (!p_ignore_hidden_focus || !gui.hide_focus) && gui.key_focus == p_control;
 }
 
-void Viewport::_gui_control_grab_focus(Control *p_control, bool p_hide_focus) {
+// @KESH_CHANGE [DIVERGENCE] [Feature: editor chrome verbs] #InputFocus - BEGIN: the transition carries its cause to the focus-enter dispatch
+void Viewport::_gui_control_grab_focus(Control *p_control, bool p_hide_focus, const Ref<InputEvent> &p_cause) {
+// @KESH_CHANGE - END
 	if (gui.key_focus && gui.key_focus == p_control) {
 		// Only worry about the focus visibility change.
 		if (p_hide_focus != gui.hide_focus && _can_hide_focus_state()) {
@@ -2846,7 +2848,14 @@ void Viewport::_gui_control_grab_focus(Control *p_control, bool p_hide_focus) {
 			gui.hide_focus = p_hide_focus;
 		}
 		emit_signal(SNAME("gui_focus_changed"), p_control);
+// @KESH_CHANGE [IMPROVEMENT] [Feature: editor chrome verbs] #InputFocus - BEGIN: the cause lives for the dispatch and dies with it, so a handler reads its own transition's event and code grabs see null; a cause the sweep never pinned names its operator here - the heard seat - or stays unowned and opens nothing
+		if (p_cause.is_valid() && p_cause->get_routing_player() == nullptr) {
+			p_cause->set_routing_player(Input::get_singleton()->heard_seat(p_cause)); // the sweep answers below the focus path, so the transition stamps its own seat: never a code grab, never a guess past hearing
+		}
+		gui.focus_cause = p_cause;
 		p_control->notification(Control::NOTIFICATION_FOCUS_ENTER);
+		gui.focus_cause = Ref<InputEvent>();
+// @KESH_CHANGE - END
 		p_control->queue_redraw();
 	}
 }
@@ -3630,6 +3639,13 @@ Control *Viewport::gui_get_focus_owner() const {
 	return gui.key_focus;
 }
 
+// @KESH_CHANGE [IMPROVEMENT] [Feature: editor chrome verbs] #InputFocus - BEGIN: the dispatch-time cause read; the seat answers only while a focus-enter notification is running
+Ref<InputEvent> Viewport::get_gui_focus_cause() const {
+	ERR_READ_THREAD_GUARD_V(Ref<InputEvent>());
+	return gui.focus_cause;
+}
+// @KESH_CHANGE - END
+
 Control *Viewport::gui_get_hovered_control() const {
 	ERR_READ_THREAD_GUARD_V(nullptr);
 	return ObjectDB::get_instance<Control>(gui.mouse_over);
@@ -4112,7 +4128,7 @@ bool Viewport::_mouse_lane_tower(const Ref<InputEvent> &p_event, const Point2 &p
 				} else {
 					gui.mouse_focus_mask.set_flag(code);
 					if (button->get_button_index() == MouseButton::LEFT) {
-						_gui_focus_owner_climb(press_anchor); // the click attempts focus before the walk asks
+						_gui_focus_owner_climb(press_anchor, button); // the click attempts focus before the walk asks
 						gui.drag_accum = Vector2();
 						gui.drag_attempted = false; // reset for the DnD slice, which will consume these
 // @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: the pairing's re-ask budget resets with its anchor
@@ -4669,7 +4685,7 @@ bool Viewport::_action_leg_tower(const Ref<InputEvent> &p_event) {
 
 	if (next != nullptr) {
 		play_theme_sound(next->get_theme_sound(SNAME("focus_sound")));
-		next->grab_focus();
+		next->grab_focus(false, p_event); // the move is a routed transition: the cause rides before the pin is cleared
 		p_event->set_routing_player(nullptr);
 		return true; // the move is the consumption
 	}

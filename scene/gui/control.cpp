@@ -3143,7 +3143,9 @@ bool Control::has_focus(bool p_ignore_hidden_focus) const {
 	return is_inside_tree() && get_viewport()->_gui_control_has_focus(this, p_ignore_hidden_focus);
 }
 
-void Control::grab_focus(bool p_hide_focus) {
+// @KESH_CHANGE [DIVERGENCE] [Feature: editor chrome verbs] #InputFocus - BEGIN: the cause rides through to the Viewport dispatch
+void Control::grab_focus(bool p_hide_focus, const Ref<InputEvent> &p_cause) {
+// @KESH_CHANGE - END
 	ERR_MAIN_THREAD_GUARD;
 	ERR_FAIL_COND(!is_inside_tree());
 
@@ -3159,7 +3161,9 @@ void Control::grab_focus(bool p_hide_focus) {
 		return;
 	}
 
-	get_viewport()->_gui_control_grab_focus(this, p_hide_focus);
+// @KESH_CHANGE [DIVERGENCE] [Feature: editor chrome verbs] #InputFocus - BEGIN: forward the transition's cause
+	get_viewport()->_gui_control_grab_focus(this, p_hide_focus, p_cause);
+// @KESH_CHANGE - END
 }
 
 void Control::grab_click_focus() {
@@ -4964,6 +4968,10 @@ void Control::_notification(int p_notification) {
 
 		case NOTIFICATION_FOCUS_ENTER: {
 			emit_signal(SceneStringName(focus_entered));
+// @KESH_CHANGE [IMPROVEMENT] [Feature: editor chrome verbs] #InputFocus - BEGIN: companion delivery; widgets open their scope from the cause and its pinned Player, and a null cause opens nothing
+			Viewport *vp = get_viewport();
+			emit_signal(SceneStringName(focus_cause), vp ? vp->get_gui_focus_cause() : Ref<InputEvent>());
+// @KESH_CHANGE - END
 			queue_redraw();
 		} break;
 
@@ -5116,7 +5124,7 @@ void Control::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_focus_behavior_recursive", "focus_behavior_recursive"), &Control::set_focus_behavior_recursive);
 	ClassDB::bind_method(D_METHOD("get_focus_behavior_recursive"), &Control::get_focus_behavior_recursive);
 	ClassDB::bind_method(D_METHOD("has_focus", "ignore_hidden_focus"), &Control::has_focus, DEFVAL(false));
-	ClassDB::bind_method(D_METHOD("grab_focus", "hide_focus"), &Control::grab_focus, DEFVAL(false));
+	ClassDB::bind_method(D_METHOD("grab_focus", "hide_focus", "cause"), &Control::grab_focus, DEFVAL(false), DEFVAL(Variant()));
 	ClassDB::bind_method(D_METHOD("release_focus"), &Control::release_focus);
 // @KESH_CHANGE [DIVERGENCE] #InputMouse - BEGIN: scripted Use, the sibling call to release_focus
 	ClassDB::bind_method(D_METHOD("use"), &Control::use);
@@ -5558,6 +5566,9 @@ void Control::_bind_methods() {
 	ADD_SIGNAL(MethodInfo("mouse_exited"));
 	ADD_SIGNAL(MethodInfo("focus_entered"));
 	ADD_SIGNAL(MethodInfo("focus_exited"));
+// @KESH_CHANGE [IMPROVEMENT] [Feature: editor chrome verbs] #InputFocus - BEGIN: the companion signal: focus moved, and the event that moved it (null = code)
+	ADD_SIGNAL(MethodInfo("focus_cause", PropertyInfo(Variant::OBJECT, "cause", PROPERTY_HINT_RESOURCE_TYPE, "InputEvent")));
+// @KESH_CHANGE - END
 	ADD_SIGNAL(MethodInfo("size_flags_changed"));
 	ADD_SIGNAL(MethodInfo("maximum_size_changed"));
 	ADD_SIGNAL(MethodInfo("minimum_size_changed"));

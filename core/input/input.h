@@ -472,6 +472,7 @@ public:
 	TypedArray<KeshDeviceInstance> get_connected_device_instances(KeshDeviceType p_device_type) const;
 
 	bool is_device_heard(const Ref<InputEvent> &p_event) const; // the sweep's device filter as a query: a seated Player's User holds the event's live device
+	KeshPlayer *heard_seat(const Ref<InputEvent> &p_event) const; // the same filter resolved: the first seated Player hearing the event's device, null when none hears it
 // @KESH_CHANGE - END
 
 // @KESH_CHANGE [IMPROVEMENT] [Feature: input system] #Input - BEGIN: action layer hosted here (host accessor, script-visible slice)

@@ -412,6 +412,9 @@ private:
 		BitField<MouseButtonMask> mouse_focus_mask = MouseButtonMask::NONE;
 		Control *key_focus = nullptr;
 		bool hide_focus = false;
+// @KESH_CHANGE [IMPROVEMENT] [Feature: editor chrome verbs] #InputFocus - BEGIN: the focus transition's cause sits for the focus-enter dispatch only: no sticky operator memory between transitions
+		Ref<InputEvent> focus_cause;
+// @KESH_CHANGE - END
 		ObjectID mouse_over;
 		LocalVector<ObjectID> mouse_over_hierarchy;
 		bool sending_mouse_enter_exit_notifications = false;
@@ -489,7 +492,7 @@ private:
 	Control *_gui_pick(const Point2 &p_pos); // engine-internal: the cached pick - hits while the position is unchanged; structural change and hover recomputation invalidate
 	void _gui_collect_mouse_candidates(CanvasItem *p_node, const Point2 &p_global, const Transform2D &p_xform, LocalVector<Control *> &r_candidates); // engine-internal: the covering-set walk in z-order; the filter is the lane's question, not the collection's
 	void _gui_mouse_candidates(const Point2 &p_pos, LocalVector<Control *> &r_candidates); // engine-internal: roots-side entry of the candidate collection
-	void _gui_focus_owner_climb(Control *p_from); // engine-internal: the click-focus law - first focusable wins, STOP/top-level are boundaries
+	void _gui_focus_owner_climb(Control *p_from, const Ref<InputEvent> &p_cause); // engine-internal: the click-focus law - first focusable wins, STOP/top-level are boundaries; the click that started the climb is the transition's cause
 	bool _gui_mouse_deliver(Control *p_candidate, const Ref<InputEvent> &p_event, const Point2 &p_mpos); // engine-internal: ask one candidate - localized copy, door then on_* responders; the answer is the consumption; true = consumed
 	bool _focus_path_mouse_lane(const Ref<InputEvent> &p_event); // engine-internal: the focus path's mouse lane - press pairing + the candidate walk; the pairing holder is addressed with motion and release
 	bool _focus_path_action_leg(const Ref<InputEvent> &p_event); // engine-internal: the focus path's action leg - the focus owner's door answers keys unseated, and every standard-key law runs for a heard seat
@@ -580,7 +583,9 @@ private:
 	void _gui_remove_focus_for_window(Node *p_window);
 	void _gui_unfocus_control(Control *p_control);
 	bool _gui_control_has_focus(const Control *p_control, bool p_ignore_hidden_focus = false);
-	void _gui_control_grab_focus(Control *p_control, bool p_hide_focus = false);
+// @KESH_CHANGE [DIVERGENCE] [Feature: editor chrome verbs] #InputFocus - BEGIN: the grab carries the transition's cause to the dispatch
+	void _gui_control_grab_focus(Control *p_control, bool p_hide_focus = false, const Ref<InputEvent> &p_cause = Ref<InputEvent>());
+// @KESH_CHANGE - END
 	void _gui_grab_click_focus(Control *p_control);
 	void _post_gui_grab_click_focus();
 
@@ -779,6 +784,9 @@ public:
 
 	void gui_release_focus();
 	Control *gui_get_focus_owner() const;
+// @KESH_CHANGE [IMPROVEMENT] [Feature: editor chrome verbs] #InputFocus - BEGIN: the live cause of the focus transition being dispatched; null names no event, and opens nothing
+	Ref<InputEvent> get_gui_focus_cause() const;
+// @KESH_CHANGE - END
 	Control *gui_get_hovered_control() const;
 	Window *get_focused_subwindow() const { return gui.subwindow_focused; }
 

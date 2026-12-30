@@ -929,13 +929,13 @@ TypedArray<KeshDeviceInstance> Input::get_connected_device_instances(KeshDeviceT
 	return result;
 }
 
-bool Input::is_device_heard(const Ref<InputEvent> &p_event) const {
+KeshPlayer *Input::heard_seat(const Ref<InputEvent> &p_event) const {
 	if (p_event.is_null()) {
-		return false;
+		return nullptr;
 	}
 	const Ref<KeshGame> game = KeshGame::get_current(); // process law: hearing belongs to the seats, and the seats live in the Current Game
 	if (game.is_null()) {
-		return false; // no Game, no seat: hardware may still answer doors, but nothing here can trigger an Action
+		return nullptr; // no Game, no seat
 	}
 	const int device = p_event->get_device();
 	for (const Ref<KeshPlayer> &player : game->get_players()) {
@@ -947,9 +947,13 @@ bool Input::is_device_heard(const Ref<InputEvent> &p_event) const {
 		if (device_instance.is_null() || device_instance->get_id() != device) {
 			continue; // never dereference a null device: an active User is its seat's precondition
 		}
-		return true;
+		return player.ptr();
 	}
-	return false;
+	return nullptr;
+}
+
+bool Input::is_device_heard(const Ref<InputEvent> &p_event) const {
+	return heard_seat(p_event) != nullptr;
 }
 // @KESH_CHANGE - END
 
