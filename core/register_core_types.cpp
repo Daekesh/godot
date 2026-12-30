@@ -56,6 +56,7 @@
 #include "core/gameplay/kesh_game.h"
 #include "core/gameplay/kesh_game_director.h"
 #include "core/gameplay/kesh_player.h"
+#include "core/gameplay/kesh_action_scope.h"
 #include "core/input/kesh_input_stack.h"
 // @KESH_CHANGE - END
 #include "core/input/shortcut.h"
@@ -232,6 +233,7 @@ void register_core_types() {
 	GDREGISTER_CLASS(KeshGame);  // script ghosts stay inert: only a hosted Game's Players ever drain
 	GDREGISTER_CLASS(KeshGameDirector); // the claim door's governance; a script-built one governs whatever Game carries it
 	GDREGISTER_CLASS(KeshPlayer);
+	GDREGISTER_CLASS(KeshActionScope); // the handle IS the scope: widgets and scripts open a list onto a Player's Stack
 	GDREGISTER_CLASS(KeshInputStackEntry); // handles come from the stack; a loose one flips nothing but its own fields
 	GDREGISTER_CLASS(KeshActionEvent);     // born in Resolution; a script ghost is empty and never routed
 	GDREGISTER_VIRTUAL_CLASS(KeshRefCountedConsumer); // the script-side Consumer base: refcounted lifetime plus the verb bridges; announces its own resolver

@@ -170,7 +170,7 @@ private:
 	int player_index = 0;
 	Ref<KeshUser> user;
 	Callable user_device_changed_callable; // the live subscription to the seated User (empty = none)
-	Viewport *viewport = nullptr; // the Director-managed view slot: optional pairing, read by no law
+	Viewport *viewport = nullptr; // the Director sets it as a convenience, not a per-Player law: it speaks no uniqueness - many Players may share one Viewport, or none pair it; read by no law
 	Viewport *pending_viewport = nullptr;
 	bool viewport_pending = false;
 	int pending_player_index = 0;

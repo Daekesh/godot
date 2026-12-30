@@ -35,9 +35,10 @@ void KeshBindingResolutionTable::rebuild(const KeshInputStack &p_stack, KeshInpu
 				for (const KeshInputChord &chord : config.compute_chords()) {
 					Winner *current = winners.getptr(chord);
 					if (current != nullptr) {
-						// Same Action keeps its first claim; another Action takes the chord
-						// only on a strictly higher Priority, so the earlier entry wins ties.
-						if (current->binding.action == action || current->priority >= entry->get_priority()) {
+						// A chord is taken only on a strictly higher Priority, so the
+						// earlier entry wins ties - the same Action included: the
+						// carrier's own row must be the one that speaks (Action authority).
+						if (current->priority >= entry->get_priority()) {
 							continue;
 						}
 					}
@@ -58,6 +59,43 @@ void KeshBindingResolutionTable::rebuild(const KeshInputStack &p_stack, KeshInpu
 				}
 			}
 		}
+	}
+
+	// The Action authority law (see the class comment): the topmost Priority at
+	// which any enabled live list carries an Action owns that Action at EVERY
+	// chord. The carrier map reads rows, not chords - a carried row speaks its
+	// Action even where it binds nothing. Drop every winner belonging to a
+	// lower list's row of an Action carried strictly above; the chord then
+	// answers NOTHING - a muted chord never falls through to the rows below.
+	HashMap<StringName, int> carriers; // Action name -> topmost carrying Priority
+	for (int e = 0; e < p_stack.get_entry_count(); e++) {
+		const Ref<KeshInputStackEntry> entry = p_stack.get_entry_at(e);
+		if (entry.is_null() || !entry->is_enabled()) {
+			continue;
+		}
+		const Ref<KeshActionList> list = entry->get_action_list();
+		if (list.is_null()) {
+			continue;
+		}
+		for (const KeshActionEntry &row : list->get_action_entries()) {
+			int *top = carriers.getptr(row.action);
+			if (top == nullptr) {
+				carriers.insert(row.action, entry->get_priority());
+			} else if (entry->get_priority() > *top) {
+				*top = entry->get_priority();
+			}
+		}
+	}
+
+	Vector<KeshInputChord> muted;
+	for (const KeyValue<KeshInputChord, Winner> &E : winners) {
+		const int *top = carriers.getptr(E.value.binding.action->get_action_name());
+		if (top != nullptr && *top > E.value.priority) {
+			muted.push_back(E.key);
+		}
+	}
+	for (const KeshInputChord &chord : muted) {
+		winners.erase(chord);
 	}
 
 	// The axis slot law (see the class comment): whole and end of one axis, under equal
