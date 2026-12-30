@@ -3,9 +3,12 @@
 #pragma once
 
 #include "core/input/kesh_action_list.h"
+#include "core/input/kesh_input_consumer.h"
+#include "core/input/kesh_ref_counted_consumer.h"
 #include "core/object/ref_counted.h"
 #include "core/string/string_name.h"
 #include "core/variant/array.h"
+#include "core/variant/callable.h"
 
 class KeshActionRegistry;
 class KeshInputBindings;
@@ -17,6 +20,9 @@ class KeshPlayer;
 // Boot calls register_verbs BEFORE the bindings store loads (its sections are
 // matched by list name), then one migration pass over the old "shortcuts"
 // entries, and seat()/retire() bracket the editor Player's life.
+// Area doors are the widget-side sibling: a widget seats its own answer at the
+// same POST_UI hook while its own context holds (R5: the collapsed family
+// verbs are answered by whichever area is reacting).
 namespace KeshEditorVerbs {
 
 // The host list's identity: its resource path is the bindings-store section
@@ -34,6 +40,22 @@ Ref<KeshActionList> get_host_list(); // null until a seed ran; the last list reg
 // both. Re-seating is refused: the editor has one Player and one chrome seat.
 void seat(const Ref<KeshPlayer> &p_player);
 void retire(); // ~EditorNode calls it while the Input singletons still exist
+
+// The widget's own answer seat at the POST_UI hook, for verbs whose body
+// belongs to a widget rather than the chrome host: the door's Callable is
+// called with the Action name the Resolution Table answered and returns
+// whether it ran a body. Doors coexist; an event nobody answers falls on.
+class KeshEditorAreaSeat : public RefCounted
+{
+public:
+	Ref<KeshRefCountedConsumer> consumer;    // dies second: the door falls silent only after the seat retires
+	Ref<KeshInputRegistration> registration; // dies first: the handle IS the seat's life
+};
+
+// Seats a door on the given bindings' POST_UI hook and returns its life:
+// dropping the returned seat retires the hook registration and drops the
+// Consumer with it (order-enforced).
+Ref<KeshEditorAreaSeat> seat_area_door(KeshInputBindings &p_bindings, const Callable &p_door);
 
 // One legacy entry is { name: String, shortcuts: Array[InputEvent] }, the
 // retired "shortcuts" section's row shape. Verbs the seed does not carry yet

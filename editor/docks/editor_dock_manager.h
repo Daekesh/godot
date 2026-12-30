@@ -162,6 +162,11 @@ public:
 	void force_focus_dock(EditorDock *p_dock); // Ignore can_switch_dock().
 	void make_dock_floating(EditorDock *p_dock);
 
+	// @KESH_CHANGE [DIVERGENCE] [Feature: editor chrome verbs] #EditorVerbs - BEGIN: dock toggles run live now; type identity finds the dock
+	EditorDock *kesh_find_dock_by_class(const StringName &p_class) const; // display names are localized, class names are not
+	void kesh_toggle_dock(EditorDock *p_dock);                            // the focus law ported from the never-dispatched DockShortcutHandler
+	// @KESH_CHANGE - END
+
 	void set_docks_visible(bool p_show);
 	bool are_docks_visible() const;
 

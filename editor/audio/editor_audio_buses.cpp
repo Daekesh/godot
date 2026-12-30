@@ -702,16 +702,42 @@ void EditorAudioBus::_effects_gui_input(Ref<InputEvent> p_event) {
 }
 
 void EditorAudioBus::_bus_popup_pressed(int p_option) {
-	if (p_option == 2) {
+	// @KESH_CHANGE [DIVERGENCE] [Feature: editor chrome verbs] #EditorVerbs - BEGIN: the press law speaks row identity through BusPopupItem, not bare numbers
+	if (p_option == BUS_POPUP_RESET_VOLUME) {
 		// Reset volume
 		emit_signal(SNAME("vol_reset_request"));
-	} else if (p_option == 1) {
+	} else if (p_option == BUS_POPUP_DELETE) {
 		emit_signal(SNAME("delete_request"));
-	} else if (p_option == 0) {
+	} else if (p_option == BUS_POPUP_DUPLICATE) {
 		//duplicate
 		emit_signal(SNAME("duplicate_request"), get_index());
 	}
+	// @KESH_CHANGE - END
 }
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: editor chrome verbs] #EditorVerbs - BEGIN: the open popup is the family verbs' context; retired chords hit the first visible card's popup instead
+void EditorAudioBus::_bus_popup_about_to_popup() {
+	bus_verb_seat = KeshEditorVerbs::seat_area_door(Input::get_singleton()->get_input_bindings(), callable_mp(this, &EditorAudioBus::kesh_run_area_verb));
+}
+
+void EditorAudioBus::_bus_popup_hidden() {
+	bus_verb_seat = Ref<KeshEditorVerbs::KeshEditorAreaSeat>(); // the handle IS the seat's life
+}
+
+bool EditorAudioBus::kesh_run_area_verb(const StringName &p_verb) {
+	if (p_verb == SNAME("editor/duplicate")) {
+		emit_signal(SNAME("duplicate_request"), get_index()); // the same signal the popup row sends
+	} else if (p_verb == SNAME("editor/delete_selection")) {
+		if (is_master) {
+			return false; // the popup keeps the master's row disabled: the chord follows the row
+		}
+		emit_signal(SNAME("delete_request"));
+	} else {
+		return false; // not this card's verb: the event belongs downstream
+	}
+	return true;
+}
+// @KESH_CHANGE - END
 
 Variant EditorAudioBus::get_drag_data(const Point2 &p_point) {
 	if (get_index() == 0) {
@@ -1172,18 +1198,32 @@ EditorAudioBus::EditorAudioBus(EditorAudioBuses *p_buses, bool p_is_master) {
 	}
 
 	bus_options = memnew(MenuButton);
-	bus_options->set_shortcut_context(this);
+	// CODE REMOVED: bus_options->set_shortcut_context(this) - list membership replaced the context law (Q7); these chords answer at the area door below while the popup shows
 	bus_options->set_h_size_flags(SIZE_SHRINK_END);
 	bus_options->set_anchor(SIDE_RIGHT, 0.0);
 	bus_options->set_tooltip_text(TTR("Bus Options"));
 	hbc->add_child(bus_options);
 
 	bus_popup = bus_options->get_popup();
-	bus_popup->add_shortcut(ED_SHORTCUT("audio_bus_editor/duplicate_selected_bus", TTRC("Duplicate Bus"), KeyModifierMask::CMD_OR_CTRL | Key::D));
-	bus_popup->add_shortcut(ED_SHORTCUT("audio_bus_editor/delete_selected_bus", TTRC("Delete Bus"), Key::KEY_DELETE));
-	bus_popup->set_item_disabled(1, is_master);
+	// @KESH_CHANGE [DIVERGENCE] [Feature: editor chrome verbs] #EditorVerbs - BEGIN: plain rows, and the chord text is an R7 display derived from the live store rows
+	const String duplicate_chord = KeshEditorVerbs::chord_label(Input::get_singleton()->get_input_bindings(), "editor/duplicate");
+	const String delete_chord = KeshEditorVerbs::chord_label(Input::get_singleton()->get_input_bindings(), "editor/delete_selection");
+	bus_popup->add_item(TTRC("Duplicate Bus"));
+	if (!duplicate_chord.is_empty()) {
+		bus_popup->set_item_text(BUS_POPUP_DUPLICATE, bus_popup->get_item_text(BUS_POPUP_DUPLICATE) + "  (" + duplicate_chord + ")");
+	}
+	bus_popup->add_item(TTRC("Delete Bus"));
+	if (!delete_chord.is_empty()) {
+		bus_popup->set_item_text(BUS_POPUP_DELETE, bus_popup->get_item_text(BUS_POPUP_DELETE) + "  (" + delete_chord + ")");
+	}
+	bus_popup->set_item_disabled(BUS_POPUP_DELETE, is_master); // the master's Delete row stays disabled, chord or click
+	// @KESH_CHANGE - END
 	bus_popup->add_item(TTR("Reset Volume"));
 	bus_popup->connect("index_pressed", callable_mp(this, &EditorAudioBus::_bus_popup_pressed));
+	// @KESH_CHANGE [DIVERGENCE] [Feature: editor chrome verbs] #EditorVerbs - BEGIN: while this card's options popup shows, the card is the family verbs' context
+	bus_popup->connect("about_to_popup", callable_mp(this, &EditorAudioBus::_bus_popup_about_to_popup));
+	bus_popup->connect("popup_hide", callable_mp(this, &EditorAudioBus::_bus_popup_hidden));
+	// @KESH_CHANGE - END
 
 	delete_effect_popup = memnew(PopupMenu);
 	delete_effect_popup->add_item(TTR("Delete Effect"));
@@ -1549,7 +1589,7 @@ void EditorAudioBuses::_bind_methods() {
 EditorAudioBuses::EditorAudioBuses() {
 	set_name(TTRC("Audio"));
 	set_icon_name("AudioStreamPlayer");
-	set_dock_shortcut(ED_SHORTCUT_AND_COMMAND("bottom_panels/toggle_audio_bottom_panel", TTRC("Toggle Audio Dock"), KeyModifierMask::ALT | Key::A));
+	// CODE REMOVED: set_dock_shortcut(ED_SHORTCUT_AND_COMMAND for bottom_panels/toggle_audio_bottom_panel) - the verb is seeded on the host list under the same census name; chrome runner carries the body
 	set_default_slot(EditorDock::DOCK_SLOT_BOTTOM);
 	set_available_layouts(EditorDock::DOCK_LAYOUT_ALL);
 	set_custom_minimum_size(Vector2(150, 150) * EDSCALE);

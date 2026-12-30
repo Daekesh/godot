@@ -12,6 +12,7 @@
 #include "core/input/kesh_input_consumer.h"
 #include "core/input/kesh_keys.h"
 #include "core/input/kesh_ref_counted_consumer.h"
+#include "core/object/kesh_weak_ptr.h"
 #include "core/os/keyboard.h"
 #include "core/os/os.h"
 #include "editor/editor_node.h"
@@ -38,9 +39,40 @@ const ChromeVerb kChromeVerbs[] = {
 	{ "editor/editor_help", Key::F1, static_cast<KeyModifierMask>(0) },
 	{ "editor/toggle_last_opened_bottom_panel", Key::NONE, static_cast<KeyModifierMask>(0) },
 	{ "editor/toggle_selected_nodes_visibility", Key::H, static_cast<KeyModifierMask>(0) },
+	// The collapsed command families (R5): one verb per family on the generic
+	// page, answered by whichever area is reacting to it.
+	{ "editor/duplicate", Key::D, KeyModifierMask::CMD_OR_CTRL },
+	{ "editor/delete_selection", Key::KEY_DELETE, static_cast<KeyModifierMask>(0) },
+	// Dock toggles are host-page codes: the census name rides verbatim.
+	{ "bottom_panels/toggle_audio_bottom_panel", Key::A, KeyModifierMask::ALT },
 };
 
 constexpr int kChromeVerbCount = (int)(sizeof(kChromeVerbs) / sizeof(kChromeVerbs[0]));
+
+// Retired names the family collapse folded into a different verb (R5): the
+// old row carries its chord to the collapsed verb under a new name.
+struct LegacyAlias
+{
+	const char *legacy_name;
+	const char *verb_name;
+};
+
+const LegacyAlias kLegacyAliases[] = {
+	{ "audio_bus_editor/duplicate_selected_bus", "editor/duplicate" },
+	{ "audio_bus_editor/delete_selected_bus", "editor/delete_selection" },
+};
+
+constexpr int kLegacyAliasCount = (int)(sizeof(kLegacyAliases) / sizeof(kLegacyAliases[0]));
+
+const char *alias_verb_for(const StringName &p_legacy_name)
+{
+	for (const LegacyAlias &alias : kLegacyAliases) {
+		if (p_legacy_name == StringName(alias.legacy_name)) {
+			return alias.verb_name;
+		}
+	}
+	return nullptr;
+}
 
 // KeyModifierMask is enum-classed in this fork: bit tests ride plain unsigned arithmetic.
 constexpr bool mask_has(KeyModifierMask p_mask, KeyModifierMask p_bit)
@@ -63,9 +95,31 @@ public:
 	}
 };
 
+// The area door's adapter (interface law: widgets reach Consumers through
+// adapters, never a second vtable base). Fresh presses answer once -
+// retirements and echo repeats never rerun a command.
+class KeshAreaDoorConsumer : public KeshRefCountedConsumer
+{
+public:
+	Callable door;
+
+	virtual bool consume_action(const Ref<KeshActionEvent> &p_action_event, const Ref<KeshActionContext> &p_context) override {
+		if (p_action_event.is_null() || !p_action_event->is_pressed() || p_action_event->is_repeat()) {
+			return false;
+		}
+		if (!door.is_valid()) {
+			return false; // a dead target reads as no door: the event belongs downstream
+		}
+		return door.call(p_action_event->get_action_name()).booleanize();
+	}
+};
+
 // The chrome seats, alive between seat() and retire(); ~EditorNode retires
-// them before the Input singletons die.
-Ref<KeshActionList> host_list;
+// them before the Input singletons die. The host list is NAMED weakly, never
+// held: the bindings object owns the list's life, and a static Ref outliving
+// the teardown crashes the process exit (a freed Resource in the static's
+// destructor - the shutdown AV this earned).
+KeshWeakPtr<KeshActionList> host_list;
 Ref<KeshActionScope> host_scope;
 Ref<KeshEditorChromeConsumer> chrome_consumer;
 Ref<KeshInputRegistration> chrome_seat;
@@ -130,13 +184,13 @@ void register_verbs(KeshActionRegistry &p_registry, KeshInputBindings &p_binding
 {
 	const Ref<KeshActionList> on_file = p_bindings.find_list_by_name(StringName(LIST_PATH));
 	if (on_file.is_valid()) {
-		host_list = on_file; // the store's home already carries this identity
+		host_list = KeshWeakPtr<KeshActionList>::for_object(on_file.ptr()); // the store's home already carries this identity
 		return;
 	}
 
 	Ref<KeshActionList> list;
 	list.instantiate();
-	host_list = Ref<KeshActionList>(); // drop any dead boot's seat before claiming the identity: a live list under this path elsewhere is a real conflict, and the set_path refusal says so
+	host_list = KeshWeakPtr<KeshActionList>(); // drop any dead boot's seat before claiming the identity: a live list under this path elsewhere is a real conflict, and the set_path refusal says so
 	list->set_path(LIST_PATH); // the identity BEFORE registering: it names the store section
 	list->set_display_name("Editor");
 
@@ -158,13 +212,14 @@ void register_verbs(KeshActionRegistry &p_registry, KeshInputBindings &p_binding
 
 	String error;
 	ERR_FAIL_COND_MSG(!p_bindings.register_list(list, error), vformat("The editor chrome verb list failed to register: %s", error));
-	host_list = list;
+	host_list = KeshWeakPtr<KeshActionList>::for_object(list.ptr());
 	print_line(vformat("Kesh: %d editor chrome verbs seeded on list '%s'", kChromeVerbCount, String(LIST_PATH)));
 }
 
 Ref<KeshActionList> get_host_list()
 {
-	return host_list;
+	KeshActionList *list = host_list; // operator T*: the fetch-compare's typed view, null once the owning bindings died
+	return Ref<KeshActionList>(list);
 }
 
 void seat(const Ref<KeshPlayer> &p_player)
@@ -173,11 +228,12 @@ void seat(const Ref<KeshPlayer> &p_player)
 	if (chrome_seat.is_valid()) {
 		return; // the editor has one Player and one chrome seat
 	}
-	if (host_list.is_null()) {
+	const Ref<KeshActionList> list = get_host_list();
+	if (list.is_null()) {
 		print_line("Kesh: no chrome verbs are seeded, so nothing rides the editor Player");
 		return; // no seed, no verbs: by law the Player hears no chrome
 	}
-	host_scope = KeshActionScope::open(p_player, host_list, 0);
+	host_scope = KeshActionScope::open(p_player, list, 0);
 	ERR_FAIL_NULL_MSG(host_scope, "Kesh: the chrome verb list could not open on the editor Player.");
 	chrome_consumer = Ref<KeshEditorChromeConsumer>(memnew(KeshEditorChromeConsumer));
 	chrome_seat = Input::get_singleton()->get_input_bindings().add_post_ui_hook(chrome_consumer.ptr(), 0);
@@ -190,6 +246,21 @@ void retire()
 	chrome_seat = Ref<KeshInputRegistration>(); // the handle IS the seat: dropping retires it
 	chrome_consumer = Ref<KeshEditorChromeConsumer>();
 	host_scope = Ref<KeshActionScope>();        // closes: the pop drains or dies with the Player
+}
+
+Ref<KeshEditorAreaSeat> seat_area_door(KeshInputBindings &p_bindings, const Callable &p_door)
+{
+	ERR_FAIL_COND_V_MSG(!p_door.is_valid(), Ref<KeshEditorAreaSeat>(), "Kesh: the area door arrived without a Callable.");
+	Ref<KeshAreaDoorConsumer> consumer;
+	consumer.instantiate();
+	consumer->door = p_door;
+
+	Ref<KeshEditorAreaSeat> area_seat;
+	area_seat.instantiate();
+	area_seat->consumer = consumer; // the seat holds the Consumer's life: a dropped consumer would only make the weak handle read silent
+	area_seat->registration = p_bindings.add_post_ui_hook(consumer.ptr(), 0);
+	ERR_FAIL_NULL_V_MSG(area_seat->registration, Ref<KeshEditorAreaSeat>(), "Kesh: the area door could not take its POST_UI seat.");
+	return area_seat;
 }
 
 int migrate_legacy_shortcuts(KeshInputBindings &p_bindings, const Array &p_legacy_entries)
@@ -206,7 +277,11 @@ int migrate_legacy_shortcuts(KeshInputBindings &p_bindings, const Array &p_legac
 			continue;
 		}
 		const Dictionary entry = entry_variant;
-		const StringName action = entry.get("name", StringName());
+		const StringName legacy_name = entry.get("name", StringName());
+		// The family collapse renamed some verbs (R5): an aliased row's chord
+		// travels to the collapsed verb that carries the family.
+		const char *alias = alias_verb_for(legacy_name);
+		const StringName action = alias != nullptr ? StringName(alias) : legacy_name;
 		if (!list->has_action(action)) {
 			continue; // the verb joins a later wave: its old row stays put
 		}
@@ -274,7 +349,7 @@ void migrate_from_settings()
 {
 	EditorSettings *settings = EditorSettings::get_singleton();
 	ERR_FAIL_NULL(settings);
-	if (host_list.is_null()) {
+	if (get_host_list().is_null()) {
 		return; // Project Manager boot: no seed ran and nothing can receive a migration
 	}
 
@@ -287,8 +362,8 @@ void migrate_from_settings()
 		print_line(vformat("Kesh: %d legacy shortcut entries migrated into the bindings store", migrated));
 	}
 	if (migrated < legacy.size()) {
-		print_line(vformat("Kesh: %d shortcut entries stay in the retired settings until their verbs land (chrome verbs carry %d of them)",
-				legacy.size() - migrated, kChromeVerbCount)); // the section dies when the census port is complete (P4)
+		print_line(vformat("Kesh: %d shortcut entries stay in the retired settings until their verbs land (seeded verbs and aliases carry %d names)",
+				legacy.size() - migrated, kChromeVerbCount + kLegacyAliasCount)); // the section dies when the census port is complete (P4)
 	}
 }
 

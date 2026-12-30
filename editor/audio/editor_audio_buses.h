@@ -31,6 +31,9 @@
 #pragma once
 
 #include "editor/docks/editor_dock.h"
+// @KESH_CHANGE [DIVERGENCE] [Feature: editor chrome verbs] #EditorVerbs - BEGIN: the bus options verbs ride the area door
+#include "editor/kesh_editor_verbs.h"
+// @KESH_CHANGE - END
 #include "editor/plugins/editor_plugin.h"
 #include "scene/gui/button.h"
 #include "scene/gui/control.h"
@@ -105,6 +108,18 @@ class EditorAudioBus : public PanelContainer {
 	PopupMenu *bus_popup = nullptr;
 	PopupMenu *delete_effect_popup = nullptr;
 
+	// @KESH_CHANGE [DIVERGENCE] [Feature: editor chrome verbs] #EditorVerbs - BEGIN: bus options popup row identity, named once for the builder, the disabled law and the press law
+	enum BusPopupItem {
+		BUS_POPUP_DUPLICATE,
+		BUS_POPUP_DELETE,
+		BUS_POPUP_RESET_VOLUME,
+	};
+	// @KESH_CHANGE - END
+
+	// @KESH_CHANGE [DIVERGENCE] [Feature: editor chrome verbs] #EditorVerbs - BEGIN: the open options popup is this card's verb context
+	Ref<KeshEditorVerbs::KeshEditorAreaSeat> bus_verb_seat; // the handle IS the seat's life: seated on popup open, retired on close
+	// @KESH_CHANGE - END
+
 	Panel *audio_value_preview_box = nullptr;
 	Label *audio_value_preview_label = nullptr;
 	Timer *preview_timer = nullptr;
@@ -122,6 +137,12 @@ class EditorAudioBus : public PanelContainer {
 	virtual void gui_input(const Ref<InputEvent> &p_event) override;
 	void _effects_gui_input(Ref<InputEvent> p_event);
 	void _bus_popup_pressed(int p_option);
+
+	// @KESH_CHANGE [DIVERGENCE] [Feature: editor chrome verbs] #EditorVerbs - BEGIN: the popup-open area door for the collapsed family verbs
+	void _bus_popup_about_to_popup();
+	void _bus_popup_hidden();
+	bool kesh_run_area_verb(const StringName &p_verb);
+	// @KESH_CHANGE - END
 
 	void _name_changed(const String &p_new_name);
 	void _name_focus_exit() { _name_changed(track_name->get_text()); }

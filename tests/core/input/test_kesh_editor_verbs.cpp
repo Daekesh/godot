@@ -14,6 +14,7 @@ TEST_FORCE_LINK(test_kesh_editor_verbs)
 #include "core/input/kesh_action_registry.h"
 #include "core/input/kesh_input_bindings.h"
 #include "core/input/kesh_ref_counted_consumer.h"
+#include "core/object/callable_mp.h"
 #include "core/object/ref_counted.h"
 #include "core/os/keyboard.h"
 #include "core/user/kesh_user.h"
@@ -76,6 +77,20 @@ public:
 	}
 };
 
+// Answers like a widget's area door: its Callable runs through the door's
+// adapter Consumer and records the verb names it is handed.
+class AreaProbe : public RefCounted {
+public:
+	Vector<StringName> seen_verbs;
+	int ran = 0;
+
+	bool run(const StringName &p_verb) {
+		seen_verbs.push_back(p_verb);
+		ran++;
+		return true;
+	}
+};
+
 static Ref<InputEventKey> legacy_key(Key p_key, KeyModifierMask p_modifiers) {
 	Ref<InputEventKey> ev;
 	ev.instantiate();
@@ -116,7 +131,7 @@ TEST_CASE("[Kesh][EditorVerbs] the seed registers every chrome verb on one named
 	const Ref<KeshActionList> list = bindings.find_list_by_name(StringName(KeshEditorVerbs::LIST_PATH));
 	REQUIRE(list.is_valid());
 	CHECK(list->get_display_name() == "Editor"); // R3: the list carries its page title
-	CHECK(list->get_action_names().size() == 8);
+	CHECK(list->get_action_names().size() == 11);
 
 	static const char *const verbs[] = {
 		"project/save",
@@ -127,6 +142,9 @@ TEST_CASE("[Kesh][EditorVerbs] the seed registers every chrome verb on one named
 		"editor/editor_help",
 		"editor/toggle_last_opened_bottom_panel",
 		"editor/toggle_selected_nodes_visibility",
+		"editor/duplicate",
+		"editor/delete_selection",
+		"bottom_panels/toggle_audio_bottom_panel",
 	};
 	for (const char *verb : verbs) {
 		CHECK(registry.find_action(verb).is_valid());
@@ -145,10 +163,26 @@ TEST_CASE("[Kesh][EditorVerbs] the seed registers every chrome verb on one named
 	// A menu-only verb carries no default row: it waits for a user binding.
 	CHECK(bindings.get_bindings(list, "editor/toggle_last_opened_bottom_panel", 0).is_empty());
 
+	// The collapsed families carry one shared default each (R5), the dock
+	// toggle its census chord.
+	const Vector<KeshBindingConfig> duplicate_rows = bindings.get_bindings(list, "editor/duplicate", 0);
+	CHECK(duplicate_rows.size() == 1);
+	if (duplicate_rows.size() == 1) {
+		CHECK(duplicate_rows[0].get_source().code == static_cast<int64_t>(Key::D));
+		CHECK(carries_modifier(duplicate_rows[0], Key::CTRL));
+	}
+	const Vector<KeshBindingConfig> delete_rows = bindings.get_bindings(list, "editor/delete_selection", 0);
+	CHECK(delete_rows.size() == 1);
+	if (delete_rows.size() == 1) {
+		CHECK(delete_rows[0].get_source().code == static_cast<int64_t>(Key::KEY_DELETE));
+		CHECK(delete_rows[0].get_required_modifiers().is_empty()); // the bare Delete chord of the retired family
+	}
+	CHECK(KeshEditorVerbs::chord_label(bindings, "bottom_panels/toggle_audio_bottom_panel") == "Alt+A");
+
 	// Idempotent per bindings object: the second call returns the list on file.
 	KeshEditorVerbs::register_verbs(registry, bindings);
 	CHECK(bindings.find_list_by_name(StringName(KeshEditorVerbs::LIST_PATH)) == list);
-	CHECK(list->get_action_names().size() == 8);
+	CHECK(list->get_action_names().size() == 11);
 }
 
 TEST_CASE("[Kesh][EditorVerbs] legacy shortcuts migrate into the store; unseeded verbs stay put") {
@@ -179,9 +213,16 @@ TEST_CASE("[Kesh][EditorVerbs] legacy shortcuts migrate into the store; unseeded
 		cleared["name"] = "editor/command_palette"; // an empty row migrates nothing: the defaults stand
 		cleared["shortcuts"] = Array();
 		legacy.push_back(cleared);
+
+		Dictionary aliased;
+		aliased["name"] = "audio_bus_editor/duplicate_selected_bus"; // the family collapse renamed it (R5): the chord travels to editor/duplicate
+		Array aliased_events;
+		aliased_events.push_back(legacy_key(Key::D, KeyModifierMask::CTRL | KeyModifierMask::SHIFT));
+		aliased["shortcuts"] = aliased_events;
+		legacy.push_back(aliased);
 	}
 
-	CHECK(KeshEditorVerbs::migrate_legacy_shortcuts(bindings, legacy) == 1);
+	CHECK(KeshEditorVerbs::migrate_legacy_shortcuts(bindings, legacy) == 2);
 
 	const Vector<KeshBindingConfig> rows = bindings.get_bindings(list, "project/save", 0);
 	CHECK(rows.size() == 1); // the migrated set replaced the defaults, as it replaced them in the retired system
@@ -191,6 +232,15 @@ TEST_CASE("[Kesh][EditorVerbs] legacy shortcuts migrate into the store; unseeded
 		CHECK(carries_modifier(rows[0], Key::ALT));
 	}
 
+	// The aliased row landed on the collapsed family verb, replacing its default.
+	const Vector<KeshBindingConfig> moved_family_rows = bindings.get_bindings(list, "editor/duplicate", 0);
+	CHECK(moved_family_rows.size() == 1);
+	if (moved_family_rows.size() == 1) {
+		CHECK(moved_family_rows[0].get_source().code == static_cast<int64_t>(Key::D));
+		CHECK(carries_modifier(moved_family_rows[0], Key::SHIFT));
+	}
+	CHECK(KeshEditorVerbs::chord_label(bindings, "editor/duplicate") == "Ctrl+Shift+D");
+
 	// R7 display: the chord text derives from the live rows, post-migration honest.
 	CHECK(KeshEditorVerbs::chord_label(bindings, "project/save") == "Ctrl+Alt+S");
 	CHECK(KeshEditorVerbs::chord_label(bindings, "editor/command_palette") == "Ctrl+Shift+P");
@@ -199,8 +249,9 @@ TEST_CASE("[Kesh][EditorVerbs] legacy shortcuts migrate into the store; unseeded
 	// Re-migration law (the P4-closed tail): the retired section lives until P4 and
 	// re-migrates every boot - the entry recounts, but the replace is idempotent
 	// and the store never grows duplicate rows.
-	CHECK(KeshEditorVerbs::migrate_legacy_shortcuts(bindings, legacy) == 1);
+	CHECK(KeshEditorVerbs::migrate_legacy_shortcuts(bindings, legacy) == 2);
 	CHECK(bindings.get_bindings(list, "project/save", 0).size() == 1);
+	CHECK(bindings.get_bindings(list, "editor/duplicate", 0).size() == 1);
 
 	// The mutators saved through the default path: hand the store back untouched.
 	bindings.restore_list_defaults(list);
@@ -262,6 +313,79 @@ TEST_CASE("[Kesh][SceneTree][EditorVerbs] a chrome verb resolves on the seated P
 
 	hook = Ref<KeshInputRegistration>(); // the chrome seat dies with the handle
 	scope = Ref<KeshActionScope>();      // and the scope closes with its holder
+}
+
+TEST_CASE("[Kesh][SceneTree][EditorVerbs] an area door answers its verb while seated and falls silent when retired") {
+	Seat seat;
+	seat.build();
+	KeshEditorVerbs::register_verbs(seat.registry, seat.bindings);
+	const Ref<KeshActionList> list = seat.bindings.find_list_by_name(StringName(KeshEditorVerbs::LIST_PATH));
+	REQUIRE(list.is_valid());
+
+	Ref<KeshActionScope> scope = KeshActionScope::open(seat.player, list, 0);
+	REQUIRE(scope.is_valid());
+	seat.game->drain_pending_player_mutations();
+
+	// The widget seats its own door on the game's bindings: the Callable runs through the door Consumer.
+	Ref<AreaProbe> probe;
+	probe.instantiate();
+	Ref<KeshEditorVerbs::KeshEditorAreaSeat> door = KeshEditorVerbs::seat_area_door(seat.bindings, callable_mp(probe.ptr(), &AreaProbe::run));
+	REQUIRE(door.is_valid());
+
+	Window *root = SceneTree::get_singleton()->get_root();
+
+	// Spend the Fresh Press wait for the family chord (Ctrl+D -> editor/duplicate).
+	Ref<InputEventKey> warm_release;
+	warm_release.instantiate();
+	warm_release->set_keycode(Key::D);
+	warm_release->set_ctrl_pressed(true);
+	warm_release->set_pressed(false);
+	warm_release->set_device(InputEvent::DEVICE_ID_KEYBOARD_AND_MOUSE);
+	Input::get_singleton()->dispatch_routing_pass(warm_release, root);
+	CHECK(probe->ran == 0);
+
+	Ref<InputEventKey> dup_press;
+	dup_press.instantiate();
+	dup_press->set_keycode(Key::D);
+	dup_press->set_ctrl_pressed(true);
+	dup_press->set_pressed(true);
+	dup_press->set_device(InputEvent::DEVICE_ID_KEYBOARD_AND_MOUSE);
+	CHECK(Input::get_singleton()->dispatch_routing_pass(dup_press, root));
+	CHECK(probe->ran == 1);
+	CHECK(probe->seen_verbs.size() == 1);
+	if (probe->seen_verbs.size() == 1) {
+		CHECK(probe->seen_verbs[0] == "editor/duplicate"); // the door is handed the collapsed family verb, not the chord
+	}
+
+	// Retirement is the handle's drop: the door dies, and the next press finds no body.
+	door = Ref<KeshEditorVerbs::KeshEditorAreaSeat>();
+	Ref<InputEventKey> dup_release;
+	dup_release.instantiate();
+	dup_release->set_keycode(Key::D);
+	dup_release->set_ctrl_pressed(true);
+	dup_release->set_pressed(false);
+	dup_release->set_device(InputEvent::DEVICE_ID_KEYBOARD_AND_MOUSE);
+	Input::get_singleton()->dispatch_routing_pass(dup_release, root);
+
+	Ref<InputEventKey> dup_press_2; // a fresh event object, and the wait is already spent
+	dup_press_2.instantiate();
+	dup_press_2->set_keycode(Key::D);
+	dup_press_2->set_ctrl_pressed(true);
+	dup_press_2->set_pressed(true);
+	dup_press_2->set_device(InputEvent::DEVICE_ID_KEYBOARD_AND_MOUSE);
+	Input::get_singleton()->dispatch_routing_pass(dup_press_2, root);
+	CHECK(probe->ran == 1); // the retired door answers nothing: the event fell on
+
+	// The case ends on a release: a chord left pressed into the bindings teardown crashes the run.
+	Ref<InputEventKey> dup_release_2;
+	dup_release_2.instantiate();
+	dup_release_2->set_keycode(Key::D);
+	dup_release_2->set_ctrl_pressed(true);
+	dup_release_2->set_pressed(false);
+	dup_release_2->set_device(InputEvent::DEVICE_ID_KEYBOARD_AND_MOUSE);
+	Input::get_singleton()->dispatch_routing_pass(dup_release_2, root);
+
+	scope = Ref<KeshActionScope>();
 }
 
 } // namespace TestKeshEditorVerbs

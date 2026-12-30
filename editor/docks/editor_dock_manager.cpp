@@ -31,6 +31,9 @@
 #include "editor_dock_manager.h"
 
 #include "core/object/callable_mp.h"
+// @KESH_CHANGE [DIVERGENCE] [Feature: editor chrome verbs] #EditorVerbs - BEGIN: ClassDB lookup for the dock-toggle verbs
+#include "core/object/class_db.h"
+// @KESH_CHANGE - END
 #include "editor/docks/dock_tab_container.h"
 #include "editor/docks/editor_dock.h"
 #include "editor/editor_main_screen.h"
@@ -1071,6 +1074,31 @@ void DockShortcutHandler::shortcut_input(const Ref<InputEvent> &p_event) {
 		}
 	}
 }
+
+// @KESH_CHANGE [DIVERGENCE] [Feature: editor chrome verbs] #EditorVerbs - BEGIN: the live dock-toggle door: the never-dispatched DockShortcutHandler body runs when a chrome verb names the dock
+EditorDock *EditorDockManager::kesh_find_dock_by_class(const StringName &p_class) const {
+	for (EditorDock *dock : all_docks) {
+		if (ClassDB::is_parent_class(dock->get_class(), p_class)) {
+			return dock;
+		}
+	}
+	return nullptr;
+}
+
+void EditorDockManager::kesh_toggle_dock(EditorDock *p_dock) {
+	ERR_FAIL_NULL(p_dock);
+	ERR_FAIL_COND(!all_docks.has(p_dock));
+
+	const bool was_visible = p_dock->is_visible();
+	if (!p_dock->transient || p_dock->is_open) {
+		force_focus_dock(p_dock);
+	}
+	DockTabContainer *dock_container = p_dock->get_parent_container();
+	if (dock_container) {
+		dock_container->dock_focused(p_dock, was_visible);
+	}
+}
+// @KESH_CHANGE - END
 
 void DockSlotGrid::_update_rect_cache() {
 	for (int i = 0; i < EditorDock::DOCK_SLOT_MAX; i++) {

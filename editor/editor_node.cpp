@@ -493,6 +493,12 @@ bool EditorNode::kesh_run_chrome_verb(const StringName &p_action) {
 		_open_command_palette();
 	} else if (p_action == SNAME("editor/toggle_last_opened_bottom_panel")) {
 		bottom_panel->toggle_last_opened_bottom_panel();
+	} else if (p_action == SNAME("bottom_panels/toggle_audio_bottom_panel")) {
+		EditorDockManager *dock_manager = EditorDockManager::get_singleton();
+		EditorDock *audio_dock = dock_manager != nullptr ? dock_manager->kesh_find_dock_by_class("EditorAudioBuses") : nullptr;
+		if (audio_dock != nullptr) {
+			dock_manager->kesh_toggle_dock(audio_dock);
+		}
 	} else if (p_action == SNAME("editor/toggle_selected_nodes_visibility")) {
 		EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
 		undo_redo->create_action(TTR("Toggle Selected Node(s) Visibility"));
