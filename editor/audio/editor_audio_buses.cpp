@@ -51,6 +51,9 @@
 #include "scene/gui/separator.h"
 #include "scene/main/scene_tree.h"
 #include "scene/main/timer.h"
+// @KESH_CHANGE [DIVERGENCE] [Feature: editor chrome verbs] #EditorVerbs - BEGIN: the area door reads the viewport's focus owner
+#include "scene/main/viewport.h"
+// @KESH_CHANGE - END
 #include "scene/resources/font.h"
 #include "scene/resources/gradient_texture.h"
 #include "scene/resources/style_box_flat.h"
@@ -715,25 +718,30 @@ void EditorAudioBus::_bus_popup_pressed(int p_option) {
 	// @KESH_CHANGE - END
 }
 
-// @KESH_CHANGE [DIVERGENCE] [Feature: editor chrome verbs] #EditorVerbs - BEGIN: the open popup is the family verbs' context; retired chords hit the first visible card's popup instead
-void EditorAudioBus::_bus_popup_about_to_popup() {
-	bus_verb_seat = KeshEditorVerbs::seat_area_door(Input::get_singleton()->get_input_bindings(), callable_mp(this, &EditorAudioBus::kesh_run_area_verb));
-}
-
-void EditorAudioBus::_bus_popup_hidden() {
-	bus_verb_seat = Ref<KeshEditorVerbs::KeshEditorAreaSeat>(); // the handle IS the seat's life
-}
-
+// @KESH_CHANGE [DIVERGENCE] [Feature: editor chrome verbs] #EditorVerbs - BEGIN: the focused bus is the family verbs' context; an open menu owns its entries' lane (owner ruling)
 bool EditorAudioBus::kesh_run_area_verb(const StringName &p_verb) {
-	if (p_verb == SNAME("editor/duplicate")) {
+	const bool is_duplicate = p_verb == SNAME("editor/duplicate");
+	if (!is_duplicate && p_verb != SNAME("editor/delete_selection")) {
+		return false; // not this family: the event belongs downstream
+	}
+	if (bus_popup->is_visible()) {
+		return false; // with the menu open its own hotkeys answer: the chord waits for the closed menu
+	}
+	// The selected bus owns the GUI focus: this card itself (FOCUS_CLICK) or any control inside it.
+	Control *focus = get_viewport() != nullptr ? get_viewport()->gui_get_focus_owner() : nullptr;
+	bool owns_focus = false;
+	for (Control *c = focus; c != nullptr && !owns_focus; c = Object::cast_to<Control>(c->get_parent())) {
+		owns_focus = (c == this);
+	}
+	if (!owns_focus) {
+		return false; // no focus inside: this card is not the selected bus
+	}
+	if (is_duplicate) {
 		emit_signal(SNAME("duplicate_request"), get_index()); // the same signal the popup row sends
-	} else if (p_verb == SNAME("editor/delete_selection")) {
-		if (is_master) {
-			return false; // the popup keeps the master's row disabled: the chord follows the row
-		}
-		emit_signal(SNAME("delete_request"));
+	} else if (is_master) {
+		return false; // the popup keeps the master's row disabled: the chord follows the row
 	} else {
-		return false; // not this card's verb: the event belongs downstream
+		emit_signal(SNAME("delete_request"));
 	}
 	return true;
 }
@@ -1198,7 +1206,7 @@ EditorAudioBus::EditorAudioBus(EditorAudioBuses *p_buses, bool p_is_master) {
 	}
 
 	bus_options = memnew(MenuButton);
-	// CODE REMOVED: bus_options->set_shortcut_context(this) - list membership replaced the context law (Q7); these chords answer at the area door below while the popup shows
+	// CODE REMOVED: bus_options->set_shortcut_context(this) - list membership replaced the context law (Q7); these chords answer at the area door while this bus holds the focus
 	bus_options->set_h_size_flags(SIZE_SHRINK_END);
 	bus_options->set_anchor(SIDE_RIGHT, 0.0);
 	bus_options->set_tooltip_text(TTR("Bus Options"));
@@ -1220,9 +1228,9 @@ EditorAudioBus::EditorAudioBus(EditorAudioBuses *p_buses, bool p_is_master) {
 	// @KESH_CHANGE - END
 	bus_popup->add_item(TTR("Reset Volume"));
 	bus_popup->connect("index_pressed", callable_mp(this, &EditorAudioBus::_bus_popup_pressed));
-	// @KESH_CHANGE [DIVERGENCE] [Feature: editor chrome verbs] #EditorVerbs - BEGIN: while this card's options popup shows, the card is the family verbs' context
-	bus_popup->connect("about_to_popup", callable_mp(this, &EditorAudioBus::_bus_popup_about_to_popup));
-	bus_popup->connect("popup_hide", callable_mp(this, &EditorAudioBus::_bus_popup_hidden));
+	// @KESH_CHANGE [DIVERGENCE] [Feature: editor chrome verbs] #EditorVerbs - BEGIN: the card's life seats the family verbs; clicking the card body selects the bus
+	set_focus_mode(FOCUS_CLICK); // excluded from the Tab cycle; a click on the card body selects the bus for the chord law
+	bus_verb_seat = KeshEditorVerbs::seat_area_door(Input::get_singleton()->get_input_bindings(), callable_mp(this, &EditorAudioBus::kesh_run_area_verb));
 	// @KESH_CHANGE - END
 
 	delete_effect_popup = memnew(PopupMenu);

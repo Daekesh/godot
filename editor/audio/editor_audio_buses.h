@@ -116,8 +116,8 @@ class EditorAudioBus : public PanelContainer {
 	};
 	// @KESH_CHANGE - END
 
-	// @KESH_CHANGE [DIVERGENCE] [Feature: editor chrome verbs] #EditorVerbs - BEGIN: the open options popup is this card's verb context
-	Ref<KeshEditorVerbs::KeshEditorAreaSeat> bus_verb_seat; // the handle IS the seat's life: seated on popup open, retired on close
+	// @KESH_CHANGE [DIVERGENCE] [Feature: editor chrome verbs] #EditorVerbs - BEGIN: the card's own life is its verb context; the focused bus is the selected bus (owner ruling)
+	Ref<KeshEditorVerbs::KeshEditorAreaSeat> bus_verb_seat; // the handle IS the seat's life: seated when the card is built, retired with the card
 	// @KESH_CHANGE - END
 
 	Panel *audio_value_preview_box = nullptr;
@@ -138,9 +138,7 @@ class EditorAudioBus : public PanelContainer {
 	void _effects_gui_input(Ref<InputEvent> p_event);
 	void _bus_popup_pressed(int p_option);
 
-	// @KESH_CHANGE [DIVERGENCE] [Feature: editor chrome verbs] #EditorVerbs - BEGIN: the popup-open area door for the collapsed family verbs
-	void _bus_popup_about_to_popup();
-	void _bus_popup_hidden();
+	// @KESH_CHANGE [DIVERGENCE] [Feature: editor chrome verbs] #EditorVerbs - BEGIN: the area door for the collapsed family verbs, answered by the bus that owns the focus
 	bool kesh_run_area_verb(const StringName &p_verb);
 	// @KESH_CHANGE - END
 
