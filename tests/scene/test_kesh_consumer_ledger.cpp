@@ -120,7 +120,7 @@ public:
 
 	Object *get_object() override { return this; } // inherited law, answered again to prove the override chain reaches Control subclasses
 
-	bool consume_action(const Ref<KeshActionEvent> &p_action_event, const Ref<KeshActionContext> &p_context) override {
+	bool consume_action_internal(const Ref<KeshActionEvent> &p_action_event, const Ref<KeshActionContext> &p_context) override {
 		action_hits++;
 		return answer_action;
 	}
@@ -191,10 +191,11 @@ TEST_CASE("[Kesh][SceneTree][ConsumerLedger] control is a consumer") {
 	KeshInputConsumer *probe_iface = KeshInputConsumer::resolve(&probe_control); // a Control subclass rides the same announced family
 	REQUIRE(probe_iface != nullptr);
 	const Ref<KeshActionEvent> event = KeshActionEvent::create(SNAME("kesh_ledger_probe"), Ref<KeshPlayer>(), Ref<InputEvent>(), KeshBinding());
+	const Ref<KeshActionContext> context = KeshActionContext::create(SNAME("kesh_ledger_probe"), Ref<KeshPlayer>()); // every delivery carries one
 	probe_control.answer_action = true;
-	CHECK(probe_iface->consume_action(event, Ref<KeshActionContext>())); // the C++ override answers through the interface side
+	CHECK(probe_iface->consume_action(event, context)); // the C++ override answers through the interface side, past the silent script hook
 	probe_control.answer_action = false;
-	CHECK_FALSE(probe_iface->consume_action(event, Ref<KeshActionContext>())); // and the silent path still answers false
+	CHECK_FALSE(probe_iface->consume_action(event, context)); // and the silent path still answers false
 	CHECK(probe_control.action_hits == 2);
 
 	CHECK(ClassDB::has_method("Control", "consume_action")); // Control's own mirrors are the script surface (R-B)

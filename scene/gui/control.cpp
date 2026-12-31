@@ -766,6 +766,30 @@ Window *Control::get_parent_window() const {
 	return data.parent_window;
 }
 
+// @KESH_CHANGE [DIVERGENCE] #ActionChain - BEGIN: the Action chain's link rule is pure parenting, so a STOP panel never mutes its ancestors
+Control *Control::chain_next() const {
+	ERR_READ_THREAD_GUARD_V(nullptr);
+	Control *parent = get_parent_control();
+	if (parent != nullptr) {
+		return parent;
+	}
+
+	// The tower hop: at a tower's root the chain leaves the Window or SubViewport and continues at its nearest ancestor
+	// Control, which is the widget hosting that tower - the same climb that finds a sub-window's embedder. A top-level
+	// Window has no hosting Control, so the carrier's base tower is where the chain has no above.
+	Node *node = get_parent();
+	while (node != nullptr) {
+		Control *host = Object::cast_to<Control>(node);
+		if (host != nullptr) {
+			return host;
+		}
+		node = node->get_parent();
+	}
+
+	return nullptr;
+}
+// @KESH_CHANGE - END
+
 Control *Control::get_root_parent_control() const {
 	ERR_READ_THREAD_GUARD_V(nullptr);
 	const CanvasItem *ci = this;
@@ -5043,13 +5067,15 @@ bool Control::consume_input(const Ref<InputEvent> &p_event)
 	return false;
 }
 
+// The door's order is the law: the script mirror answers first, so a subclass cannot skip its own script hook by overriding the
+// door - which is also why the Action chain is walked by its caller and never here.
 bool Control::consume_action(const Ref<KeshActionEvent> &p_action_event, const Ref<KeshActionContext> &p_context)
 {
 	bool handled = false;
 	if (GDVIRTUAL_CALL(_consume_action, p_action_event, p_context, handled)) {
 		return handled;
 	}
-	return false;
+	return consume_action_internal(p_action_event, p_context);
 }
 
 bool Control::propagate_input(const Ref<InputEvent> &p_event)

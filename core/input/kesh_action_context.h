@@ -11,11 +11,12 @@ class KeshPlayer;
 
 /**
  * One held span of one Action on one Player: the activation ledger's record and the
- * context the verbs carry, the same object. Born at the post-commit press
- * broadcast, gone when the retirement walk drains it: registrations made here
+ * context the verbs carry, the same object. Opened by the press delivery at the head of
+ * an Action's legs, gone when the retirement walk drains it: registrations made here
  * live exactly as long as the span and hear the retirement beside the seats.
  * The record freezes at retirement - the frozen record is a rollback notice's
- * envelope, never a registration door again.
+ * envelope, never a registration door again. A retirement whose span was never held
+ * carries a notice born frozen, so no delivery is contextless.
  */
 class KeshActionContext : public RefCounted
 {

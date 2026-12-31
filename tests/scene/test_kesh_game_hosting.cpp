@@ -586,7 +586,8 @@ TEST_CASE("[SceneTree][KeshGame] the global hook seats hold Consumers and each d
 	// The UI action loop reaches the same seats through consume_action:
 	Ref<KeshActionEvent> action_event = KeshActionEvent::create(StringName("ui_ok"), Ref<KeshPlayer>(), Ref<InputEvent>(), KeshBinding());
 	pre->halt_action = true;
-	CHECK(hooks.dispatch_action(KeshInputSeat::PRE_UI_HOOK, action_event, Ref<KeshActionContext>())); // the UI loop speaks no activation record
+	const Ref<KeshActionContext> ui_context = KeshActionContext::create(action_event->get_action_name(), action_event->get_player());
+	CHECK(hooks.dispatch_action(KeshInputSeat::PRE_UI_HOOK, action_event, ui_context)); // every leg carries a context; the registration list is only its first member
 	CHECK(action_event->is_processed()); // the dispatch marks the answered event: the game loop will skip it
 	CHECK(log == Vector<String>({ "action:1" }));
 
@@ -598,8 +599,8 @@ TEST_CASE("[SceneTree][KeshGame] the global hook seats hold Consumers and each d
 TEST_CASE("[KeshGame] Seat constants are script-visible words pinned to their values") {
 	struct Pin { const char *name; int64_t value; };
 	const Pin expected[] = {
-		{ "GAME_BROADCAST", 0 }, { "PRE_UI_HOOK", 1 }, { "POST_UI_HOOK", 2 },
-		{ "POST_GAME_HOOK", 3 }, // there is no UI focus-chain seat: the widget chain IS the Focus Path
+		{ "PRE_UI_HOOK", 0 }, { "POST_UI_HOOK", 1 }, // the declaration order IS the pass order: the seats read hooks, then the widget chain, then the game
+		{ "GAME_BROADCAST", 2 }, { "POST_GAME_HOOK", 3 }, // there is no UI focus-chain seat: the widget chain IS the Focus Path, asked between them
 		{ "COUNT", 4 }, // the exposure law (owner, 2026-12-21): an exposed family is exposed whole, COUNT included
 	};
 	for (const Pin &pin : expected) {

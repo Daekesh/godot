@@ -48,6 +48,8 @@ STATIC_ASSERT_INCOMPLETE_TYPE(class, RenderingServer);
 // @KESH_CHANGE [DIVERGENCE] [Feature: drag verb] #DragVerb - BEGIN: context list, its binding codec, and the action descriptions the arm announces
 #include "core/input/input_map.h"
 #include "core/input/kesh_action_list.h"
+#include "core/input/kesh_action_context.h"
+#include "core/input/kesh_action_event.h"
 #include "core/input/kesh_input_bindings.h"
 // @KESH_CHANGE - END
 #include "core/object/callable_mp.h"
@@ -3933,6 +3935,45 @@ bool Viewport::routing_focus_path(const Ref<InputEvent> &p_event) {
 
 	return false;
 }
+
+// @KESH_CHANGE [DIVERGENCE] #ActionChain - BEGIN: widgets answer resolved Actions by the focus chain, where the Action Context exists
+bool Viewport::routing_action_chain(const Ref<KeshActionEvent> &p_action_event, const Ref<KeshActionContext> &p_context) {
+	ERR_FAIL_NULL_V_MSG(p_action_event, false, "Viewport: the Action chain refused: no Action Event to ask with; nothing was answered.");
+	ERR_FAIL_NULL_V_MSG(p_context, false, "Viewport: the Action chain refused: no Action Context to ask with; nothing was answered.");
+
+	// The offer rides the raw event, as every raw ask site stamps it: a Consumer's parameterless consume() names its acceptor from
+	// there, so a chain that never stamped would credit the focus owner - or a tower - with an answer its ancestor gave.
+	const Ref<InputEvent> source = p_action_event->get_source_event();
+	const ObjectID opening_offer = source.is_valid() ? source->get_current_offer() : ObjectID();
+
+	Control *link = gui_get_focus_owner();
+	while (link != nullptr) {
+		if (link->is_visible_in_tree() && link->can_process()) {
+			if (source.is_valid()) {
+				source->set_current_offer(link->get_instance_id());
+			}
+			if (link->consume_action(p_action_event, p_context)) {
+				p_action_event->mark_processed(); // the answered-answer law the seat walks apply: an answered Action Event stays answered
+				return true;
+			}
+		}
+
+		if (link->get_parent_control() == nullptr) {
+			const Window *tower = link->get_parent_window();
+			if (tower != nullptr && tower->is_exclusive()) {
+				break; // the refusal at an exclusive boundary halts, as in the raw chain: nothing behind a modal hears
+			}
+		}
+		link = link->chain_next();
+	}
+
+	if (source.is_valid()) {
+		source->set_current_offer(opening_offer); // the chain declines as a unit: the next asker finds the offer it left behind
+	}
+
+	return false; // nothing focused, or the whole chain declined: the next leg is asked
+}
+// @KESH_CHANGE - END
 
 // Asks one candidate, the walk's and the stream's shared body: the event speaks the candidate's own coordinates on a
 // copy, leaving the source event's truth untouched; the global position stays at the real cursor. The localizer is the

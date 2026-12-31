@@ -111,6 +111,9 @@ public:
 	// The Consumer ledger: one record per held span, keyed by Action; the
 	// map entry's consumption is the exactly-once guarantee.
 	bool is_activation_held(const StringName &p_action) const; // weak truth: a live record answers true
+
+	Ref<KeshActionContext> open_activation_context(const StringName &p_action, bool p_pressed); // the ledger's one door for every Action delivery: a press opens or finds the span's live record; a retirement carries that record frozen, or a frozen notice when no span was held
+	void abandon_activation_context(const StringName &p_action); // engine-internal: the pass that opened this record is discarding, so a discarded activation opens no ledger
 	bool cancel_action(const StringName &p_action);            // retires the held span stamped CANCELLED; warns and answers false when not held
 
 	// The mouse lane's Use commit: the Viewport lane is the sole producer. The activation edge lands at pairing, exactly
@@ -186,7 +189,7 @@ private:
 	HashMap<KeshInputSource, float> last_pump_values;        // last pumped value per covered Axis: identical = still = repeat
 	int pump_device_id = -1;                                 // the pad those observations belong to; a swap re-observes every Axis
 	KeshInputBindingHolder notify_consumers; // game broadcast seat; retired Players lose these
-	HashMap<StringName, Ref<KeshActionContext>> held_activations; // the Consumer ledger: born at the press broadcast, erased by the retirement that drains it
+	HashMap<StringName, Ref<KeshActionContext>> held_activations; // the Activation Ledger: one record per held span, opened at the legs' head by a press delivery, closed by the retirement that drains it or by the pass that discards it
 	bool input_dirty = true;                 // fresh players reconcile on the first drain
 	KeshGame *game = nullptr;                // null = detached ghost: inert, never drains
 

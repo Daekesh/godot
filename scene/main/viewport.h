@@ -44,6 +44,8 @@ class CanvasLayer;
 class Control;
 class Label;
 // @KESH_CHANGE [DIVERGENCE] #ConsumerLedger - BEGIN: the lane's seat helpers name the Player whose record carries the Use debt
+class KeshActionContext;
+class KeshActionEvent;
 class KeshGame;
 class KeshPlayer;
 // @KESH_CHANGE - END
@@ -824,6 +826,7 @@ public:
 	Ref<KeshGame> get_host_game() const;
 	void set_host_game(const Ref<KeshGame> &p_game); // pin a Game for this tower's dispatch; null answers the process Current Game
 	bool routing_focus_path(const Ref<InputEvent> &p_event); // engine-internal: the focus-path callee the central pass calls on the provided Window - the widget hand-off and the focus owner's typing lane
+	bool routing_action_chain(const Ref<KeshActionEvent> &p_action_event, const Ref<KeshActionContext> &p_context); // engine-internal: this Viewport's answer by Action chain - from the focus owner upward; no focus owner, no ask
 // @KESH_CHANGE - END
 
 	void set_propagate_shortcuts_to_parent(bool p_enable);

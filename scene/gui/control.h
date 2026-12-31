@@ -61,7 +61,10 @@ public:
 	virtual Object *get_object() override { return this; }
 	virtual bool consume_raw(const Ref<InputEvent> &p_event, Window *p_window) override;
 	virtual bool consume_input(const Ref<InputEvent> &p_event) override;
-	virtual bool consume_action(const Ref<KeshActionEvent> &p_action_event, const Ref<KeshActionContext> &p_context) override;
+	virtual bool consume_action(const Ref<KeshActionEvent> &p_action_event, const Ref<KeshActionContext> &p_context) override final;
+	// The native answering hook, asked by the door above after the script mirror: answer true to halt the Action chain, decline
+	// silently so an ordinary widget can never block the links above it.
+	virtual bool consume_action_internal(const Ref<KeshActionEvent> &p_action_event, const Ref<KeshActionContext> &p_context) { return false; }
 	virtual bool propagate_input(const Ref<InputEvent> &p_event) override;
 // @KESH_CHANGE - END
 
@@ -619,6 +622,8 @@ public:
 	Control *get_parent_control() const;
 	Window *get_parent_window() const;
 	Control *get_root_parent_control() const;
+
+	Control *chain_next() const; // engine-internal: the next link of the Action chain - pure parenting, crossing to the embedding Control at a sub-window's tower root; mouse_filter never enters it
 
 	Size2 get_parent_area_size() const;
 	Rect2 get_parent_anchorable_rect() const;

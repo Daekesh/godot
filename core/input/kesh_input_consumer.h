@@ -81,11 +81,11 @@ private:
 
 enum class KeshInputSeat : uint8_t
 {
-	GAME_BROADCAST,       // Player: the game notification loop
 	PRE_UI_HOOK,          // global (the Game's KeshInputBindings): hooks_pre
 	POST_UI_HOOK,         // global (the Game's KeshInputBindings): hooks_post
+	GAME_BROADCAST,       // Player: the game notification loop
 	POST_GAME_HOOK,       // global (the Game's KeshInputBindings): the raw barrier after resolution (the sole discard)
-	COUNT,                // keep last: there is no per-Viewport UI focus-chain seat - the widget chain IS the Focus Path
+	COUNT,                // keep last: there is no per-Viewport UI focus-chain seat - the widget chain IS the Focus Path, asked between POST_UI_HOOK and GAME_BROADCAST
 };
 
 inline constexpr int kKeshInputSeatCount = static_cast<int>(KeshInputSeat::COUNT);

@@ -560,7 +560,7 @@ bool KeshPlayer::broadcast_notify(const Ref<KeshActionEvent> &p_action_event)
 		held_record->freeze(); // registrations end with the span; the drain still reads the list
 		return notify_consumers.dispatch_retirement(KeshInputSeat::GAME_BROADCAST, p_action_event, held_record);
 	}
-	return notify_consumers.dispatch_action(KeshInputSeat::GAME_BROADCAST, p_action_event, Ref<KeshActionContext>()); // no record: today's plain seat walk
+	return notify_consumers.dispatch_action(KeshInputSeat::GAME_BROADCAST, p_action_event, open_activation_context(action, false)); // no record: a frozen notice rides instead, so no delivery is contextless
 }
 
 void KeshPlayer::commit_pointer_use_press(const Ref<InputEvent> &p_source_event, KeshInputConsumer *p_target_widget)
@@ -612,6 +612,29 @@ Ref<KeshActionContext> KeshPlayer::find_or_open_activation(const StringName &p_a
 	const Ref<KeshActionContext> record = KeshActionContext::create(p_action, Ref<KeshPlayer>(this));
 	held_activations.insert(p_action, record);
 	return record;
+}
+
+Ref<KeshActionContext> KeshPlayer::open_activation_context(const StringName &p_action, bool p_pressed)
+{
+	if (p_pressed) {
+		return find_or_open_activation(p_action); // the span's own record: live, shared by every leg, and repeats never reopen
+	}
+
+	if (const Ref<KeshActionContext> *slot = held_activations.getptr(p_action)) {
+		const Ref<KeshActionContext> record = *slot;
+		record->freeze(); // the retirement's envelope from the first door that asks: registration is an activation-only power
+		return record;
+	}
+
+	// A retirement with no held span still carries a context: it names the Action and the Player, and refuses registration.
+	const Ref<KeshActionContext> notice = KeshActionContext::create(p_action, Ref<KeshPlayer>(this));
+	notice->freeze();
+	return notice;
+}
+
+void KeshPlayer::abandon_activation_context(const StringName &p_action)
+{
+	held_activations.erase(p_action); // no drain: nothing was ever notified on this record, so there is nothing to retire
 }
 
 bool KeshPlayer::retire_activation(const StringName &p_action, const Ref<InputEvent> &p_source_event, bool p_cancelled)

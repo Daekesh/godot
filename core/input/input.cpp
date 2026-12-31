@@ -1238,6 +1238,12 @@ bool Input::dispatch_routing_pass(const Ref<InputEvent> &p_event, Window *p_wind
 		// the game loop skips it. The loop rides the provided Window's UI lane:
 		// no Window, no UI; ui_* stays the index-0 row set the sweep
 		// resolved.
+		struct OpenedSpan {
+			Ref<KeshPlayer> player;
+			StringName action;
+		};
+		Vector<OpenedSpan> opened_spans; // the records this pass opened: the barrier's discard takes them back with the transaction
+
 		const bool ui_enabled = (p_window != nullptr) && (p_window->get_ui_input_mode() == Viewport::UI_INPUT_MODE_ENABLED);
 		bool ui_responded = false;
 		if (ui_enabled) {
@@ -1252,15 +1258,27 @@ bool Input::dispatch_routing_pass(const Ref<InputEvent> &p_event, Window *p_wind
 					continue; // Filter is notification eligibility, never a halt
 				}
 				const Ref<KeshPlayer> owner = action_event->get_player();
+				Ref<KeshActionContext> context;
 				if (owner.is_valid()) {
 					// several swept Players leave the last one pinned: re-pin so polls answer from this event's Player
 					set_query_context(owner.ptr(), &sweep->transaction);
+					// The context is never null on an Action delivery: it is where a Consumer writes for the system or for the links
+					// later in the order, and its registration list is only the first thing it carries. A press opens the span's record
+					// here so every leg hands out the same object; a retirement carries that record frozen - freezing at the door is
+					// what stops a widget from enlisting for a callback on a span that is already ending.
+					const StringName action_name = action_event->get_action_name();
+					const bool opens_span = action_event->is_pressed() && !owner->is_activation_held(action_name);
+					context = owner->open_activation_context(action_name, action_event->is_pressed());
+					if (opens_span) {
+						opened_spans.push_back(OpenedSpan { owner, action_name });
+					}
 				}
-				// The window's Action leg is the GLOBAL hook seats: there is no per-Viewport focus-chain seat - the
-				// widget chain answers raw input at the focus path, not Action Events.
-				const bool hook_answer = hooks->dispatch_action(KeshInputSeat::PRE_UI_HOOK, action_event, Ref<KeshActionContext>()); // the UI loop speaks no activation record
-				const bool post_answer = hook_answer ? false : hooks->dispatch_action(KeshInputSeat::POST_UI_HOOK, action_event, Ref<KeshActionContext>());
-				if (hook_answer || post_answer) {
+				// The legs, in the owner's order: hooks, the widget chain, the game. The chain is asked on the carrier tower, whose
+				// focus owner is this event's Player's seat, and its halt is a consumption answer like any other leg's.
+				const bool hook_answer = hooks->dispatch_action(KeshInputSeat::PRE_UI_HOOK, action_event, context);
+				const bool chain_answer = (hook_answer || context.is_null()) ? false : p_window->routing_action_chain(action_event, context);
+				const bool post_answer = (hook_answer || chain_answer) ? false : hooks->dispatch_action(KeshInputSeat::POST_UI_HOOK, action_event, context);
+				if (hook_answer || chain_answer || post_answer) {
 					ui_responded = true;
 				}
 			}
@@ -1273,6 +1291,9 @@ bool Input::dispatch_routing_pass(const Ref<InputEvent> &p_event, Window *p_wind
 		// Committed retirements survive because releases are always immediate.
 		if (!ui_responded && hooks != nullptr && hooks->dispatch_state(KeshInputSeat::POST_GAME_HOOK, p_event)) {
 			sweep->discard();
+			for (const OpenedSpan &opened : opened_spans) {
+				opened.player->abandon_activation_context(opened.action); // the ledger rolls back with the transaction: a discarded activation opens no ledger
+			}
 			consumed = true;
 		}
 
