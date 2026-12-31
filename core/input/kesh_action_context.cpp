@@ -44,6 +44,16 @@ bool KeshActionContext::register_consumer(KeshInputConsumer *p_consumer)
 	return true;
 }
 
+bool KeshActionContext::claim_retirement_listener(ObjectID p_id)
+{
+	if (retirement_listeners.has(p_id)) {
+		return false; // another retirement path already handed this Consumer the notice
+	}
+
+	retirement_listeners.insert(p_id);
+	return true;
+}
+
 bool KeshActionContext::is_registered(Object *p_consumer) const
 {
 	if (p_consumer == nullptr) {

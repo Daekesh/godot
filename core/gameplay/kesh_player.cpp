@@ -548,19 +548,33 @@ bool KeshPlayer::broadcast_notify(const Ref<KeshActionEvent> &p_action_event)
 		const Ref<KeshActionContext> record = find_or_open_activation(action);
 		return notify_consumers.dispatch_action(KeshInputSeat::GAME_BROADCAST, p_action_event, record);
 	}
-	Ref<KeshActionContext> held_record;
-	if (const Ref<KeshActionContext> *slot = held_activations.getptr(action)) {
-		held_record = *slot;
-	}
-	if (held_record.is_valid()) {
-		// Erase before dispatch: the drain may re-enter through a cancelling Consumer, and the
-		// record must not drain twice - the map entry's consumption is the exactly-once
-		// guarantee. The arriving event IS the retirement; nothing new is built.
-		held_activations.erase(action);
-		held_record->freeze(); // registrations end with the span; the drain still reads the list
-		return notify_consumers.dispatch_retirement(KeshInputSeat::GAME_BROADCAST, p_action_event, held_record);
+	if (held_activations.has(action)) {
+		return close_activation(p_action_event, true); // the lane's Use retirements and cancel_action arrive here: their seats always hear
 	}
 	return notify_consumers.dispatch_action(KeshInputSeat::GAME_BROADCAST, p_action_event, open_activation_context(action, false)); // no record: a frozen notice rides instead, so no delivery is contextless
+}
+
+bool KeshPlayer::close_activation(const Ref<KeshActionEvent> &p_retirement, bool p_notify_seats)
+{
+	ERR_FAIL_NULL_V_MSG(p_retirement, false, "KeshPlayer: the span close refused: no Retirement Event was given, so no Action was deactivated.");
+	const StringName action = p_retirement->get_action_name();
+
+	const Ref<KeshActionContext> *slot = held_activations.getptr(action);
+	if (slot == nullptr) {
+		if (!p_notify_seats) {
+			return false; // no span and no notice owed: the keys that released never activated one on this Player
+		}
+
+		// A Retirement with no held span still carries a frozen notice, so no delivery is contextless; the plain seat walk answers as before.
+		return notify_consumers.dispatch_action(KeshInputSeat::GAME_BROADCAST, p_retirement, open_activation_context(action, false));
+	}
+
+	const Ref<KeshActionContext> record = *slot;
+	// Erase before dispatch: the drain may re-enter through a cancelling Consumer, and the map entry's consumption is the
+	// exactly-once guarantee. The arriving event IS the retirement; nothing new is built.
+	held_activations.erase(action);
+	record->freeze(); // registrations end with the span; the drain still reads the list
+	return notify_consumers.dispatch_retirement(KeshInputSeat::GAME_BROADCAST, p_retirement, record, p_notify_seats);
 }
 
 void KeshPlayer::commit_pointer_use_press(const Ref<InputEvent> &p_source_event, KeshInputConsumer *p_target_widget)

@@ -1502,7 +1502,7 @@ void SceneTree::_call_input_pause(const StringName &p_group, CallInputType p_cal
 		nodes_removed_on_group_call_lock++;
 	}
 
-	Vector<ObjectID> no_context_node_ids; // Nodes may be deleted due to this shortcut input.
+// CODE REMOVED: no_context_node_ids - the deferred no-context pass went with the shortcut_input lane.
 
 	for (int i = gr_node_count - 1; i >= 0; i--) {
 		if (p_input->is_consumed()) {
@@ -1523,22 +1523,7 @@ void SceneTree::_call_input_pause(const StringName &p_group, CallInputType p_cal
 			case CALL_INPUT_TYPE_INPUT:
 				n->_call_input(p_input);
 				break;
-			case CALL_INPUT_TYPE_SHORTCUT_INPUT: {
-				const Control *c = Object::cast_to<Control>(n);
-				if (c) {
-					// If calling shortcut input on a control, ensure it respects the shortcut context.
-					// Shortcut context (based on focus) only makes sense for controls (UI), so don't need to worry about it for nodes
-					if (c->get_shortcut_context() == nullptr) {
-						no_context_node_ids.append(n->get_instance_id());
-						continue;
-					}
-					if (!c->is_focus_owner_in_shortcut_context()) {
-						continue;
-					}
-				}
-				n->_call_shortcut_input(p_input);
-				break;
-			}
+// CODE REMOVED: CALL_INPUT_TYPE_SHORTCUT_INPUT - widgets answer resolved Actions on the Action chain; nothing dispatches this call type.
 			case CALL_INPUT_TYPE_UNHANDLED_INPUT:
 				n->_call_unhandled_input(p_input);
 				break;
@@ -1548,16 +1533,7 @@ void SceneTree::_call_input_pause(const StringName &p_group, CallInputType p_cal
 		}
 	}
 
-	for (const ObjectID &id : no_context_node_ids) {
-		if (p_input->is_consumed()) {
-			break;
-		}
-		Node *n = ObjectDB::get_instance<Node>(id);
-		if (n) {
-			p_input->set_current_offer(n->get_instance_id());
-			n->_call_shortcut_input(p_input);
-		}
-	}
+// CODE REMOVED: the no-context shortcut tail walk - its only caller was the retired shortcut_input call type.
 
 	{
 		_THREAD_SAFE_METHOD_

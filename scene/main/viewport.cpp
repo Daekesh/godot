@@ -3946,15 +3946,22 @@ bool Viewport::routing_action_chain(const Ref<KeshActionEvent> &p_action_event, 
 	const Ref<InputEvent> source = p_action_event->get_source_event();
 	const ObjectID opening_offer = source.is_valid() ? source->get_current_offer() : ObjectID();
 
+	// A link asked about a Retirement is a link informed by it, so the chain claims each one it reaches: the record's drain is
+	// a second path to a widget that registered on the span, and one Retirement is delivered once.
+	const bool retires = !p_action_event->is_pressed();
+
 	Control *link = gui_get_focus_owner();
 	while (link != nullptr) {
 		if (link->is_visible_in_tree() && link->can_process()) {
-			if (source.is_valid()) {
-				source->set_current_offer(link->get_instance_id());
-			}
-			if (link->consume_action(p_action_event, p_context)) {
-				p_action_event->mark_processed(); // the answered-answer law the seat walks apply: an answered Action Event stays answered
-				return true;
+			const bool informed_already = retires && !p_context->claim_retirement_listener(link->get_instance_id());
+			if (!informed_already) {
+				if (source.is_valid()) {
+					source->set_current_offer(link->get_instance_id());
+				}
+				if (link->consume_action(p_action_event, p_context)) {
+					p_action_event->mark_processed(); // the answered-answer law the seat walks apply: an answered Action Event stays answered
+					return true;
+				}
 			}
 		}
 
@@ -6351,8 +6358,8 @@ Viewport::Viewport() {
 	String id = itos(get_instance_id());
 	input_group = "_vp_input" + id;
 	unhandled_input_group = "_vp_unhandled_input" + id;
-	shortcut_input_group = "_vp_shortcut_input" + id;
 	unhandled_key_input_group = "_vp_unhandled_key_input" + id;
+// CODE REMOVED: shortcut_input_group - the retired shortcut_input walk was this group name's only reader.
 
 	// Window tooltip.
 	gui.tooltip_delay = GLOBAL_GET("gui/timers/tooltip_delay_sec");

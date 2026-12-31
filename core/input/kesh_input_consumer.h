@@ -30,8 +30,9 @@ public:
 
 	virtual bool consume_raw(const Ref<InputEvent> &p_event, Window *p_window) { return false; }
 	virtual bool consume_input(const Ref<InputEvent> &p_event) { return false; }
-	// The context is the live activation record: non-null on the post-commit
-	// press and retirement legs, null on the UI loop and every pre-commit path.
+	// The context is never null: the press delivers the span's live record, the Retirement
+	// delivers that record frozen or a notice born frozen. Registration is the press's
+	// own power, so a Consumer that needs the Retirement enlists while it answers the press.
 	virtual bool consume_action(const Ref<KeshActionEvent> &p_action_event, const Ref<KeshActionContext> &p_context) { return false; }
 	// The Focus Path's hand-off question: asked of the internally focused
 	// Control before this Viewport's own lanes hear; false lets the walk continue.

@@ -131,17 +131,27 @@ bool KeshInputBindingHolder::dispatch_action(KeshInputSeat p_seat, const Ref<Kes
 	pass_in_progress = true;
 	const Vector<Resolved> responders = collect(p_seat);
 	bool handled = false;
+
+	// A leg that hands a Retirement to a Consumer claims it on the record: the record's drain is a second path to the same
+	// object, and one Retirement is delivered once. A press claims nothing - registration is the press's own work.
+	const bool retires = !p_action_event->is_pressed();
 	for (const Resolved &responder : responders) {
 		KeshInputConsumer *consumer = responder.consumer; // conversion is the liveness check
 		if (consumer == nullptr) {
 			continue;
 		}
+
+		if (retires && p_context.is_valid() && !p_context->claim_retirement_listener(responder.consumer.get_id())) {
+			continue; // another path already informed this Consumer: asking again would be a second notice
+		}
+
 		if (consumer->consume_action(p_action_event, p_context)) {
 			p_action_event->mark_processed(); // some Consumer answered: the game loop will skip it
 			handled = true;
 			break;
 		}
 	}
+
 	compact(p_seat);
 	pass_in_progress = false;
 	return handled;
@@ -170,38 +180,66 @@ bool KeshInputBindingHolder::dispatch_state(KeshInputSeat p_seat, const Ref<Inpu
 	return handled;
 }
 
-bool KeshInputBindingHolder::dispatch_retirement(KeshInputSeat p_seat, const Ref<KeshActionEvent> &p_action_event, const Ref<KeshActionContext> &p_context)
+bool KeshInputBindingHolder::dispatch_retirement(KeshInputSeat p_seat, const Ref<KeshActionEvent> &p_action_event,
+		const Ref<KeshActionContext> &p_context, bool p_notify_seats)
 {
 	pass_in_progress = true;
-	const Vector<Resolved> responders = collect(p_seat);
 	bool handled = false;
 	HashSet<ObjectID> spoken; // the union walk's dedupe law: identity, once per walk
-	for (const Resolved &responder : responders) {
-		KeshInputConsumer *consumer = responder.consumer; // conversion is the liveness check
-		if (consumer == nullptr) {
-			continue; // died mid-walk: the retirement says nothing to a ghost
+
+	// One Retirement, one delivery: the pass reaches a Consumer through up to four paths - the two hook legs, the widget
+	// chain, this seat walk, and the record's entries - and the first path that hands it the notice claims it on the record.
+	// A claim that fails means the Consumer was informed already, which is the whole of what the notice asks of it.
+	const auto claim = [&](const ObjectID &p_id) {
+		if (spoken.has(p_id)) {
+			return false;
 		}
-		spoken.insert(responder.consumer.get_id());
-		if (consumer->consume_action(p_action_event, p_context)) {
-			handled = true; // never break: the drain delivers the retirement to every live responder
+
+		if (p_context.is_valid() && !p_context->claim_retirement_listener(p_id)) {
+			return false;
+		}
+
+		spoken.insert(p_id);
+		return true;
+	};
+
+	if (p_notify_seats) {
+		const Vector<Resolved> responders = collect(p_seat);
+		for (const Resolved &responder : responders) {
+			KeshInputConsumer *consumer = responder.consumer; // conversion is the liveness check
+			if (consumer == nullptr) {
+				continue; // died mid-walk: the retirement says nothing to a ghost
+			}
+
+			if (!claim(responder.consumer.get_id())) {
+				continue; // a leg spoke first: the drain says it once
+			}
+
+			if (consumer->consume_action(p_action_event, p_context)) {
+				handled = true; // never break: the drain delivers the retirement to every live responder
+			}
 		}
 	}
+
 	if (p_context.is_valid()) {
 		for (const KeshWeakConsumer &entry : p_context->get_entries()) {
-			if (spoken.has(entry.get_id())) {
-				continue; // seated already: the seat walk spoke first, the record says it once
+			if (!claim(entry.get_id())) {
+				continue; // every path speaks to an identity once
 			}
+
 			KeshInputConsumer *consumer = entry; // conversion is the liveness check
 			if (consumer == nullptr) {
 				continue;
 			}
+
 			if (consumer->consume_action(p_action_event, p_context)) {
 				handled = true;
 			}
 		}
 	}
-	if (handled) {
-		p_action_event->mark_processed(); // the answered-answer law, same as the halting walk
+
+	if (handled && p_notify_seats) {
+		p_action_event->mark_processed(); // the answered-answer law, same as the halting walk; an entry retired by the drain answers nothing
 	}
 	compact(p_seat);
 	pass_in_progress = false;

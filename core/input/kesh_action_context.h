@@ -5,6 +5,7 @@
 #include "core/input/kesh_input_consumer.h"
 #include "core/object/ref_counted.h"
 #include "core/string/string_name.h"
+#include "core/templates/hash_set.h"
 #include "core/templates/vector.h"
 
 class KeshPlayer;
@@ -12,8 +13,8 @@ class KeshPlayer;
 /**
  * One held span of one Action on one Player: the activation ledger's record and the
  * context the verbs carry, the same object. Opened by the press delivery at the head of
- * an Action's legs, gone when the retirement walk drains it: registrations made here
- * live exactly as long as the span and hear the retirement beside the seats.
+ * an Action's legs, closed at the pass tail by the Retirement that drains it: registrations
+ * made here live exactly as long as the span and hear the retirement beside the seats.
  * The record freezes at retirement - the frozen record is a rollback notice's
  * envelope, never a registration door again. A retirement whose span was never held
  * carries a notice born frozen, so no delivery is contextless.
@@ -42,6 +43,12 @@ public:
 	// Weak identity read: does this Object's Consumer ride this span?
 	bool is_registered(Object *p_consumer) const;
 
+	// One Retirement, one delivery: a Consumer can be reachable twice for the same notice - a leg (a hook seat, a link of the
+	// widget chain) hands it over, then this record's drain hands it over again. The path that delivers claims the identity
+	// first, and the claim answers true for that path alone. Not a registration power: a frozen record answers, because a
+	// claim is made about a span that is already ending.
+	bool claim_retirement_listener(ObjectID p_id);
+
 	const Vector<KeshWeakConsumer> &get_entries() const { return entries; }
 
 protected:
@@ -53,6 +60,7 @@ private:
 	StringName action_name;
 	ObjectID owner_player_id; // weak seat, the same doctrine as the entries
 	Vector<KeshWeakConsumer> entries;
+	HashSet<ObjectID> retirement_listeners; // the retirement walks' shared dedupe: one identity hears this span's notice once
 	bool frozen = false;
 
 	friend class KeshPlayer; // the ledger is the sole creator

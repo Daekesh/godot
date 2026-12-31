@@ -34,7 +34,7 @@
 #include "scene/gui/control.h"
 
 class ButtonGroup;
-class Timer;
+// CODE REMOVED: class Timer forward declaration - it named the chord-feedback Timer, which the ledger's Retirement replaces.
 
 // @KESH_CHANGE [DIVERGENCE] [Feature: input mouse lane] #InputMouse - BEGIN: event-responder silos replace raw-mouse reaction in gui_input; the lane's Use handler calls these at rebuild
 class InputEventMouseButton;
@@ -67,7 +67,7 @@ private:
 	bool keep_pressed_outside = false;
 	bool shortcut_feedback = true;
 	Ref<Shortcut> shortcut;
-	ObjectID shortcut_context;
+// CODE REMOVED: shortcut_context - the SceneTree shortcut walk that read a Control's context is gone; the chain asks by the focus path.
 
 	ActionMode action_mode = ACTION_MODE_BUTTON_RELEASE;
 	struct Status {
@@ -88,9 +88,9 @@ private:
 
 	void on_action_event(Ref<InputEvent> p_event);
 
-	Timer *shortcut_feedback_timer = nullptr;
-	bool in_shortcut_feedback = false;
-	void _shortcut_feedback_timeout();
+// @KESH_CHANGE [DIVERGENCE] #ActionChain - BEGIN: the highlight is the held span, so the ledger retires it and the one-shot Timer loses its purpose
+	bool in_shortcut_feedback = false; // true while the chord's Action span is held: the ledger's retirement, not a timer, ends the highlight
+// @KESH_CHANGE - END
 
 protected:
 	virtual void pressed();
@@ -102,7 +102,9 @@ protected:
 	bool on_motion(const Ref<InputEventMouseMotion> &p_motion) override;
 	void cancel_hold() override; // the exclusive-boundary sweep ends the press pairing: no activation, the DRAG_BEGIN cancel idiom
 // @KESH_CHANGE - END
-	virtual void shortcut_input(const Ref<InputEvent> &p_event) override;
+// @KESH_CHANGE [DIVERGENCE] #ActionChain - BEGIN: the chord arrives resolved on the chain, where shortcut_input used to answer
+	virtual bool consume_action_internal(const Ref<KeshActionEvent> &p_action_event, const Ref<KeshActionContext> &p_context) override;
+// @KESH_CHANGE - END
 	void _notification(int p_what);
 
 	bool _was_pressed_by_mouse() const;

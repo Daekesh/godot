@@ -324,7 +324,7 @@ private:
 	Ref<World2D> world_2d;
 
 	StringName input_group;
-	StringName shortcut_input_group;
+// CODE REMOVED: shortcut_input_group - the group name was built for the retired shortcut_input walk, which no longer runs.
 	StringName unhandled_input_group;
 	StringName unhandled_key_input_group;
 

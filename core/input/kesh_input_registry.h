@@ -39,7 +39,10 @@ public:
 	// record's entries not already spoken to (dedupe by identity). NEVER halts on a
 	// true answer: every live responder hears the retirement. Answers true when
 	// any of them did.
-	bool dispatch_retirement(KeshInputSeat p_seat, const Ref<KeshActionEvent> &p_action_event, const Ref<KeshActionContext> &p_context);
+	// p_notify_seats false withholds the seat walk alone: the record's entries always drain, because ending the span is
+	// the system's own work and not a notice. The answered mark is the seats' answer, never the drain's.
+	bool dispatch_retirement(KeshInputSeat p_seat, const Ref<KeshActionEvent> &p_action_event, const Ref<KeshActionContext> &p_context,
+		bool p_notify_seats = true);
 
 private:
 	struct Entry

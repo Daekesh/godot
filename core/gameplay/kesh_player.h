@@ -109,8 +109,15 @@ public:
 	int get_notify_consumer_count() const;                              // live entries, engine-internal
 
 	// The Consumer ledger: one record per held span, keyed by Action; the
-	// map entry's consumption is the exactly-once guarantee.
+	// map entry's consumption is the exactly-once guarantee. A record belongs to
+	// this Player alone, so two Players holding one Action on different devices
+	// never end each other's spans.
 	bool is_activation_held(const StringName &p_action) const; // weak truth: a live record answers true
+
+	// The one close of a held span: erases the ledger entry, freezes the record and drains it, whether or not any Consumer is
+	// owed the notice. A release always deactivates its own Player's span; what p_notify_seats withholds is the GAME_BROADCAST
+	// notice alone (an answered Retirement, a halt, a Player with game input disabled, a tower that declares no game).
+	bool close_activation(const Ref<KeshActionEvent> &p_retirement, bool p_notify_seats); // engine-internal: the pass tail's own close
 
 	Ref<KeshActionContext> open_activation_context(const StringName &p_action, bool p_pressed); // the ledger's one door for every Action delivery: a press opens or finds the span's live record; a retirement carries that record frozen, or a frozen notice when no span was held
 	void abandon_activation_context(const StringName &p_action); // engine-internal: the pass that opened this record is discarding, so a discarded activation opens no ledger

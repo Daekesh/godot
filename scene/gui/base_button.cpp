@@ -30,11 +30,15 @@
 
 #include "base_button.h"
 
-#include "core/config/project_settings.h"
+// CODE REMOVED: core/config/project_settings.h - the configurable highlight duration went with the chord-feedback Timer.
+// @KESH_CHANGE [DIVERGENCE] #ActionChain - BEGIN: the Action chain hands the button its resolved Action and its span
+#include "core/input/kesh_action_context.h"
+#include "core/input/kesh_action_event.h"
+// @KESH_CHANGE - END
 #include "core/object/callable_mp.h"
 #include "core/object/class_db.h"
 #include "scene/gui/label.h"
-#include "scene/main/timer.h"
+// CODE REMOVED: scene/main/timer.h - the chord-feedback Timer is gone; the ledger's Retirement ends the highlight.
 #include "scene/theme/theme_db.h"
 #include "servers/display/accessibility_server.h"
 
@@ -522,7 +526,7 @@ bool BaseButton::is_shortcut_feedback() const {
 void BaseButton::set_shortcut(const Ref<Shortcut> &p_shortcut) {
 	if (shortcut != p_shortcut) {
 		shortcut = p_shortcut;
-		set_process_shortcut_input(shortcut.is_valid());
+// CODE REMOVED: set_process_shortcut_input(shortcut.is_valid()) - the shortcut_input lane is retired; the Action chain asks every link.
 		queue_accessibility_update();
 	}
 }
@@ -531,40 +535,44 @@ Ref<Shortcut> BaseButton::get_shortcut() const {
 	return shortcut;
 }
 
-void BaseButton::_shortcut_feedback_timeout() {
-	in_shortcut_feedback = false;
-	queue_redraw();
-}
-
-void BaseButton::shortcut_input(const Ref<InputEvent> &p_event) {
-	ERR_FAIL_COND(p_event.is_null());
-
-	if (p_event->is_pressed() && is_visible_in_tree() && !p_event->is_echo() && shortcut.is_valid() && shortcut->matches_event(p_event)) {
-		if (is_disabled()) {
-			// Play the disabled sound here, as `press()` early returns if the button is disabled
-			// (which causes the `play_theme_sound()` call in `_pressed()` to not be called).
-			// This is not needed for the non-disabled press sound.
-			play_theme_sound(theme_cache.pressed_disabled_sound);
-		}
-
-		press();
-		p_event->consume();
-
-		if (shortcut_feedback && is_inside_tree()) {
-			if (shortcut_feedback_timer == nullptr) {
-				shortcut_feedback_timer = memnew(Timer);
-				shortcut_feedback_timer->set_one_shot(true);
-				shortcut_feedback_timer->set_ignore_time_scale(true);
-				add_child(shortcut_feedback_timer, false, INTERNAL_MODE_BACK);
-				shortcut_feedback_timer->set_wait_time(GLOBAL_GET_CACHED(double, "gui/timers/button_shortcut_feedback_highlight_time"));
-				shortcut_feedback_timer->connect("timeout", callable_mp(this, &BaseButton::_shortcut_feedback_timeout));
-			}
-
-			in_shortcut_feedback = true;
-			shortcut_feedback_timer->start();
-		}
+// @KESH_CHANGE [DIVERGENCE] #ActionChain - BEGIN: the chord arrives resolved; the button answers its own, and the highlight is the span
+bool BaseButton::consume_action_internal(const Ref<KeshActionEvent> &p_action_event, const Ref<KeshActionContext> &p_context) {
+	if (shortcut.is_null() || !shortcut->matches_event(p_action_event->get_source_event())) {
+		return false; // not this button's chord: the chain keeps climbing
 	}
+
+	if (!p_action_event->is_pressed()) {
+		if (!in_shortcut_feedback) {
+			return false; // took no press: this Retirement is not this button's to answer
+		}
+
+		in_shortcut_feedback = false;
+		queue_redraw();
+		return true;
+	}
+
+	if (p_action_event->is_repeat() || !is_visible_in_tree()) {
+		return false; // a held chord presses once, and a hidden button answers nothing
+	}
+
+	if (is_disabled()) {
+		// The press sound would be skipped: press() early-returns on a disabled button.
+		play_theme_sound(theme_cache.pressed_disabled_sound);
+	}
+
+	press();
+
+	if (shortcut_feedback && is_inside_tree() && p_context.is_valid()) {
+		// Registering on the record is what carries the answer to the retirement walk, which may no longer pass this
+		// way once focus moves on; the entry dies with the record when a release never arrives.
+		p_context->register_consumer(this);
+		in_shortcut_feedback = true;
+		queue_redraw();
+	}
+
+	return true;
 }
+// @KESH_CHANGE - END
 
 Control *BaseButton::make_custom_tooltip(const String &p_text) const {
 	Control *control = Control::make_custom_tooltip(p_text);
@@ -711,7 +719,7 @@ void BaseButton::_bind_methods() {
 	BIND_THEME_ITEM(Theme::DATA_TYPE_SOUND, BaseButton, pressed_sound);
 	BIND_THEME_ITEM(Theme::DATA_TYPE_SOUND, BaseButton, pressed_disabled_sound);
 
-	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "gui/timers/button_shortcut_feedback_highlight_time", PROPERTY_HINT_RANGE, "0.01,10,0.01,suffix:s"), 0.2);
+// CODE REMOVED: gui/timers/button_shortcut_feedback_highlight_time - a chord highlight now lasts its Action's span, so no duration is configurable.
 }
 
 BaseButton::BaseButton() {

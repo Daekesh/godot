@@ -1231,6 +1231,12 @@ bool Input::dispatch_routing_pass(const Ref<InputEvent> &p_event, Window *p_wind
 		sweep_seats(); // the press lane resolves below the raw steps, where a halt provisions nothing
 	}
 
+// @KESH_CHANGE [DIVERGENCE] #ActionChain #ConsumerLedger - BEGIN: game-ness gates the notice, never the deactivation
+	// Game notification is what the carrier tower's declaration gates: a plain tower resolves, claims and notifies UI like
+	// everyone else, and Game mechanics answer only where its host stamped game-ness (game boot stamps its root).
+	const bool game_legs_open = (p_window == nullptr) || p_window->is_game_viewport();
+// @KESH_CHANGE - END
+
 	if (!consumed) {
 		// The UI notification loop: each UI|Both event is offered the hook
 		// seats' consume_action verb until one halts (the seats are the
@@ -1304,13 +1310,14 @@ bool Input::dispatch_routing_pass(const Ref<InputEvent> &p_event, Window *p_wind
 			// own Player's seats. A DISABLED seat's leg is skipped: its
 			// events committed like everyone else's and nothing notifies it -
 			// game-input disabling is the Player's own property, no Viewport
-			// is consulted. The carrier tower's declaration gates this whole leg: a plain tower resolves, claims and
-			// notifies UI like everyone else, and Game mechanics answer only where its host stamped game-ness
-			// (game boot stamps its root). A towerless dispatch is the Frame Refresh pump's carrier form: the tick is
-			// born of the resolved Game's own Players, so no declaration exists to consult and the legs answer.
-			const bool game_legs_open = (p_window == nullptr) || p_window->is_game_viewport();
+			// is consulted. game_legs_open is the tower's declaration, hoisted because the pass tail must read it too: a
+			// towerless dispatch is the Frame Refresh pump's carrier form, the tick born of the resolved Game's own Players,
+			// so no declaration exists to consult and the legs answer.
 			if (game_legs_open) {
 				for (const Ref<KeshActionEvent> &action_event : sweep->action_events) {
+					if (!action_event->is_pressed()) {
+						continue; // a Retirement closes its span at the pass tail, where no gate of this leg reaches it
+					}
 					if (action_event->is_processed()) {
 						continue; // answered by the UI loop above
 					}
@@ -1331,6 +1338,25 @@ bool Input::dispatch_routing_pass(const Ref<InputEvent> &p_event, Window *p_wind
 			}
 		}
 	}
+
+// @KESH_CHANGE [DIVERGENCE] #ActionChain #ConsumerLedger - BEGIN: a release always deactivates, so the span closes at the pass tail
+	// Every Retirement this pass resolved ends its own Player's span here, where no notification gate reaches it: an answered
+	// Retirement, a raw halt, a discarded transaction or a tower that declares no game withholds the GAME_BROADCAST notice,
+	// never the deactivation. Each event carries the Player its device resolved on, so two Players holding one Action on
+	// different devices never end each other's spans.
+	for (const Ref<KeshActionEvent> &action_event : sweep->action_events) {
+		if (action_event->is_pressed()) {
+			continue; // presses open spans; only a release ends one
+		}
+		const Ref<KeshPlayer> player = action_event->get_player();
+		if (player.is_null()) {
+			continue;
+		}
+		const bool notice_allowed = !consumed && !action_event->is_processed() && game_legs_open && !player->is_game_input_disabled();
+		set_query_context(player.ptr(), &sweep->transaction); // the drain polls this Player's state, never a sibling's
+		player->close_activation(action_event, notice_allowed);
+	}
+// @KESH_CHANGE - END
 
 	p_event->set_routing_player(nullptr);
 	set_query_context(nullptr, nullptr); // the query context lives exactly as long as the pass

@@ -282,7 +282,7 @@ private:
 
 	enum CallInputType {
 		CALL_INPUT_TYPE_INPUT,
-		CALL_INPUT_TYPE_SHORTCUT_INPUT,
+// CODE REMOVED: CALL_INPUT_TYPE_SHORTCUT_INPUT - the shortcut_input lane is retired; widgets answer resolved Actions on the Action chain.
 		CALL_INPUT_TYPE_UNHANDLED_INPUT,
 		CALL_INPUT_TYPE_UNHANDLED_KEY_INPUT,
 	};
