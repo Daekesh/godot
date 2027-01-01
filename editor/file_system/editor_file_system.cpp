@@ -3812,4 +3812,7 @@ EditorFileSystem::~EditorFileSystem() {
 	memdelete(filesystem);
 	filesystem = nullptr;
 	ResourceSaver::set_get_resource_id_for_path(nullptr);
+// @KESH_CHANGE [IMPROVEMENT] [Feature: shutdown liveness] #QuitRace - BEGIN: a queued route must read the file system as gone, not freed
+	singleton = nullptr;
+// @KESH_CHANGE - END
 }

@@ -4591,6 +4591,13 @@ void EditorNode::remove_editor_plugin(EditorPlugin *p_editor, bool p_config_chan
 }
 
 void EditorNode::add_extension_editor_plugin(const StringName &p_class_name) {
+// @KESH_CHANGE [IMPROVEMENT] [Feature: shutdown liveness] #QuitRace - BEGIN: GDExtensionManager queues this through a function pointer
+	if (!singleton) {
+		WARN_PRINT(vformat("Editor plugin for extension class '%s' not registered: the editor is gone, so the extension loads without its editor "
+		"plugin.", p_class_name));
+		return;
+	}
+// @KESH_CHANGE - END
 	ERR_FAIL_COND_MSG(!ClassDB::class_exists(p_class_name), vformat("No such editor plugin registered: %s", p_class_name));
 	ERR_FAIL_COND_MSG(!ClassDB::is_parent_class(p_class_name, SNAME("EditorPlugin")), vformat("Class is not an editor plugin: %s", p_class_name));
 	ERR_FAIL_COND_MSG(singleton->editor_data.has_extension_editor_plugin(p_class_name), vformat("Editor plugin already added for class: %s", p_class_name));
@@ -5765,6 +5772,12 @@ void EditorNode::notify_all_debug_sessions_exited() {
 
 void EditorNode::add_io_error(const String &p_error) {
 	DEV_ASSERT(Thread::get_caller_id() == Thread::get_main_id());
+// @KESH_CHANGE [IMPROVEMENT] [Feature: shutdown liveness] #QuitRace - BEGIN: a Queued Static Callable can outlive the dialog it fills
+	if (!singleton || !EditorInterface::get_singleton()) {
+		ERR_PRINT(vformat("I/O error: %s (the I/O error dialog could not be shown: the editor is gone)", p_error));
+		return;
+	}
+// @KESH_CHANGE - END
 	singleton->load_errors->add_image(singleton->theme->get_icon(SNAME("Error"), EditorStringName(EditorIcons)));
 	singleton->load_errors->add_text(p_error + "\n");
 	// When a progress dialog is displayed, we will wait for it ot close before displaying

@@ -988,6 +988,9 @@ void EditorInterface::create() {
 void EditorInterface::free() {
 	ERR_FAIL_NULL(singleton);
 	memdelete(singleton);
+// @KESH_CHANGE [IMPROVEMENT] [Feature: shutdown liveness] #QuitRace - BEGIN: queued routes still fire during unregister_editor_types()
+	singleton = nullptr;
+// @KESH_CHANGE - END
 }
 
 EditorInterface::EditorInterface() {

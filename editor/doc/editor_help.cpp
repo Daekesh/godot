@@ -3156,6 +3156,12 @@ void EditorHelp::_gen_doc_thread(void *p_udata) {
 }
 
 void EditorHelp::_gen_extensions_docs() {
+// @KESH_CHANGE [IMPROVEMENT] [Feature: shutdown liveness] #QuitRace - BEGIN: a Queued Static Callable can outlive the docs it fills
+	if (!doc) {
+		WARN_PRINT("Extension documentation generation skipped: the editor's documentation was already freed. It is rebuilt on the next editor startup.");
+		return;
+	}
+// @KESH_CHANGE - END
 	doc->generate((DocTools::GENERATE_FLAG_SKIP_BASIC_TYPES | DocTools::GENERATE_FLAG_EXTENSION_CLASSES_ONLY));
 
 	// Append extra doc data, as it gets overridden by the generation step.
@@ -3168,11 +3174,25 @@ static void _load_script_doc_cache(bool p_changes) {
 }
 
 void EditorHelp::load_script_doc_cache() {
+// @KESH_CHANGE [IMPROVEMENT] [Feature: shutdown liveness] #QuitRace - BEGIN: a Queued Static Callable can outlive the singletons it asks
+	if (!ProjectSettings::get_singleton()) {
+		WARN_PRINT("Script doc cache load skipped: ProjectSettings is gone, so no project can be read. Script docs are rebuilt on the next editor "
+		"startup.");
+		return;
+	}
+// @KESH_CHANGE - END
 	if (!ProjectSettings::get_singleton()->is_project_loaded()) {
 		print_verbose("Skipping loading script doc cache since no project is open.");
 		return;
 	}
 
+// @KESH_CHANGE [IMPROVEMENT] [Feature: shutdown liveness] #QuitRace - BEGIN: is_cmdline_mode() asks the editor, so it needs an editor to ask
+	if (!EditorNode::get_singleton()) {
+		WARN_PRINT("Script doc cache load skipped: the editor is gone, so its cmdline-mode policy has no answer. Script docs are rebuilt on the next "
+		"editor startup.");
+		return;
+	}
+// @KESH_CHANGE - END
 	if (EditorNode::is_cmdline_mode()) {
 		return;
 	}
@@ -3185,6 +3205,13 @@ void EditorHelp::load_script_doc_cache() {
 		return;
 	}
 
+// @KESH_CHANGE [IMPROVEMENT] [Feature: shutdown liveness] #QuitRace - BEGIN: the scanning check and its re-entry both read the file system
+	if (!EditorFileSystem::get_singleton()) {
+		WARN_PRINT("Script doc cache load skipped: the file system is gone, so scanning state cannot be read. Script docs are rebuilt on the next editor "
+		"startup.");
+		return;
+	}
+// @KESH_CHANGE - END
 	if (EditorFileSystem::get_singleton()->is_scanning()) {
 		// This is assuming EditorFileSystem is performing first scan. We must wait until it is done.
 		EditorFileSystem::get_singleton()->connect(SNAME("sources_changed"), callable_mp_static(_load_script_doc_cache), CONNECT_ONE_SHOT);
@@ -3242,6 +3269,13 @@ static void _regenerate_script_doc_cache(bool p_changes) {
 }
 
 void EditorHelp::regenerate_script_doc_cache() {
+// @KESH_CHANGE [IMPROVEMENT] [Feature: shutdown liveness] #QuitRace - BEGIN: its re-entries can outlive the file system whose tree it walks
+	if (!EditorFileSystem::get_singleton()) {
+		WARN_PRINT("Script doc regeneration skipped: the file system is gone, so there is no directory tree to walk. Script docs are rebuilt on the next "
+		"editor startup.");
+		return;
+	}
+// @KESH_CHANGE - END
 	if (EditorFileSystem::get_singleton()->is_scanning()) {
 		// Wait until EditorFileSystem scanning is complete to use updated filesystem structure.
 		EditorFileSystem::get_singleton()->connect(SNAME("sources_changed"), callable_mp_static(_regenerate_script_doc_cache), CONNECT_ONE_SHOT);

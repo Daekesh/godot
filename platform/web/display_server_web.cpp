@@ -89,6 +89,12 @@ void DisplayServerWeb::fullscreen_change_callback(int p_fullscreen) {
 
 void DisplayServerWeb::_fullscreen_change_callback(int p_fullscreen) {
 	DisplayServerWeb *display = get_singleton();
+// @KESH_CHANGE [IMPROVEMENT] [Feature: shutdown liveness] #QuitRace - BEGIN: the JS callback can queue this past the display server's death
+	if (!display) {
+		WARN_PRINT("Web fullscreen change dropped: the web display server is gone, so the window mode is not recorded.");
+		return;
+	}
+// @KESH_CHANGE - END
 	if (p_fullscreen) {
 		display->window_mode = DisplayServerEnums::WINDOW_MODE_FULLSCREEN;
 	} else {
@@ -191,6 +197,12 @@ void DisplayServerWeb::key_callback(int p_pressed, int p_repeat, int p_modifiers
 }
 
 void DisplayServerWeb::_key_callback(const String &p_key_event_code, const String &p_key_event_key, int p_pressed, int p_repeat, int p_modifiers) {
+// @KESH_CHANGE [IMPROVEMENT] [Feature: shutdown liveness] #QuitRace - BEGIN: a queued key event outlives the singletons it delivers through
+	if (!get_singleton() || !Input::get_singleton()) {
+		WARN_PRINT("Web key event dropped: the web display server or Input is gone, so the event cannot be delivered.");
+		return;
+	}
+// @KESH_CHANGE - END
 	// Resume audio context after input in case autoplay was denied.
 	OS_Web::get_singleton()->resume_audio();
 
@@ -244,6 +256,13 @@ int DisplayServerWeb::mouse_button_callback(int p_pressed, int p_button, double 
 }
 
 int DisplayServerWeb::_mouse_button_callback(int p_pressed, int p_button, double p_x, double p_y, int p_modifiers) {
+// @KESH_CHANGE [IMPROVEMENT] [Feature: shutdown liveness] #QuitRace - BEGIN: a queued press keeps double-click state and delivers through Input
+	if (!get_singleton() || !Input::get_singleton()) {
+		WARN_PRINT("Web mouse button dropped: the web display server or Input is gone, so the press is not delivered and its double-click state is not "
+		"kept.");
+		return false;
+	}
+// @KESH_CHANGE - END
 	DisplayServerWeb *ds = get_singleton();
 
 	Point2 pos(p_x, p_y);
@@ -331,6 +350,12 @@ void DisplayServerWeb::mouse_move_callback(double p_x, double p_y, double p_rel_
 }
 
 void DisplayServerWeb::_mouse_move_callback(double p_x, double p_y, double p_rel_x, double p_rel_y, int p_modifiers, double p_pressure) {
+// @KESH_CHANGE [IMPROVEMENT] [Feature: shutdown liveness] #QuitRace - BEGIN: a queued pointer move reads window state and uses Input
+	if (!get_singleton() || !Input::get_singleton()) {
+		WARN_PRINT("Web mouse motion dropped: the web display server or Input is gone, so the motion is not delivered.");
+		return;
+	}
+// @KESH_CHANGE - END
 	BitField<MouseButtonMask> input_mask = Input::get_singleton()->get_mouse_button_mask();
 	// For motion outside the canvas, only read mouse movement if dragging
 	// started inside the canvas; imitating desktop app behavior.
@@ -423,6 +448,12 @@ void DisplayServerWeb::update_voices_callback(int p_size, const char **p_voice) 
 }
 
 void DisplayServerWeb::_update_voices_callback(const Vector<String> &p_voices) {
+// @KESH_CHANGE [IMPROVEMENT] [Feature: shutdown liveness] #QuitRace - BEGIN: a queued TTS voice list fills the display server's own list
+	if (!get_singleton()) {
+		WARN_PRINT("Web TTS voices dropped: the web display server is gone, so the voice list is not recorded.");
+		return;
+	}
+// @KESH_CHANGE - END
 	get_singleton()->voices.clear();
 	for (int i = 0; i < p_voices.size(); i++) {
 		Vector<String> tokens = p_voices[i].split(";", true, 2);
@@ -485,6 +516,13 @@ void DisplayServerWeb::js_utterance_callback(int p_event, int64_t p_id, int p_po
 }
 
 void DisplayServerWeb::_js_utterance_callback(int p_event, int64_t p_id, int p_pos) {
+// @KESH_CHANGE [IMPROVEMENT] [Feature: shutdown liveness] #QuitRace - BEGIN: a finished utterance retires a queue the display server owns
+	if (!get_singleton()) {
+		WARN_PRINT("Web text-to-speech utterance end dropped: the web display server is gone, so the queue is not advanced and its completion signal is "
+		"not sent.");
+		return;
+	}
+// @KESH_CHANGE - END
 	DisplayServerWeb *ds = (DisplayServerWeb *)DisplayServer::get_singleton();
 	if (ds->utterance_ids.has(p_id)) {
 		int pos = 0;
@@ -660,6 +698,12 @@ int DisplayServerWeb::mouse_wheel_callback(int p_delta_mode, double p_delta_x, d
 }
 
 int DisplayServerWeb::_mouse_wheel_callback(int p_delta_mode, double p_delta_x, double p_delta_y) {
+// @KESH_CHANGE [IMPROVEMENT] [Feature: shutdown liveness] #QuitRace - BEGIN: a queued wheel step reads the window id and delivers through Input
+	if (!get_singleton() || !Input::get_singleton()) {
+		WARN_PRINT("Web mouse wheel dropped: the web display server or Input is gone, so the step is not delivered.");
+		return false;
+	}
+// @KESH_CHANGE - END
 	if (!godot_js_display_canvas_is_focused() && !godot_js_is_ime_focused()) {
 		if (get_singleton()->cursor_inside_canvas) {
 			godot_js_display_canvas_focus();
@@ -746,6 +790,12 @@ void DisplayServerWeb::touch_callback(int p_type, int p_count) {
 }
 
 void DisplayServerWeb::_touch_callback(int p_type, int p_count) {
+// @KESH_CHANGE [IMPROVEMENT] [Feature: shutdown liveness] #QuitRace - BEGIN: a queued touch batch writes the display server's contact table
+	if (!get_singleton() || !Input::get_singleton()) {
+		WARN_PRINT("Web touch event dropped: the web display server or Input is gone, so the contacts are not delivered.");
+		return;
+	}
+// @KESH_CHANGE - END
 	DisplayServerWeb *ds = get_singleton();
 
 	const JSTouchEvent &touch_event = ds->touch_event;
@@ -808,6 +858,12 @@ void DisplayServerWeb::_vk_input_text_callback(const String &p_text, int p_curso
 	if (!ds || !ds->input_text_callback.is_valid()) {
 		return;
 	}
+// @KESH_CHANGE [IMPROVEMENT] [Feature: shutdown liveness] #QuitRace - BEGIN: the commit leg delivers through Input, which HEAD never checks
+	if (!Input::get_singleton()) {
+		WARN_PRINT("Web virtual-keyboard text dropped: Input is gone, so the committed text is not delivered as key events.");
+		return;
+	}
+// @KESH_CHANGE - END
 	// Call input_text
 	ds->input_text_callback.call(p_text, true);
 	// Insert key right to reach position.
@@ -847,6 +903,12 @@ void DisplayServerWeb::window_blur_callback() {
 }
 
 void DisplayServerWeb::_window_blur_callback() {
+// @KESH_CHANGE [IMPROVEMENT] [Feature: shutdown liveness] #QuitRace - BEGIN: the blur queues past ~Input, and its whole body is that call
+	if (!Input::get_singleton()) {
+		WARN_PRINT("Web window blur dropped: Input is gone, so pressed events held across the blur are not released.");
+		return;
+	}
+// @KESH_CHANGE - END
 	Input::get_singleton()->release_pressed_events();
 }
 
@@ -866,6 +928,12 @@ void DisplayServerWeb::gamepad_callback(int p_index, int p_connected, const char
 }
 
 void DisplayServerWeb::_gamepad_callback(int p_index, int p_connected, const String &p_id, const String &p_guid) {
+// @KESH_CHANGE [IMPROVEMENT] [Feature: shutdown liveness] #QuitRace - BEGIN: a queued pad arrival counts in the display server and uses Input
+	if (!get_singleton() || !Input::get_singleton()) {
+		WARN_PRINT("Web gamepad change dropped: the web display server or Input is gone, so the pad count and its connection signal are not recorded.");
+		return;
+	}
+// @KESH_CHANGE - END
 	if (p_connected) {
 		DisplayServerWeb::get_singleton()->gamepad_count += 1;
 	} else {
@@ -895,6 +963,13 @@ void DisplayServerWeb::ime_callback(int p_type, const char *p_text) {
 }
 
 void DisplayServerWeb::_ime_callback(int p_type, const String &p_text) {
+// @KESH_CHANGE [IMPROVEMENT] [Feature: shutdown liveness] #QuitRace - BEGIN: OS_Web::finalize() nulls the main loop while OS itself lives
+	if (!get_singleton() || !Input::get_singleton() || !OS::get_singleton()->get_main_loop()) {
+		WARN_PRINT("Web IME event dropped: the web display server, Input or the main loop is gone, so the IME update is not delivered. It is a live-state "
+		"notice, not input.");
+		return;
+	}
+// @KESH_CHANGE - END
 	DisplayServerWeb *ds = get_singleton();
 	// Resume audio context after input in case autoplay was denied.
 	OS_Web::get_singleton()->resume_audio();
@@ -1030,6 +1105,12 @@ void DisplayServerWeb::update_clipboard_callback(const char *p_text) {
 }
 
 void DisplayServerWeb::_update_clipboard_callback(const String &p_text) {
+// @KESH_CHANGE [IMPROVEMENT] [Feature: shutdown liveness] #QuitRace - BEGIN: a JS clipboard read can return after the display server dies
+	if (!get_singleton()) {
+		WARN_PRINT("Web clipboard update dropped: the web display server is gone, so the contents are not handed to the waiting request.");
+		return;
+	}
+// @KESH_CHANGE - END
 	get_singleton()->clipboard = p_text;
 }
 
